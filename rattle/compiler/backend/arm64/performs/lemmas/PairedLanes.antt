@@ -7,7 +7,8 @@ from Arm64.Decode use decode, decode_more, richer
 use Arm64.Richer as Richer
 from Arm64.Richer use FloatPair, Shuffle, Whole as ArmWhole
 from Arm64.RicherRuns use flipped, gathered, lane_at, mask_if, paired_floats, shuffled
-from Arm64.State use vector
+from Arm64.State use Registers, vector
+from RattleFunction.Processor use Cpu
 from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
 from Rattle.arm64_performs.specs.Forms.Lanes use chosen_words, aligned_words
 from Rattle.arm64_performs.specs.Lemmas.Blending use reads-bsl
@@ -239,7 +240,7 @@ align_runs d a b = record {
         (rw (itself, a_is)
           (ap (◌% 2 ^ 128) (aligned_halves (cpu.registers.q a) (cpu.registers.q b))
             ∙ aligned_is (cpu.registers.q a) (cpu.registers.q b)
-            ∙ ap₂ (whole_val (Whole.Align 8)) (seen cpu.registers a (stands.vec a small.1)) (seen cpu.registers b is_second))) stands;
+            ∙ ap₂ (whole_val (Whole.Align 8)) (stands.vec a small.1) is_second)) stands;
 }
   where
     scratch : (x : ℕ) → x < 16 → eqb x 17 ≡ false

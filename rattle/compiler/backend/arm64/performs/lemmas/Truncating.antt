@@ -47,7 +47,7 @@ from native.List use length
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Option use none, none-ne-some, some
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
 abbrev format_of : Float → Format
 format_of Float.F32 = binary32
@@ -215,7 +215,12 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
                               (omega only (shown.rip, end))
                               (back cpu.registers)
                               (record {
-                                gpr = λ n is_ours. by_same n is_ours (eqb n d.n) refl;
+                                gpr = λ n is_ours.
+                                    let n16 : eqb n 16 ≡ false = grind_qf only is_ours in
+                                    let n17 : eqb n 17 ≡ false = grind_qf only is_ours in
+                                    rw (n16, n17) (ap₂ (λ (chose kept : ℕ). cond (eqb n d.n) chose kept)
+                                      (chosen f (cpu.registers.q x.n) (core.vec x.n) (shown.vec x.n (omega only small)) (the_limit f))
+                                      (shown.gpr n is_ours));
                                 vec = λ n is_ours.
                                     let not_twenty : eqb n 20 ≡ false = grind_qf only is_ours in
                                     rw not_twenty (shown.vec n is_ours);
@@ -228,6 +233,4 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
             → (old.n ≡ old.n) × (old.z ≡ old.z) × (old.c ≡ old.c) × (old.v ≡ old.v)
         back _ = (refl, refl, refl, refl)
 
-        by_same : (n : ℕ) → n < 16 → (same : Bool) → eqb n d.n ≡ same → Unit
-        by_same _ _ _ _ = tt
 
