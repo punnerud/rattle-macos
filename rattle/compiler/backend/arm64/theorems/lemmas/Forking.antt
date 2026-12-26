@@ -23,7 +23,7 @@ from Rattle.arm64_theorems.specs.Lemmas.InProcess use
 from Rattle.arm64_theorems.specs.Lemmas.Landed use Goes
 from Rattle.arm64_theorems.specs.Lemmas.Tabled use IsTabled, Owed, nothing_owed
 from Rattle.arm64_theorems.specs.Lemmas.Shutting use AreShut
-from Rattle.arm64_theorems.specs.Lemmas.Unmapped use IsApart
+from Rattle.arm64_theorems.specs.Lemmas.Unmapped use IsAside
 from Rattle.arm64_theorems.specs.Lemmas.Wider use More, wider
 from Rattle.assembler.specs.Lemmas.Running use Abi, processor_of
 from RattleInstances.Behavior use Source
@@ -55,7 +55,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     (origin : Process (processor_of (wider more) abi))
     (source : Source) (never_races : NeverRaces host origin source)
     (sound : (now : Process (processor_of (wider more) abi)) → Goes host origin now → now.ended ≡ none → (id : ThreadId) → IsSound host now id)
-    (apart : IsApart host origin)
+    (apart : IsAside host origin)
     (shut_at_origin : AreShut origin)
     (writable_is_loaded : (address : ℕ) → host.is_loaded_writable address ≡ true → host.is_loaded address ≡ true)
     (Asks AsksMapping : Service → Registers → Type 0) (to_system : CallsReach more abi host word_at Asks AsksMapping origin)

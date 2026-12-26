@@ -46,7 +46,7 @@ from Rattle.arm64_theorems.specs.Lemmas.Pieces use
 from Rattle.arm64_theorems.specs.Lemmas.Tabled use IsMove, IsTabled, Owed, entry, freeing, nothing_owed, still_tabled
 from Rattle.arm64_theorems.specs.Lemmas.Spawns use HasForked, forks, refuses
 from Rattle.arm64_theorems.specs.Lemmas.Told use WritesID, id_byte, is_id, told_permitted, told_retires
-from Rattle.arm64_theorems.specs.Lemmas.Unmapped use IsApart, stay, stays_apart
+from Rattle.arm64_theorems.specs.Lemmas.Unmapped use IsAside, IsFixed, stay, stays_apart, stays_aside
 from Rattle.arm64_theorems.specs.Lemmas.Wider use More, runs_a_word, wider
 from Rattle.assembler.specs.Lemmas.Running use Abi, processor_of
 from RattleIntegers.Integer use negsuc, pos, ℤ
@@ -630,12 +630,18 @@ pub record MayReply (more : More) (abi : Abi (wider more)) (host : Host (process
   pub fits : fits_value i64 (result_of_transfer s) ≡ true
   pub resumes : host.kernel.Resumes asker (result_of_transfer s) (moved_back s)
 
+-- `Goes`, `IsLanded` and the two facts on memory are all that's known of `now`: its bytes are bytes, and what's loaded and can't be written
+-- holds what it held at `origin` (the table of imports is such a place, and a stub reads it). `stays_aside` in `Unmapped.antt` shows both of
+-- every run from `origin`.
 abbrev pub CallsReach : (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider more) abi)) (word_at : (address : ℕ) → ℕ)
     (Asks AsksMapping : Service → Registers → Type 0)
     (origin : Process (processor_of (wider more) abi)) → Type 0
 CallsReach more abi host word_at Asks AsksMapping origin =
-    (now : Process (processor_of (wider more) abi)) → Goes host origin now → IsLanded host now → (t : ThreadId) (s : Registers)
-    → now.tasks t ≡ ready s
+    (now : Process (processor_of (wider more) abi)) → Goes host origin now → IsLanded host now
+    → ((address : ℕ) → now.memory.ram address < 256)
+    → ((address : ℕ) → host.is_loaded address ≡ true → host.is_loaded_writable address ≡ false
+        → now.memory.ram address ≡ origin.memory.ram address)
+    → (t : ThreadId) (s : Registers) → now.tasks t ≡ ready s
     → (word_at s.pc ≡ to_spoil → ReachesSystem more abi host Asks now t s (unmaps (asked_for s)) × HasWholePages s)
       × (word_at s.pc ≡ to_take → ReachesSystem more abi host Asks now t s (maps (size_asked s)))
       × (word_at s.pc ≡ call_of_others → ReachesOthers more abi host Asks now t s)
@@ -920,7 +926,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     (source : Source) (never_races : NeverRaces host origin source)
     -- What the original's theorems say of a call, and that mapped pages aren't the program's own.
     (sound : (now : Process (processor_of (wider more) abi)) → Goes host origin now → now.ended ≡ none → (id : ThreadId) → IsSound host now id)
-    (apart : IsApart host origin)
+    (apart : IsAside host origin)
     (shut_at_origin : AreShut origin)
     (writable_is_loaded : (address : ℕ) → host.is_loaded_writable address ≡ true → host.is_loaded address ≡ true)
     -- From such a place the thread's words go on to the system, with the same request, and it can answer as `Calls` says.
@@ -936,6 +942,12 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
 
   abbrev The : Type 0
   The = Process (processor_of (wider more) abi)
+
+  -- What is loaded and can't be written holds what it held at `origin`.
+  fixed_since : (now : The) → Goes host origin now → (a : ℕ) → host.is_loaded a ≡ true → host.is_loaded_writable a ≡ false
+      → now.memory.ram a ≡ origin.memory.ram a
+  fixed_since now from_origin a loaded read_only =
+      (stays_aside host origin sound (stay host origin) apart from_origin).ram a (loaded, read_only)
 
   abbrev at : (t n : ℕ) → History → Registers
   at t n h = state (arm64 word_at) start parts t n h
@@ -1445,10 +1457,10 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     pub writes : WritesID more abi host s writer
     pub born : answer s 0 % 2 ^ 32 ≡ 0 → Born now next (answer s 71)
 
-  fork : (now : The) → Goes host origin now → IsLanded host now → (t : ThreadId) (s : Registers) → IsCreate s → now.tasks t ≡ ready s → Fits s
+  fork : (now : The) → Goes host origin now → IsLanded host now → ((a : ℕ) → now.memory.ram a < 256) → (t : ThreadId) (s : Registers) → IsCreate s → now.tasks t ≡ ready s → Fits s
       → Forked now t s
-  fork now from_origin landed t s is_call is_at answers_fit =
-      let reached = (to_system now from_origin landed t s is_at).3 is_call in
+  fork now from_origin landed bytes t s is_call is_at answers_fit =
+      let reached = (to_system now from_origin landed bytes (fixed_since now from_origin) t s is_at).3 is_call in
       let asked = reached.reached in
       let may = answers_fit.3 is_call asked.asker asked.asks_it asked.is_there asked.keeps_callers reached.passes in
       let first = walked_of (by_moved asked.moved) in
@@ -1651,12 +1663,13 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     pub is_caller : gives.caller ≡ s
     pub owes_nothing : came.owed_then t ≡ nothing_owed
 
-  give_back : {memory : ℕ → ℕ} {owed : ThreadId → Owed} (now : The) → Goes host origin now → IsLanded host now → IsTabled host memory owed now
+  give_back : {memory : ℕ → ℕ} {owed : ThreadId → Owed} (now : The) → Goes host origin now → IsLanded host now
+      → ((a : ℕ) → now.memory.ram a < 256) → IsTabled host memory owed now
       → (t : ThreadId) (s r : Registers) → IsSpoil s → now.tasks t ≡ ready s → Fits s → r ≡ next_in_call (s.x 0) s → GaveBack memory owed now t s r
-  give_back {owed = owed} now from_origin landed tabled t s r is_call is_at answers_fit goes_on =
-      let (reached, whole) = (to_system now from_origin landed t s is_at).0 is_call in
+  give_back {owed = owed} now from_origin landed bytes tabled t s r is_call is_at answers_fit goes_on =
+      let (reached, whole) = (to_system now from_origin landed bytes (fixed_since now from_origin) t s is_at).0 is_call in
       let to_reached = goes_twice host from_origin reached.moved.goes in
-      let reached_apart = stays_apart host origin sound (stay host origin) apart to_reached in
+      let reached_apart = stays_apart host origin sound (stay host origin) apart.pages to_reached in
       let (next, given_back, are_gone, were_there) =
         frees host reached.next reached.moved.is_landed t reached.asker (asked_for s) reached.moved.here reached.asks_it (result_of s)
           reached_apart (λ inner goes_on. sound _ (goes_twice host to_reached inner) goes_on t) in
@@ -1695,10 +1708,10 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     pub closing : IsClosing (next.tasks t) s
     pub none_given : (a : ℕ) → freeing (next.tasks t) a ≡ true → ⊥
 
-  shut_pages : (now : The) → Goes host origin now → IsLanded host now → (t : ThreadId) (s : Registers) → IsClose s → now.tasks t ≡ ready s → Fits s
+  shut_pages : (now : The) → Goes host origin now → IsLanded host now → ((a : ℕ) → now.memory.ram a < 256) → (t : ThreadId) (s : Registers) → IsClose s → now.tasks t ≡ ready s → Fits s
       → ShutPages now t s
-  shut_pages now from_origin landed t s is_call is_at answers_fit =
-      let (reached, whole) = (to_system now from_origin landed t s is_at).4 is_call in
+  shut_pages now from_origin landed bytes t s is_call is_at answers_fit =
+      let (reached, whole) = (to_system now from_origin landed bytes (fixed_since now from_origin) t s is_at).4 is_call in
       let to_reached = goes_twice host from_origin reached.moved.goes in
       let (next, closed) =
         starts_to_close host reached.next reached.moved.is_landed t reached.asker (asked_for s) reached.moved.here reached.asks_it
@@ -1859,9 +1872,9 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     pub moving : IsMoving (next.tasks t) s
     pub same_kind : move_transfer moving.kind s ≡ move_transfer kind s
 
-  moves_in : (now : The) → Goes host origin now → IsLanded host now → (t : ThreadId) (s : Registers) (kind : MoveKind)
+  moves_in : (now : The) → Goes host origin now → IsLanded host now → ((a : ℕ) → now.memory.ram a < 256) → (t : ThreadId) (s : Registers) (kind : MoveKind)
       → word_at s.pc ≡ move_word kind → now.tasks t ≡ ready s → Fits s → AskedMove now t kind s
-  moves_in now from_origin landed t s kind is_call is_at answers_fit = by_kind kind is_call
+  moves_in now from_origin landed bytes t s kind is_call is_at answers_fit = by_kind kind is_call
     where
       asks_in : (kind : MoveKind) → word_at s.pc ≡ move_word kind → (there : ReachesTransfer more abi host Asks now t s (move_transfer kind s))
           → MayReply more abi host there.reached.asker s (move_transfer kind s) → AskedMove now t kind s
@@ -1892,11 +1905,11 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
 
       by_kind : (kind : MoveKind) → word_at s.pc ≡ move_word kind → AskedMove now t kind s
       by_kind by_write is_call =
-          let there = (to_system now from_origin landed t s is_at).6 is_call in
+          let there = (to_system now from_origin landed bytes (fixed_since now from_origin) t s is_at).6 is_call in
           asks_in by_write is_call there (answers_fit.6 is_call there.reached.asker there.find there.reached.asks_it there.reached.is_there
               there.reached.keeps_callers there.passes)
       by_kind by_read is_call =
-          let there = (to_system now from_origin landed t s is_at).7 is_call in
+          let there = (to_system now from_origin landed bytes (fixed_since now from_origin) t s is_at).7 is_call in
           asks_in by_read is_call there (answers_fit.7 is_call there.reached.asker there.find there.reached.asks_it there.reached.is_there
               there.reached.keeps_callers there.passes)
 
@@ -2040,9 +2053,9 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
       by_place true is yes_it _ = yes_it is
       by_place false is _ no_it = no_it is
 
-  finish : (now : The) → Goes host origin now → IsLanded host now → (t : ThreadId) (s : Registers) (owed : Owed) (it : IsClearing (now.tasks t) s owed)
+  finish : (now : The) → Goes host origin now → IsLanded host now → ((a : ℕ) → now.memory.ram a < 256) → (t : ThreadId) (s : Registers) (owed : Owed) (it : IsClearing (now.tasks t) s owed)
       → ((a : ℕ) → owed.pages a ≡ true → IsGone host now a) → Finished now t (done_at it.kind s) owed.pages
-  finish now from_origin landed t s owed it are_gone =
+  finish now from_origin landed bytes t s owed it are_gone =
       by_kind it.kind it.is_call it.may_be it.placed it.pages_are
     where
       finished : {after to : Registers} → Given now t to owed.pages
@@ -2059,7 +2072,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
       by_kind : (kind : MapKind) → word_at it.caller.pc ≡ first_word kind → MayMap (s.x 0) (size_asked (view kind s))
           → IsPlacedFor kind it.caller (s.x 0) → ((a : ℕ) → owed.pages a ≡ in_range (cleared (view kind s)) a) → Finished now t (done_at kind s) owed.pages
       by_kind by_mmap is_call may_be _ pages_are =
-          let reached = (to_system now from_origin landed t it.caller it.is_at).1 is_call in
+          let reached = (to_system now from_origin landed bytes (fixed_since now from_origin) t it.caller it.is_at).1 is_call in
           let may_too : MayMap (s.x 0) (size_asked it.caller) = subst (MayMap (s.x 0)) (same_size by_mmap) may_be in
           let resumed : host.kernel.Resumes reached.asker (mapped_result (s.x 0)) (returned_with (s.x 0) s) =
             subst⁻¹ (λ r. host.kernel.Resumes reached.asker (mapped_result (s.x 0)) (returned_with (s.x 0) r)) it.goes_on
@@ -2068,7 +2081,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
             resumed are_gone in
           finished done (λ _ here. ready_here here refl)
       by_kind by_map is_call may_be placed pages_are =
-          let mapping = (to_system now from_origin landed t it.caller it.is_at).5 is_call in
+          let mapping = (to_system now from_origin landed bytes (fixed_since now from_origin) t it.caller it.is_at).5 is_call in
           let reached = mapping.reached in
           let may_too : MayMap (s.x 0) (size_asked (sized it.caller)) = subst (MayMap (s.x 0)) (same_size by_map) may_be in
           let tells = it.answers.5 is_call reached.asker reached.asks_it reached.is_there reached.keeps_callers mapping.passes (s.x 0)
@@ -2105,14 +2118,14 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
           absurd (omega only (from, to, no_piece))
 
     -- A call that touches nothing of the program's.
-    passes : (n : ℕ) (now : The) → Goes host origin now → IsLanded host now → Fits (at t n h) → IsOther (at t n h)
+    passes : (n : ℕ) (now : The) → Goes host origin now → IsLanded host now → ((a : ℕ) → now.memory.ram a < 256) → Fits (at t n h) → IsOther (at t n h)
         → now.tasks t ≡ ready (at t n h)
         → (next : The) × Moved now t (ready (at t (suc n) h)) next
-    passes n now from_origin landed answers_fit is_other is_at =
+    passes n now from_origin landed bytes answers_fit is_other is_at =
         let s = at t n h in
         elim (returns_how (word_at s.pc) is_other) [
           | inl asks ↦
-              let there = (to_system now from_origin landed t s is_at).2 asks in
+              let there = (to_system now from_origin landed bytes (fixed_since now from_origin) t s is_at).2 asks in
               let (last, back) =
                 comes_back host there.next there.moved.is_landed t there.moved.here there.asks_it there.only_returns (pos 0)
                   (answers_fit.2 asks there.asker there.service there.asks_it there.only_returns there.is_there there.keeps_callers) in
@@ -2152,13 +2165,13 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
               (silent (one_leaves_none (access_of i s) mid.memory.ram (set_bytes i s mid.memory.ram) nothing) it))))
       -- No byte is stored, but the pages go back all the same.
       | inr (inl is_call) ↦
-          (give_back now from_origin landed tabled t (at t n h) (at t (suc n) h) is_call is_at answers_fit
+          (give_back now from_origin landed bytes tabled t (at t n h) (at t (suc n) h) is_call is_at answers_fit
             (state_next (arm64 word_at) start parts t n h ∙ goes_by (at t n h) (found_by t n h) to_spoil is_call)).came
       | inr (inr (inl is_call)) ↦ takes_none by_mmap is_call
-      | inr (inr (inr (inl is_other))) ↦ came_ready tabled (walked_of (passes n now from_origin landed answers_fit is_other is_at).1)
+      | inr (inr (inr (inl is_other))) ↦ came_ready tabled (walked_of (passes n now from_origin landed bytes answers_fit is_other is_at).1)
       -- The thread that is started, if one is, has no turn here: a step with no access opens no gate.
       | inr (inr (inr (inr (inl is_call)))) ↦
-          let done = fork now from_origin landed t (at t n h) is_call is_at answers_fit in
+          let done = fork now from_origin landed bytes t (at t n h) is_call is_at answers_fit in
           record {
             next = done.next;
             owed_then = put owed t nothing_owed;
@@ -2173,7 +2186,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
           }
       -- No byte is stored, but the pages are closed all the same.
       | inr (inr (inr (inr (inr (inl is_call))))) ↦
-          let shut = shut_pages now from_origin landed t (at t n h) is_call is_at answers_fit in
+          let shut = shut_pages now from_origin landed bytes t (at t n h) is_call is_at answers_fit in
           let (last, back) = has_shut shut.next shut.moved.is_landed t (at t n h) shut.closing in
           came_ready tabled (walked_of (moved_twice shut.moved
             (subst (λ task. Moved shut.next t (ready task) last)
@@ -2183,7 +2196,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
       -- A call that moves no byte, and has no piece.
       | inr (inr (inr (inr (inr (inr (inr (inr (kind, is_call)))))))) ↦
           let s = at t n h in
-          let asked = moves_in now from_origin landed t s kind is_call is_at answers_fit in
+          let asked = moves_in now from_origin landed bytes t s kind is_call is_at answers_fit in
           let none_filled : (a : ℕ) → in_ranges (move_transfer kind s).filled a ≡ true → asked.next.memory.ram a ≡ asked.moving.wanted a =
             λ a filled.
               let kinds = asked.moving.kind in
@@ -2257,7 +2270,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
         ∙ (tells_as it.told).leaves (found_by t n h) in
       subst⁻¹ (Came memory owed now t) after_it (came_ready tabled told)
     no_access {memory} {owed} n now from_origin landed bytes tabled knows answers_fit still (clearing it) =
-        let done = finish now from_origin landed t (at t n h) (owed t) it (λ a mine. tabled.owed_is_gone t a mine) in
+        let done = finish now from_origin landed bytes t (at t n h) (owed t) it (λ a mine. tabled.owed_is_gone t a mine) in
         let moved : Moved now t (ready done.registers) done.next = record {
           goes = done.goes; is_landed = done.is_landed; here = done.here; there = done.there;
           ram = λ a. done.ram a (none_owed a (owed t).pages a refl);
@@ -2517,7 +2530,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
                 }
             | inr (inl is_call) ↦
                 let back =
-                  give_back mid to_mid walked.moved.is_landed walked.is_tabled t (at t last h) (next_in_call ((at t last h).x 0) (at t last h))
+                  give_back mid to_mid walked.moved.is_landed (walked.moved.bytes bytes) walked.is_tabled t (at t last h) (next_in_call ((at t last h).x 0) (at t last h))
                     is_call is_there (answers_fit last omega) refl in
                 record {
                   next = back.came.next;
@@ -2539,7 +2552,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
             | inr (inr (inr (inr (inr (inl is_call))))) ↦
                 -- The process has its pages out of use before the first byte of the store.
                 let shut =
-                  shut_pages mid to_mid walked.moved.is_landed t (at t last h) is_call is_there (answers_fit last omega) in
+                  shut_pages mid to_mid walked.moved.is_landed (walked.moved.bytes bytes) t (at t last h) is_call is_there (answers_fit last omega) in
                 record {
                   next = shut.next;
                   owed_then = put walked.owed_then t nothing_owed;
@@ -2558,7 +2571,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
                 absurd (never_second mid to_mid walked.moved.is_landed t (at t last h) is_there second)
             | inr (inr (inr (inr (inr (inr (inr (inr (kind, is_call)))))))) ↦
                 -- The process's kernel has the call before the first piece.
-                let asked = moves_in mid to_mid walked.moved.is_landed t (at t last h) kind is_call is_there (answers_fit last omega) in
+                let asked = moves_in mid to_mid walked.moved.is_landed (walked.moved.bytes bytes) t (at t last h) kind is_call is_there (answers_fit last omega) in
                 record {
                   next = asked.next;
                   owed_then = put walked.owed_then t nothing_owed;
@@ -3291,7 +3304,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
               rests = waits (subst⁻¹ IsOther same is_other) (is_at ∙ ap ready (sym same)) owes_nothing;
             }))) (born now)
           by_last (no last) =
-              let came = came_ready tabled (walked_of (passes t given n now from_origin landed (subst⁻¹ Fits same answers_fit)
+              let came = came_ready tabled (walked_of (passes t given n now from_origin landed bytes (subst⁻¹ Fits same answers_fit)
                 (subst⁻¹ IsOther same is_other) (is_at ∙ ap ready (sym same))).1) in
               from_came nothing came.next came.moved came.owed_then came.owed_there came.is_tabled
                 (between (suc n) (omega only (last, to)) came.place) (born came.next)
@@ -3616,7 +3629,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
                   not_now true wrong _ = grind only wrong
                   not_now false _ wrong = grind only wrong
           by_last (no last) =
-              let done = finish now from_origin landed t s (owed t) it (λ a mine. tabled.owed_is_gone t a mine) in
+              let done = finish now from_origin landed bytes t s (owed t) it (λ a mine. tabled.owed_is_gone t a mine) in
               record {
                 next = done.next; mine_then = nothing_owed; goes = done.goes; is_landed = done.is_landed;
                 there = λ u _ differs. done.there u differs; born = born done.next;
@@ -3670,7 +3683,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
           same = same_here t j n before from to to_create is_call given below
 
           done : Forked now t s
-          done = fork now from_origin landed t s is_call is_at answers_fit
+          done = fork now from_origin landed bytes t s is_call is_at answers_fit
 
           nothing : (a : ℕ) → turns_code.writes t j given a ≡ none
           nothing = none_put t j n before from to to_create is_call given below (λ _. refl)
@@ -4520,7 +4533,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
 
     apart_shut : {s : State} → (now : The) → IsAt s now → (t : ThreadId) (a : ℕ) → IsShutting (now.tasks t) a → host.is_loaded a ≡ false
     apart_shut now same t a it =
-        stays_apart host origin sound (stay host origin) apart same.from_origin a
+        stays_apart host origin sound (stay host origin) apart.pages same.from_origin a
           (ap (λ b. now.mapped a || b) (leaves_shut now same t a it) ∙ or_true (now.mapped a))
       where
         or_true : (b : Bool) → b || true ≡ true
@@ -5575,7 +5588,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     (origin : Process (processor_of (wider more) abi))
     (source : Source) (never_races : NeverRaces host origin source)
     (sound : (now : Process (processor_of (wider more) abi)) → Goes host origin now → now.ended ≡ none → (id : ThreadId) → IsSound host now id)
-    (apart : IsApart host origin)
+    (apart : IsAside host origin)
     (shut_at_origin : AreShut origin)
     (writable_is_loaded : (address : ℕ) → host.is_loaded_writable address ≡ true → host.is_loaded address ≡ true)
     (Asks AsksMapping : Service → Registers → Type 0) (to_system : CallsReach more abi host word_at Asks AsksMapping origin)

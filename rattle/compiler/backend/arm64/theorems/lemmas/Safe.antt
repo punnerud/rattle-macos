@@ -38,7 +38,7 @@ from Rattle.arm64_theorems.specs.Lemmas.Forking use keeps_barriers_started, no_r
 from Rattle.arm64_theorems.specs.Lemmas.InProcess use AnswersFit, CallsReach, HasPageCalls, IsBegun, IsSame, keeps_barriers, no_races
 from Rattle.arm64_theorems.specs.Lemmas.Landed use Goes, goes_twice
 from Rattle.arm64_theorems.specs.Lemmas.Shutting use AreShut, IsShutting, is_closing, steps_keep
-from Rattle.arm64_theorems.specs.Lemmas.Unmapped use IsApart, stay, stays_apart
+from Rattle.arm64_theorems.specs.Lemmas.Unmapped use IsApart, IsAside, no_instruction, stay, stays_aside
 from Rattle.arm64_theorems.specs.Lemmas.Wider use More, wider
 from Rattle.assembler.specs.Lemmas.Running use Abi, processor_of
 from RattleInstances.Behavior use IsSafe, Source
@@ -46,7 +46,8 @@ from RattleLanguage.Bytes use Range
 from RattleLanguage.Options use is_some
 from RattleMemory.Memory use ThreadId
 from RattleThreads.Kernel use Service
-from RattleThreads.Machine use Host, Label, Process, Task
+from RattleThreads.Buffers use Log
+from RattleThreads.Machine use Host, Label, Process, Task, executing
 from RattleThreads.Mixing use MayMix
 from RattleThreads.Proofs.Theorem use threads_are_correct_with, threads_never_race
 from RattleThreads.Races use NeverRaces
@@ -127,8 +128,17 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
       no_other : (a : ℕ) → first.leaving a ≡ false → first.mapped a || first.leaving a ≡ true → first.mapped a ≡ true
       no_other a none_leaves is = grind_qf only (none_leaves, is)
 
-  pub apart : IsApart host origin
-  apart = stays_apart host first sound_from_first (stay host first) starts_apart (before, path)
+  -- At first no thread is in an instruction, so none holds a byte.
+  starts_aside : IsAside host first
+  starts_aside = record { pages = starts_apart; unheld = λ _ _ t start log is. absurd (unstarted t start log is) }
+    where
+      unstarted : (t : ThreadId) (start : (processor_of (wider more) abi).Registers) (log : Log)
+          → first.tasks t ≡ executing start log → ⊥
+      unstarted Prim.Native.Nat.zero _ _ is = no_instruction refl (sym starts.is_ready ∙ is)
+      unstarted (suc n) _ _ is = no_instruction refl (sym (starts.is_new.no_others n) ∙ is)
+
+  pub apart : IsAside host origin
+  apart = (stays_aside host first sound_from_first (stay host first) starts_aside (before, path)).aside
 
   -- No number from `task_count` on has a task: the program begins with one thread.
   pub unborn : Unborn {host = host} origin
