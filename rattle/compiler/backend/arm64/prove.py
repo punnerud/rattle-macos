@@ -1384,11 +1384,19 @@ WRONG_MACOS = [
     ("thread's calls: the stub as the image has it, whatever memory holds now", "darwin/lemmas/Reached.antt", [
         ("(still now.memory.ram kept it) is_stub in", "it.near is_stub in")], "Reached"),
     ("thread's calls: the stricter kernel changes right calls too", "darwin/lemmas/Strict.antt", [
-        ("eqb s.pc (address_of name) && not (may_call name s.sp && right)", "eqb s.pc (address_of name)")], "Strict"),
+        ("eqb s.pc (address_of name) && not right", "eqb s.pc (address_of name)")], "Strict"),
     ("thread's calls: no room below SP isn't a wrong call", "darwin/lemmas/Strict.antt", [
-        ("not (may_call name s.sp && right)", "not right")], "Strict"),
+        ("may_call (room_for name) s.sp && right_for name s", "right_for name s")], "Strict"),
     ("thread's calls: the stricter kernel answers a wrong call with an ordinary transfer", "darwin/lemmas/Strict.antt", [
         ("lent = some record { bytes = range 0 1; returns_to = 0 };", "lent = none;")], "Strict"),
+    ("thread's calls: a thread at the runtime's wait is said to ask as one at `sched_yield`", "darwin/lemmas/Reached.antt", [
+        ("is_there = inr (inr (inr (inl (there.is_there, asked.room, asked.asks, refl))));", "is_there = inl (gives_way, a_yield, there.is_there, refl);")], "Reached"),
+    ("thread's calls: the trap's first instruction is right without room", "darwin/lemmas/Strict.antt", [
+        ("(cond (same name mapping_symbol) (may_call task_symbol s.sp)", "(cond (same name mapping_symbol) true")], "Strict"),
+    ("thread's calls: the mapping is asked for the size in X3", "darwin/lemmas/Reached.antt", [
+        ("let size : size_asked (sized s) ≡ argument asker 2 = sym (same_argument there.as_before 2 omega) in", "let size : size_asked (sized s) ≡ argument asker 3 = sym (same_argument there.as_before 3 omega) in")], "Reached"),
+    ("thread's calls: the write's stub is `read`'s", "darwin/lemmas/Reached.antt", [
+        ("→ ImportStub (silent_steps quiet) abi host origin unasked a (address_of (symbol_of writes_file)))", "→ ImportStub (silent_steps quiet) abi host origin unasked a (address_of (symbol_of reads_file)))")], "Reached"),
     ("thread's calls: only a comment in `System`", "darwin/lemmas/System.antt", [
         ("-- ## The functions that the proofs need to have alone\n", "-- ## The functions that the proofs need to have alone\n-- .\n")], None),
     ("thread's calls: only a comment in `BuiltStubs`", "darwin/lemmas/BuiltStubs.antt", [

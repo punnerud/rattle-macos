@@ -22,7 +22,7 @@ from RattleMacos.SystemCalls use same_name
 from X86.Std.List use ◌∈◌
 from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
 from Rattle.arm64_darwin.specs.MachO use Name
-from Rattle.arm64_darwin.specs.Chip use Quiet, darwin_chip
+from Rattle.arm64_darwin.specs.Chip use Quiet, darwin_chip, mapping_place, mapping_symbol, own_task, task_symbol
 from Rattle.arm64_darwin.specs.Lemmas.Silent use silent_steps
 from Rattle.arm64_darwin.specs.Lemmas.System use GuardedAlone, IsSpoken, guarded
 from Rattle.arm64_darwin.specs.System use IsDarwin, argument, exits, gives_way, maps_pages, reads_file, reads_nothing, service_for, sets_action, symbol_of, unmaps_pages, waits_on, wakes_all, wakes_one, writes_file, Call
@@ -36,6 +36,7 @@ use RattleDarwin.Mmap
 use RattleDarwin.Mprotect
 use RattleDarwin.Munmap
 use RattleDarwin.PthreadCreate
+use RattleDarwin.MachVmMap
 use RattleDarwin.UlockWait
 use RattleDarwin.UlockWake
 from RattleFunction.Processor use Cpu, Image, Rights
@@ -64,7 +65,7 @@ from Prim.Native.String use String
 mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) where
   -- A thread that is here is at `name`'s function, where the call isn't right.
   abbrev pub wrong_at : (name : Name) (right : Bool) → Registers → Bool
-  wrong_at name right s = eqb s.pc (address_of name) && not (may_call name s.sp && right)
+  wrong_at name right s = eqb s.pc (address_of name) && not right
 
   abbrev pub same : (a b : Name) → Bool
   same [] [] = true
@@ -73,6 +74,10 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
   same (x ∷ rest) (y ∷ others) = eqb x y && same rest others
 
   -- What a right call of a guarded function has for arguments. `write`, `read` and `sched_yield` ask for room alone.
+  -- Whose room a call needs: that of the trap for the place inside it where the kernel is asked.
+  abbrev pub room_for : Name → Name
+  room_for name = cond (same name mapping_place) mapping_symbol name
+
   abbrev pub right_for : Name → Registers → Bool
   right_for name s =
       cond (same name map_symbol)
@@ -84,11 +89,17 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
                 (cond (same name wake_symbol)
                   (UlockWake.asks UlockWake.wakes_one (argument s 0) (argument s 2)
                     || UlockWake.asks UlockWake.wakes_all (argument s 0) (argument s 2))
-                  true)))))
+                  (cond (same name mapping_symbol) (may_call task_symbol s.sp)
+                    (cond (same name mapping_place)
+                      (MachVmMap.asks (argument s 0) (argument s own_task) (argument s 2) (argument s 3) (argument s 4) (argument s 5))
+                      true)))))))
+
+  abbrev pub right_call : Name → Registers → Bool
+  right_call name s = may_call (room_for name) s.sp && right_for name s
 
   abbrev pub wrong_any : List Name → Registers → Bool
   wrong_any [] _ = false
-  wrong_any (name ∷ rest) s = wrong_at name (right_for name s) s || wrong_any rest s
+  wrong_any (name ∷ rest) s = wrong_at name (right_call name s) s || wrong_any rest s
 
   abbrev pub is_wrong : Registers → Bool
   is_wrong s = wrong_any guarded s
@@ -244,13 +255,21 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
 
   -- ### What that says of a thread at one of the guarded functions
 
+  both : {a b : Bool} → a ≡ true → b ≡ true → (a && b) ≡ true
+  both one two = ap (λ x. x && _) one ∙ two
+
+  and_split : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
+  and_split true true _ = (refl, refl)
+  and_split false _ is = absurd (false≢true is)
+  and_split true false is = absurd (false≢true is)
+
   either_false : (a b : Bool) → (a || b) ≡ false → (a ≡ false) × (b ≡ false)
   either_false false false _ = (refl, refl)
   either_false true _ is = absurd (false≢true (sym is))
   either_false false true is = absurd (false≢true (sym is))
 
   wrong_member : (name : Name) (names : List Name) (s : Registers) → name ∈ names → wrong_any names s ≡ false
-      → wrong_at name (right_for name s) s ≡ false
+      → wrong_at name (right_call name s) s ≡ false
   unfolding wrong_any
   wrong_member _ [] _ member _ = elim member [ ]
   wrong_member name (_ ∷ rest) s ◌∈◌.head not_wrong = (either_false _ _ not_wrong).0
@@ -258,7 +277,7 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
       wrong_member name rest s member (either_false _ _ not_wrong).1
 
   right_of : (name : Name) (s : Registers) → name ∈ guarded → is_wrong s ≡ false → s.pc ≡ address_of name
-      → (may_call name s.sp ≡ true) × (right_for name s ≡ true)
+      → (may_call (room_for name) s.sp ≡ true) × (right_for name s ≡ true)
   right_of name s member not_wrong is =
       let at = wrong_member name guarded s member not_wrong in
       grind_qf only (at, is)
@@ -289,7 +308,13 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
     pub asks : (UlockWake.asks UlockWake.wakes_one (argument s 0) (argument s 2)
         || UlockWake.asks UlockWake.wakes_all (argument s 0) (argument s 2)) ≡ true
 
+  pub record IsAskedMapping (s : Registers) : Type 0 where
+    pub room : may_call mapping_symbol s.sp ≡ true
+    pub asks : MachVmMap.asks (argument s 0) (argument s own_task) (argument s 2) (argument s 3) (argument s 4) (argument s 5) ≡ true
+
   pub record IsAsked (s : Registers) : Type 0 where
+    pub at_takes : s.pc ≡ address_of mapping_symbol → (may_call task_symbol s.sp && may_call mapping_symbol s.sp) ≡ true
+    pub at_asks : s.pc ≡ address_of mapping_place → IsAskedMapping s
     pub at_map : s.pc ≡ address_of map_symbol → IsAskedMap s
     pub at_close : s.pc ≡ address_of close_symbol → IsAskedClose s
     pub at_unmap : s.pc ≡ address_of unmap_symbol → IsAskedUnmap s
@@ -301,44 +326,58 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
     pub at_yield : s.pc ≡ address_of yield_symbol → may_call yield_symbol s.sp ≡ true
 
   -- Each of the guarded names, as a member.
+  pub asks_guarded : mapping_place ∈ guarded
+  unfolding guarded map
+  asks_guarded = ◌∈◌.head
+
   pub map_guarded : map_symbol ∈ guarded
   unfolding guarded map
-  map_guarded = ◌∈◌.head
+  map_guarded = ◌∈◌.tail ◌∈◌.head
 
   pub close_guarded : close_symbol ∈ guarded
   unfolding guarded map
-  close_guarded = ◌∈◌.tail ◌∈◌.head
+  close_guarded = ◌∈◌.tail (◌∈◌.tail ◌∈◌.head)
 
   pub unmap_guarded : unmap_symbol ∈ guarded
   unfolding guarded map
-  unmap_guarded = ◌∈◌.tail (◌∈◌.tail ◌∈◌.head)
+  unmap_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head))
 
   pub create_guarded : create_symbol ∈ guarded
   unfolding guarded map
-  create_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head))
+  create_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head)))
 
   pub write_guarded : symbol_of writes_file ∈ guarded
   unfolding guarded map
-  write_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head)))
+  write_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head))))
 
   pub read_guarded : symbol_of reads_file ∈ guarded
   unfolding guarded map
-  read_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head))))
+  read_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head)))))
 
   pub wait_guarded : wait_symbol ∈ guarded
   unfolding guarded map
-  wait_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head)))))
+  wait_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head))))))
 
   pub wake_guarded : wake_symbol ∈ guarded
   unfolding guarded map
-  wake_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head))))))
+  wake_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head)))))))
 
   pub yield_guarded : yield_symbol ∈ guarded
   unfolding guarded map
-  yield_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head)))))))
+  yield_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head))))))))
+
+  pub takes_guarded : mapping_symbol ∈ guarded
+  unfolding guarded map
+  takes_guarded = ◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail (◌∈◌.tail ◌∈◌.head)))))))))
 
   pub asked_of : (s : Registers) → is_wrong s ≡ false → IsAsked s
   asked_of s not_wrong = record {
+    at_takes = λ is.
+        let it = right_of mapping_symbol s takes_guarded not_wrong is in
+        both it.1 it.0;
+    at_asks = λ is.
+        let it = right_of mapping_place s asks_guarded not_wrong is in
+        record { room = it.0; asks = it.1 };
     at_map = λ is.
         let it = right_of map_symbol s map_guarded not_wrong is in
         record { room = it.0; asks = it.1 };
@@ -376,9 +415,6 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
   spoken_call sets_action = IsSpoken.listed "sigaction" refl
 
   -- ## What is assumed of macOS holds of the stricter kernel
-
-  both : {a b : Bool} → a ≡ true → b ≡ true → (a && b) ≡ true
-  both one two = ap (λ x. x && _) one ∙ two
 
   mod _ (image : Image) where
 
@@ -455,9 +491,12 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
   pub record StandApart {quiet : Quiet} (image : Image) : Type 0 where
     pub alone : GuardedAlone address_of
     pub no_code : (pc word : ℕ) → HasWord image pc word → is_ours pc ≡ false
+    -- Where the chip runs by itself or takes the mapping's arguments, which it does there only with room for it.
     pub not_run : (moves : (address from to : ℕ) → Bool) (rights : Rights) (cpu : Cpu Registers)
-        → (starting_chip moves quiet).MayRun image rights cpu → is_ours cpu.registers.pc ≡ false
-    pub mapping_elsewhere : is_ours quiet.asks_map ≡ false
+        → (starting_chip moves quiet).MayRun image rights cpu
+        → (is_ours cpu.registers.pc ≡ false)
+          ⊎ ((cpu.registers.pc ≡ address_of mapping_symbol) × ((may_call task_symbol cpu.registers.sp && may_call mapping_symbol cpu.registers.sp) ≡ true))
+    pub mapping_named : quiet.asks_map ≡ address_of mapping_place
 
   same_self : (a : Name) → same a a ≡ true
   same_self [] = refl
@@ -511,30 +550,42 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
 
     right_any : (names : List Name) (s : Registers) (name : Name) → IsSpoken name → s.pc ≡ address_of name
         → ((other : Name) → other ∈ names → other ∈ guarded)
-        → (name ∈ guarded → (may_call name s.sp && right_for name s) ≡ true)
+        → (name ∈ guarded → right_call name s ≡ true)
         → wrong_any names s ≡ false
     right_any [] _ _ _ _ _ _ = refl
     right_any (first ∷ rest) s name spoken is within fine =
         let later = right_any rest s name spoken is (λ other member. within other (◌∈◌.tail member)) fine in
         rw (here, later) refl
       where
-        by : (b : Bool) → eqb s.pc (address_of first) ≡ b → wrong_at first (right_for first s) s ≡ false
-        by false not_there = ap (λ x. x && not (may_call first s.sp && right_for first s)) not_there
+        by : (b : Bool) → eqb s.pc (address_of first) ≡ b → wrong_at first (right_call first s) s ≡ false
+        by false not_there = ap (λ x. x && not (right_call first s)) not_there
         by true there =
             let member = within first ◌∈◌.head in
             let at : address_of name ≡ address_of first = sym is ∙ grind_qf only there in
             let one : name ≡ first = apart.alone.alone first name member spoken at in
-            let right : (may_call first s.sp && right_for first s) ≡ true =
-              subst (λ (n : Name). (may_call n s.sp && right_for n s) ≡ true) one
+            let right : right_call first s ≡ true =
+              subst (λ (n : Name). right_call n s ≡ true) one
                 (fine (subst⁻¹ (λ (n : Name). n ∈ guarded) one member)) in
             ap (λ x. eqb s.pc (address_of first) && not x) right ∙ grind_qf only
-        here : wrong_at first (right_for first s) s ≡ false
+        here : wrong_at first (right_call first s) s ≡ false
         here = by (eqb s.pc (address_of first)) refl
 
     -- At `name`'s function, where the call is right if it's guarded.
     at_name : (s : Registers) (name : Name) → IsSpoken name → s.pc ≡ address_of name
-        → (name ∈ guarded → (may_call name s.sp && right_for name s) ≡ true) → is_wrong s ≡ false
+        → (name ∈ guarded → right_call name s ≡ true) → is_wrong s ≡ false
     at_name s name spoken is fine = right_any guarded s name spoken is (λ _ member. member) fine
+
+    -- Where the chip may run, no call is wrong.
+    runs_right : (s : Registers)
+        → (is_ours s.pc ≡ false) ⊎ ((s.pc ≡ address_of mapping_symbol) × ((may_call task_symbol s.sp && may_call mapping_symbol s.sp) ≡ true))
+        → is_wrong s ≡ false
+    runs_right s how = elim how [
+      | inl not_ours ↦ elsewhere s not_ours
+      | inr (is, room) ↦
+          at_name s mapping_symbol (IsSpoken.listed "_kernelrpc_mach_vm_map_trap" refl) is
+            (λ _. let each = and_split (may_call task_symbol s.sp) (may_call mapping_symbol s.sp) room in
+              both {a = may_call mapping_symbol s.sp} {b = may_call task_symbol s.sp} each.1 each.0)
+    ]
 
     -- At a function that isn't guarded.
     at_other : (s : Registers) (name : Name) → IsSpoken name → s.pc ≡ address_of name → is_guarded name ≡ false
@@ -571,7 +622,7 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
 
     call_is_right : (s : Registers) (call : Call) (service : Service) → may_call (symbol_of call) s.sp ≡ true
         → service_for image call (argument s) ≡ some service → symbol_of call ∈ guarded
-        → (may_call (symbol_of call) s.sp && right_for (symbol_of call) s) ≡ true
+        → right_call (symbol_of call) s ≡ true
     call_is_right s maps_pages service room found _ = both room (map_right image maps_pages s service refl found)
     call_is_right s unmaps_pages service room found _ = both room (unmap_right image unmaps_pages s service refl found)
     call_is_right _ reads_file _ room _ _ = both room refl
@@ -592,7 +643,7 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
       finds_error = it.finds_error;
       is_not_run = λ moves rights cpu runs.
           unchanged image apart (silent_steps quiet) abi host cpu.registers
-            (elsewhere image apart cpu.registers (apart.not_run moves rights cpu runs)) ∙ it.is_not_run moves rights cpu runs;
+            (runs_right image apart cpu.registers (apart.not_run moves rights cpu runs)) ∙ it.is_not_run moves rights cpu runs;
       panics = λ registers word.
           unchanged image apart (silent_steps quiet) abi host registers
             (elsewhere image apart registers (apart.no_code _ _ word)) ∙ it.panics registers word;
@@ -631,7 +682,8 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
             (at_name image apart registers map_symbol (IsSpoken.listed "mmap" refl) is (λ _. both room asks)) ∙ it.serves_map registers is room asks;
       serves_mapping = λ registers is room asks.
           unchanged image apart (silent_steps quiet) abi host registers
-            (elsewhere image apart registers (ap is_ours is ∙ apart.mapping_elsewhere)) ∙ it.serves_mapping registers is room asks;
+            (at_name image apart registers mapping_place IsSpoken.asking_map (is ∙ apart.mapping_named) (λ _. both room asks))
+              ∙ it.serves_mapping registers is room asks;
       is_mapped = λ before after result is room asks resumes.
           it.is_mapped before after result is room (was_host's image apart (silent_steps quiet) abi host before _ refl asks).1 resumes;
       serves_close = λ registers is room asks.
@@ -662,20 +714,36 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
   -- The guarded names that ask more than room.
   abbrev pub has_arguments : Name → Bool
   has_arguments name =
-      same name map_symbol || (same name close_symbol || (same name unmap_symbol
-        || (same name create_symbol || (same name wait_symbol || same name wake_symbol))))
+      same name map_symbol || (same name close_symbol || (same name unmap_symbol || (same name create_symbol
+        || (same name wait_symbol || (same name wake_symbol || (same name mapping_symbol || same name mapping_place))))))
+
+  none_of : (name : Name) → not (has_arguments name) ≡ true
+      → (same name map_symbol ≡ false) × (same name close_symbol ≡ false) × (same name unmap_symbol ≡ false)
+        × (same name create_symbol ≡ false) × (same name wait_symbol ≡ false) × (same name wake_symbol ≡ false)
+        × (same name mapping_symbol ≡ false) × (same name mapping_place ≡ false)
+  none_of name plain_ =
+      let all_ : (same name map_symbol || (same name close_symbol || (same name unmap_symbol || (same name create_symbol
+          || (same name wait_symbol || (same name wake_symbol || (same name mapping_symbol || same name mapping_place))))))) ≡ false =
+        grind_qf only plain_ in
+      let one = either_false (same name map_symbol) (same name close_symbol || (same name unmap_symbol || (same name create_symbol || (same name wait_symbol || (same name wake_symbol || (same name mapping_symbol || same name mapping_place)))))) all_ in
+      let two = either_false (same name close_symbol) (same name unmap_symbol || (same name create_symbol || (same name wait_symbol || (same name wake_symbol || (same name mapping_symbol || same name mapping_place))))) one.1 in
+      let three = either_false (same name unmap_symbol) (same name create_symbol || (same name wait_symbol || (same name wake_symbol || (same name mapping_symbol || same name mapping_place)))) two.1 in
+      let four = either_false (same name create_symbol) (same name wait_symbol || (same name wake_symbol || (same name mapping_symbol || same name mapping_place))) three.1 in
+      let five = either_false (same name wait_symbol) (same name wake_symbol || (same name mapping_symbol || same name mapping_place)) four.1 in
+      let six = either_false (same name wake_symbol) (same name mapping_symbol || same name mapping_place) five.1 in
+      let seven = either_false (same name mapping_symbol) (same name mapping_place) six.1 in
+      (one.0, two.0, three.0, four.0, five.0, six.0, seven.0, seven.1)
+
+  rows_room : (name : Name) → not (has_arguments name) ≡ true → room_for name ≡ name
+  rows_room name plain_ =
+      let none_ = none_of name plain_ in
+      ap (λ (b : Bool). cond b mapping_symbol name) none_.7
 
   rows_right : (s : Registers) (name : Name) → not (has_arguments name) ≡ true → right_for name s ≡ true
   unfolding right_for
   rows_right s name plain_ =
-      let all_ : (same name map_symbol || (same name close_symbol || (same name unmap_symbol
-          || (same name create_symbol || (same name wait_symbol || same name wake_symbol))))) ≡ false = grind_qf only plain_ in
-      let one = either_false (same name map_symbol) (same name close_symbol || (same name unmap_symbol || (same name create_symbol || (same name wait_symbol || same name wake_symbol)))) all_ in
-      let two = either_false (same name close_symbol) (same name unmap_symbol || (same name create_symbol || (same name wait_symbol || same name wake_symbol))) one.1 in
-      let three = either_false (same name unmap_symbol) (same name create_symbol || (same name wait_symbol || same name wake_symbol)) two.1 in
-      let four = either_false (same name create_symbol) (same name wait_symbol || same name wake_symbol) three.1 in
-      let five = either_false (same name wait_symbol) (same name wake_symbol) four.1 in
-      rw (one.0, two.0, three.0, four.0, five.0, five.1) refl
+      let none_ = none_of name plain_ in
+      rw (none_.0, none_.1, none_.2, none_.3, none_.4, none_.5, none_.6, none_.7) refl
 
   -- No function that a program calls by name asks more than room.
   rows_apart : all every_row (λ (row : Table.Row). not (has_arguments (symbol_of_row row))) ≡ true
@@ -732,7 +800,9 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
           let right : right_for (symbol_of_row row) registers ≡ true =
             rows_right registers (symbol_of_row row) (one_of _ row every_row rows_apart member) in
           unchanged image apart (silent_steps quiet) abi host registers
-              (at_name image apart registers (symbol_of_row row) (IsSpoken.of_row row member) is (λ _. both room right))
+              (at_name image apart registers (symbol_of_row row) (IsSpoken.of_row row member) is
+                (λ _. both
+                  (subst⁻¹ (λ (n : Name). may_call n registers.sp ≡ true) (rows_room _ (one_of _ row every_row rows_apart member)) room) right))
             ∙ it.serves name row is_called found registers covered is room service asks;
       resumes = it.resumes;
     }

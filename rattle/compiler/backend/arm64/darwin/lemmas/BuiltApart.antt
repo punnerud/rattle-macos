@@ -14,7 +14,7 @@ from Arm64.State use Registers
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from Rattle.arm64_darwin.specs.Lemmas.System use GuardedAlone, IsSpoken
 from Rattle.arm64_darwin.specs.Chip use
-    Quiet, Silent, darwin_chip, mapping_place, place_of, quiet_of, silent_symbol
+    Quiet, Silent, darwin_chip, mapping_place, mapping_symbol, place_of, task_symbol, quiet_of, silent_symbol
 from Rattle.arm64_darwin.specs.MachO use Name
 from Rattle.arm64_darwin.specs.Turning use starting_chip
 from Rattle.arm64_darwin.specs.Threads use close_symbol, create_symbol, map_symbol, unmap_symbol
@@ -23,7 +23,7 @@ from Rattle.arm64_theory.specs.Chip use HasWord
 from RattleFunction.Processor use Cpu, Image, Rights
 from RattleLanguage.Options use is_some
 from native.Bool use eqb
-from std.Bool use Bool, false, true, false≢true
+from std.Bool use Bool, false, true, false≢true, ◌&&◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use none, none-ne-some, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -48,11 +48,12 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
       none-ne-some _ (sym (ap image.bytes at ∙ outside pc ours) ∙ has.byte 0 omega)
 
   -- The places of the functions that show nothing.
-  silent_is_clear : (which : Silent) (pc : ℕ) → pc ≡ place_of quiet which → is_ours address_of may_call pc ≡ false
-  silent_is_clear which pc is =
+  silent_is_clear : (which : Silent) → is_guarded address_of may_call (silent_symbol which) ≡ false → (pc : ℕ) → pc ≡ place_of quiet which
+      → is_ours address_of may_call pc ≡ false
+  silent_is_clear which unguarded pc is =
       let named : place_of quiet which ≡ address_of (silent_symbol which) =
         ap (λ q. place_of q which) is_quiet ∙ of_quiet which in
-      clear_other address_of may_call alone (silent_symbol which) (spoken which) pc (is ∙ named) (unguarded which)
+      clear_other address_of may_call alone (silent_symbol which) (spoken which) pc (is ∙ named) unguarded
     where
       spoken : (which : Silent) → IsSpoken (silent_symbol which)
       spoken Silent.asks_error = IsSpoken.listed "__error" refl
@@ -76,16 +77,6 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
       of_quiet Silent.opens_map = refl
       of_quiet Silent.closes_map = refl
 
-      unguarded : (which : Silent) → is_guarded address_of may_call (silent_symbol which) ≡ false
-      unguarded Silent.asks_error = refl
-      unguarded Silent.adds_zero = refl
-      unguarded Silent.tells_self = refl
-      unguarded Silent.detaches_itself = refl
-      unguarded Silent.tells_id = refl
-      unguarded Silent.tells_task = refl
-      unguarded Silent.opens_map = refl
-      unguarded Silent.closes_map = refl
-
   computed_is_clear : (pc : ℕ) → is_some (quiet.computes pc) ≡ true → is_ours address_of may_call pc ≡ false
   computed_is_clear pc computes = is_clear pc λ ours.
       false≢true (sym (ap is_some (computes_none pc ours)) ∙ computes)
@@ -96,30 +87,32 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
     no_code = λ pc word has. is_clear pc (has_no_word pc word has);
     not_run = λ moves rights cpu. elim [
       | inl runs ↦ of_darwin rights cpu runs
-      | inr (i, may, _) ↦ is_clear cpu.registers.pc (has_no_word _ _ may.0.has_word)
+      | inr (i, may, _) ↦ inl (is_clear cpu.registers.pc (has_no_word _ _ may.0.has_word))
     ];
-    mapping_elsewhere =
-      clear_other address_of may_call alone mapping_place IsSpoken.asking_map quiet.asks_map
-        (ap (λ q. q.asks_map) is_quiet) refl;
+    mapping_named = ap (λ (q : Quiet). q.asks_map) is_quiet;
   }
     where
       of_darwin : (rights : Rights) (cpu : Cpu Registers) → (darwin_chip quiet).MayRun image rights cpu
-          → is_ours address_of may_call cpu.registers.pc ≡ false
+          → (is_ours address_of may_call cpu.registers.pc ≡ false)
+            ⊎ ((cpu.registers.pc ≡ address_of mapping_symbol)
+              × ((may_call task_symbol cpu.registers.sp && may_call mapping_symbol cpu.registers.sp) ≡ true))
       of_darwin rights cpu = elim [
-        | inl (i, _, may) ↦ is_clear cpu.registers.pc (has_no_word _ _ may.0.has_word)
-        | inr (inl (_, _, inl (_, which))) ↦ elim which [
-          | inl is ↦ silent_is_clear Silent.asks_error cpu.registers.pc is
-          | inr (inl (is, _)) ↦ silent_is_clear Silent.adds_zero cpu.registers.pc is
-          | inr (inr computes) ↦ computed_is_clear cpu.registers.pc computes
-        ]
-        | inr (inl (_, _, inr (_, which))) ↦ elim which [
-          | inl is ↦ silent_is_clear Silent.tells_self cpu.registers.pc is
-          | inr (is, _) ↦ silent_is_clear Silent.detaches_itself cpu.registers.pc is
-        ]
-        | inr (inr (inl (_, is, _))) ↦ silent_is_clear Silent.tells_id cpu.registers.pc is
+        | inl (i, _, may) ↦ inl (is_clear cpu.registers.pc (has_no_word _ _ may.0.has_word))
+        | inr (inl (_, _, inl (_, which))) ↦ inl (elim which [
+            | inl is ↦ silent_is_clear Silent.asks_error refl cpu.registers.pc is
+            | inr (inl (is, _)) ↦ silent_is_clear Silent.adds_zero refl cpu.registers.pc is
+            | inr (inr computes) ↦ computed_is_clear cpu.registers.pc computes
+          ])
+        | inr (inl (_, _, inr (_, which))) ↦ inl (elim which [
+            | inl is ↦ silent_is_clear Silent.tells_self refl cpu.registers.pc is
+            | inr (is, _) ↦ silent_is_clear Silent.detaches_itself refl cpu.registers.pc is
+          ])
+        | inr (inr (inl (_, is, _))) ↦ inl (silent_is_clear Silent.tells_id refl cpu.registers.pc is)
         | inr (inr (inr (_, map))) ↦ elim map [
-          | inl (is, _, _) ↦ silent_is_clear Silent.tells_task cpu.registers.pc is
-          | inr (inl (is, _, _, _)) ↦ silent_is_clear Silent.opens_map cpu.registers.pc is
-          | inr (inr (is, _)) ↦ silent_is_clear Silent.closes_map cpu.registers.pc is
+          | inl (is, _, _) ↦ inl (silent_is_clear Silent.tells_task refl cpu.registers.pc is)
+          | inr (inl (is, _, room, _)) ↦
+              inr (is ∙ ap (λ (q : Quiet). q.takes_map) is_quiet,
+                sym (ap (λ (q : Quiet). q.has_map_room cpu.registers.sp) is_quiet) ∙ room)
+          | inr (inr (is, _)) ↦ inl (silent_is_clear Silent.closes_map refl cpu.registers.pc is)
         ]
       ]

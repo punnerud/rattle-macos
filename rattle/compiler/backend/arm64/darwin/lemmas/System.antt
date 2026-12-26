@@ -356,12 +356,15 @@ guarded_texts = [
   "__ulock_wait2",  -- `Reached.reaches_wait`
   "__ulock_wake",  -- `Reached.reaches_wake`
   "sched_yield",  -- `Reached.reaches_yield`
+  "_kernelrpc_mach_vm_map_trap",  -- `Reached.goes_to_asking`
   -- GUARDED NAMES END
 ]
 
--- The same, as the linker writes them.
+-- The same, as the linker writes them, and `mapping_place`: our name for the place inside `_kernelrpc_mach_vm_map_trap`
+-- where the kernel is asked (`Reached.reaches_mapping`). `dlsym` can't be asked about a place inside a function; it's
+-- apart from the listed functions because none of them begins inside another, which `guarded_alone.py` looks at.
 abbrev pub guarded : List Name
-guarded = map (λ (text : String). 95 ∷ codes text) guarded_texts
+guarded = mapping_place ∷ map (λ (text : String). 95 ∷ codes text) guarded_texts
 
 -- By C's name, which the file writes with `_` in front.
 abbrev pub spoken_texts : List String
