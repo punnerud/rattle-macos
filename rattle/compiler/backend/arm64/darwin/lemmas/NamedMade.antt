@@ -1,0 +1,480 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- **What a built and linked program gives `NamedBuilt`**: its fields from the runtime that the program's objects have
+-- (`IsMacRuntime`) and the stubs that are linked with them. The parts about where the program lies are
+-- `MacLayouts.antt`'s, and those about the calls by name `NamedLinked.antt`'s.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from Prim.Native.String use String
+from Rattle.arm64_darwin.specs.Behaves use
+    answer_of_row, row_named, row_of, symbol_of_row
+from Rattle.arm64_darwin.specs.ByName use int_answer
+from Rattle.arm64_darwin.specs.Called use Called, suiting
+from Rattle.arm64_darwin.specs.Lemmas.MacLayouts use
+    Place, built_at, compiled_at, copy_of, end_of_program, image_at, image_same, layouts_at,
+    linking_of, processor_at, quiet_of, space_at, symbol_at, the_host, there_at
+from Rattle.arm64_darwin.specs.Lemmas.NamedBuilt use NamedBuilt
+from Rattle.arm64_darwin.specs.Lemmas.NamedLinked use HasName, has_report, has_routine
+from Rattle.arm64_darwin.specs.Lemmas.NamedServing use HasReportFor, HasRoutineFor
+from Rattle.arm64_darwin.specs.MachO use Name
+from Rattle.arm64_darwin.specs.System use break_word, exits, symbol_of as call_symbol
+from Rattle.arm64_loading.specs.Image use address_in
+from Rattle.arm64_loading.specs.Image use Image as Image_
+from Rattle.arm64_loading.specs.Started use CanStart
+from Rattle.arm64_theory.specs.Chip use HasWord
+from Rattle.assembler.specs.Machine use load
+from Rattle.codegen.specs.Internal.Objects use FitsObjects
+from Rattle.runtime.specs.Made use
+    HasNamedCall, HasNamedCalls, IsMacRuntime, IsOfWords, named_list
+from Rattle.runtime.specs.Object use call_named, every_call
+from Rattle.runtime.specs.Routines use Hole
+from Rattle.runtime.specs.Syscalls use by_name
+from Rattle.runtime_theory.specs.Lemmas.Memory.Space use IsSpace
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use image_end, linked_of
+from Rattle.runtime_theory.specs.Sizes use locals_size
+from Rattle.x64_linking.specs.Fills use HoldsFills, holes_of
+from Rattle.x64_linking.specs.Foreign use HoldsForeign
+from Rattle.x64_linking.specs.Statics use HoldsStatics
+from Rattle.x64_linking.specs.Objects use Choices, HoldsCode
+from Rattle.x64_linking.specs.Lemmas.Tables use image_in
+from Rattle.x64_refinement.specs.Convention use reserved_stack
+from Rattle.x64_refinement.specs.Linking use interface_of
+use RattleBehavior.Behavior
+from RattleBehavior.Budget use RuntimeConfig
+from RattleInstances.Declaring use declaring
+from RattleMacos.SystemCalls use macos_calls
+from RattleThreads.Kernel use Kernel
+from Rattle.arm64_darwin.specs.Lemmas.Hosted use HasTrap, has_trap
+from Rattle.arm64_darwin.specs.Lemmas.NamedTable use every_function_is_named
+from Rattle.arm64_darwin.specs.Lemmas.NamedWords use runtime_answer
+from Rattle.assembler.specs.Encoding use code_bytes
+from Rattle.base.specs.Item use item_id
+from Rattle.base.specs.Text use Text
+from Rattle.link.specs.Link use definitions_of
+from Rattle.object.specs.Code use Code, little_endian
+from Rattle.object.specs.Object use Definition, Object, symbol_of
+from Rattle.object.types use
+    LocalsEnd, Marker, Overflow, Panic, SystemCall, contents-Contents as Kinds, symbol-Symbol as Symbol
+from Rattle.runtime.specs.Darwin use c_function, overflow, panic
+from Rattle.runtime.specs.Named use brk, udf
+from Rattle.runtime.specs.Made use named_triple
+from Rattle.runtime.specs.NamedRows use named_rows
+from Rattle.runtime.specs.Stubs use stub_for, stubs_from
+from Rattle.runtime.specs.Written use bytes_of, code_in
+from Rattle.runtime.types use macos_arm64-syscalls-Answer as Answer_
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
+    Mapped, address_of as address_of_symbol, image_of, items
+from Rattle.runtime_theory.specs.Lemmas.Memory.Lists use
+    IsIn, first_is_in, holds_of_one, index_is_in, later_is_in, part_is_in
+from Rattle.runtime_theory.specs.Lemmas.Start use Space
+from RattleFunction.Processor use
+    Image, Routine, overflow as overflow_routine, panic as panic_routine
+from RattleLemmas.Quantifiers use All, Any
+from RattleLemmas.Text use codes
+from RattleMacos.Calls use every_row
+use RattleMacos.Calls as Table
+from RattleMacos.SystemCalls use same_name
+from RattleOwnership.References use RefValue
+from RattleLists.Cases use by_test
+from text.TextEquality use path_by_compare
+from X86.Std.List use ◌∈◌
+from native.List use drop, get_or, length
+from std.Bool use Bool, false, true
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Option use Option, some, some-injective
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ## Where an item is
+
+pub from_any : {X : Type 0} {P : X → Type 0} {xs : List X}
+    → Any P xs → (x : X) × IsIn xs x × P x
+from_any {xs = xs} (i, x, inside, is, holds) =
+    (x, subst (IsIn xs) is (index_is_in xs i x inside), holds)
+
+-- The runtime object's definitions are among the program's.
+pub in_objects : {objects : List Object} {object : Object} {it : Definition}
+    → IsIn objects object → IsIn object.definitions it → IsIn (definitions_of objects) it
+in_objects {objects} listed inside = part_is_in (λ (one : Object). one.definitions) objects listed inside
+
+stub_at : (slot : ℕ) (names : List (RefValue Text)) (j : ℕ) (name : RefValue Text) (other : Definition)
+    → j < length names
+    → get_or (stubs_from slot names) j other ≡ stub_for (slot + j) (get_or names j name).now
+stub_at _ [] _ _ _ never = absurd (omega only never)
+stub_at slot (_ ∷ _) zero _ _ _ = ap (λ n. stub_for n _) (omega)
+stub_at slot (_ ∷ rest) (suc j) name other inside =
+    stub_at (slot + 1) rest j name other omega ∙ ap (λ n. stub_for n (get_or rest j name).now) omega
+
+stubs_length : (slot : ℕ) (names : List (RefValue Text)) → length (stubs_from slot names) ≡ length names
+stubs_length _ [] = refl
+stubs_length slot (_ ∷ rest) = ap suc (stubs_length (slot + 1) rest)
+
+in_back : {X : Type 0} {x : X} {ys : List X} (xs : List X) → IsIn ys x → IsIn (xs ++ ys) x
+in_back [] inside = inside
+in_back (first ∷ rest) inside = later_is_in first (in_back rest inside)
+
+-- Each name has its stub among the definitions of what is linked.
+pub stubs_are_in : (definitions written : List Definition) (names : List (RefValue Text))
+    → written ≡ definitions ++ stubs_from 0 names
+    → (j : ℕ) (name : RefValue Text) → j < length names
+    → IsIn written (stub_for j (get_or names j name).now)
+stubs_are_in definitions written names is j name inside =
+    let other = stub_for j name.now in
+    let few : j < length (stubs_from 0 names) = rw (stubs_length 0 names) inside in
+    let stub : IsIn (stubs_from 0 names) (stub_for j (get_or names j name).now) =
+      subst (IsIn (stubs_from 0 names))
+        (stub_at 0 names j name other inside ∙ ap (λ n. stub_for n (get_or names j name).now) omega)
+        (index_is_in (stubs_from 0 names) j other few) in
+    subst (λ all. IsIn all (stub_for j (get_or names j name).now)) (sym is)
+      (in_back definitions stub)
+
+-- ## The traps
+
+first_bytes : (word : ℕ) (rest : List ℕ) (i : ℕ) → i < 4
+    → get_or (bytes_of (word ∷ rest)) i 0 ≡ get_or (code_bytes [ word ]) i 0
+unfolding code_bytes little_endian
+first_bytes word rest zero _ = refl
+first_bytes word rest (suc zero) _ = refl
+first_bytes word rest (suc (suc zero)) _ = refl
+first_bytes word rest (suc (suc (suc zero))) _ = refl
+first_bytes word rest (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol) where
+  pub overflow_traps : (main : Symbol) (it : Definition)
+      → IsIn (items mapped) it
+      → symbol_of it ≡ Symbol.Runtime Overflow
+      → it.contents ≡ Kinds.Code (code_in overflow main)
+      → HasWord (image_of mapped space symbol_for) (address_of_symbol mapped (Symbol.Runtime Overflow))
+          brk
+  unfolding code_bytes little_endian
+  overflow_traps main it listed named is =
+      has_trap mapped space symbol_for (omega only)
+        (it, listed, named, code_in overflow main, is, refl, omega only,
+          first_bytes brk [ udf ])
+
+  pub panic_traps : (main : Symbol) (it : Definition)
+      → IsIn (items mapped) it
+      → symbol_of it ≡ Symbol.Runtime Panic
+      → it.contents ≡ Kinds.Code (code_in panic main)
+      → HasWord (image_of mapped space symbol_for) (address_of_symbol mapped (Symbol.Runtime Panic)) 0
+  unfolding code_bytes little_endian
+  panic_traps main it listed named is =
+      has_trap mapped space symbol_for (omega only)
+        (it, listed, named, code_in panic main, is, refl, omega only, first_bytes 0 [])
+
+-- ## A row's routine
+
+pub row_is_listed : (name : String) (rows : List Table.Row) (row : Table.Row)
+    → row_named name rows ≡ some row
+    → (row ∈ rows) × (same_name row.name name ≡ true)
+row_is_listed _ [] _ found = absurd (cc only found)
+row_is_listed name (first ∷ rest) row found =
+    by_test (same_name first.name name)
+      (λ is.
+        let here : first ≡ row = some-injective _ _ (rw is at found) in
+        (subst (λ r. r ∈ first ∷ rest) here ◌∈◌.head,
+          subst (λ r. same_name r.name name ≡ true) here is))
+      λ no.
+        let (member, same) = row_is_listed name rest row (rw no at found) in
+        (◌∈◌.tail member, same)
+
+-- A row of the table is one of the runtime's list, with the same function and the same answer.
+in_both : {A B C : Type 0} (f : A → C) (g : B → C) (xs : List A) (ys : List B) (x : A)
+    → map f xs ≡ map g ys → x ∈ xs → (y : B) × IsIn ys y × (f x ≡ g y)
+in_both _ _ [] _ _ _ never = elim never [ ]
+in_both _ _ (_ ∷ _) [] _ same _ = absurd (cc only same)
+in_both f g (a ∷ xs) (b ∷ ys) _ same ◌∈◌.head =
+    (b, first_is_in b ys, ap (λ all. get_or all 0 (f a)) same)
+in_both f g (a ∷ xs) (b ∷ ys) x same (◌∈◌.tail member) =
+    let (y, inside, is) = in_both f g xs ys x (ap (drop 1) same) member in
+    (y, later_is_in b inside, is)
+
+mapped_is_in : {A B : Type 0} (f : A → B) (xs : List A) (x : A) → IsIn xs x → IsIn (map f xs) (f x)
+mapped_is_in f xs x inside =
+    let i = inside.index in
+    let few = inside.is_index in
+    let at = inside.is_at in
+    let longer : i < length (map f xs) = rw (length-map f xs) few in
+    subst (IsIn (map f xs)) (get_or-map f xs i x few ∙ ap f (at x))
+      (index_is_in (map f xs) i (f x) longer)
+  where
+    length-map : {A B : Type 0} (f : A → B) (xs : List A) → length (map f xs) ≡ length xs
+    length-map _ [] = refl
+    length-map f (_ ∷ rest) = ap suc (length-map f rest)
+
+    get_or-map : {A B : Type 0} (f : A → B) (xs : List A) (i : ℕ) (x : A) → i < length xs
+        → get_or (map f xs) i (f x) ≡ f (get_or xs i x)
+    get_or-map _ [] _ _ never = absurd (omega only never)
+    get_or-map _ (_ ∷ _) zero _ _ = refl
+    get_or-map f (_ ∷ rest) (suc i) x inside = get_or-map f rest i x (omega only inside)
+
+-- The routine of the runtime's that has a row's name.
+pub row_routine : (main : Symbol) (definitions : List Definition)
+    → HasNamedCalls every_call main named_list definitions
+    → (name : String) (row : Table.Row) → row_of name ≡ some row
+    → (it : Definition) × IsIn definitions it
+      × (symbol_of it ≡ Symbol.Runtime (call_named (codes name)))
+      × (it.contents ≡ Kinds.Code
+          (code_in (by_name (c_function (drop 1 (symbol_of_row row)))
+            (runtime_answer (answer_of_row row))) main))
+row_routine main definitions calls name row found =
+    let (member, same) = row_is_listed name every_row row found in
+    let (n, listed, is) =
+      in_both {C = List ℕ × List ℕ × Answer_}
+        (λ (one : Table.Row). (codes one.name, symbol_of_row one, runtime_answer (answer_of_row one)))
+        (λ (named : String × String × Answer_). (codes named.0, 95 ∷ codes named.1, named.2))
+        every_row named_rows row every_function_is_named member in
+    let has =
+      holds_of_one (HasNamedCall every_call main definitions) calls
+        (mapped_is_in named_triple named_rows n listed) in
+    let (it, inside, its) = from_any (has refl) in
+    let called : codes n.0 ≡ codes name =
+      sym (ap (λ (three : List ℕ × List ℕ × Answer_). three.0) is)
+      ∙ ap codes (path_by_compare row.name name (grind_qf only same)) in
+    let function : codes n.1 ≡ drop 1 (symbol_of_row row) =
+      sym (ap (λ (three : List ℕ × List ℕ × Answer_). drop 1 three.1) is) in
+    let answered : n.2 ≡ runtime_answer (answer_of_row row) =
+      sym (ap (λ (three : List ℕ × List ℕ × Answer_). three.2) is) in
+    (it, inside,
+      its.has_symbol ∙ ap (λ text. Symbol.Runtime (call_named text)) called,
+      its.is_code
+      ∙ ap (λ text. Kinds.Code (code_in (by_name (c_function text) n.2) main)) function
+      ∙ ap (λ a. Kinds.Code (code_in (by_name (c_function (drop 1 (symbol_of_row row))) a) main))
+          answered)
+
+-- ## The fields, at the layouts of a Mac program
+-- The objects that are linked are the program's and then the stubs of `names`.
+
+mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
+    (arguments variables : List (List ℕ)) where
+  mod _ (has_tables : can.tables ≡ 2 ^ 28) (source : Behavior.Source) (choices : Choices)
+      (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (called : List Called) where
+    mod _ (fits : FitsObjects macos_calls source)
+        (code : HoldsCode source.program choices (definitions_of objects))
+        (statics : HoldsStatics source.program (definitions_of objects)) (ids : List ℕ)
+        (fills : HoldsFills source.program choices.tables.needs choices.tables.has_globals
+          statics.compiled ids (holes_of (definitions_of objects)))
+        (foreign : HoldsForeign (suiting address_of may_call called) source.program.foreign
+          (definitions_of objects))
+        (has_addresses : (place : Place can image arguments variables) (space : Space)
+          → IsSpace
+              (there_at can image arguments variables has_tables source choices address_of
+                may_call called place)
+              space
+          → (suiting address_of may_call called).NeedsImage
+              (linked_of
+                (there_at can image arguments variables has_tables source choices address_of
+                  may_call called place))
+              (image_in choices
+                (there_at can image arguments variables has_tables source choices address_of
+                  may_call called place)
+                space)) where
+      mod _ (base : Place can image arguments variables)
+          (kernel : Kernel (processor_at can image arguments variables has_tables source choices
+            address_of may_call called fits code statics ids fills foreign has_addresses base))
+          (spawns : Bool) (readable writable : (address : ℕ) → Bool) where
+        mod _ (no_spawn : spawns ≡ false)
+            (readable_is_low : (address : ℕ) → readable address ≡ true
+              → (4096 ≤ address) × (address + 4096 < 2 ^ 47))
+            (writable_is_read : (address : ℕ) → writable address ≡ true → readable address ≡ true)
+            (covers : (locals_size (linked_of (there_at can image arguments variables has_tables
+                  source choices address_of may_call called base))
+                + reserved_stack source.program + 16 + 4095) / 4096 * 4096
+              ≤ source.config.thread_overhead)
+            (sizes_fit : (source.config.stack_size ≤ 2 ^ 46)
+              × (locals_size (linked_of (there_at can image arguments variables has_tables source
+                    choices address_of may_call called base))
+                  + reserved_stack source.program + 16
+                ≤ 2 ^ 45)) where
+          mod _
+              -- What is linked: the program's definitions, and then the stubs of these names.
+              (definitions : List Definition) (names : List (RefValue Text))
+              (is_linked : definitions_of objects ≡ definitions ++ stubs_from 0 names)
+              -- The runtime is one of the objects.
+              (runtime_ids : List ℕ) (runtime_holes : List Hole) (main : Symbol)
+              (defaults : RuntimeConfig) (reserve : ℕ) (object : Object)
+              (runtime : IsMacRuntime runtime_ids runtime_holes every_call main defaults reserve
+                object)
+              (listed : IsIn objects object)
+              -- `dyld` wrote the addresses of libSystem's functions into the table.
+              (is_address : (name : Name) → address_of name < 2 ^ 64)
+              (bound : (j : ℕ) (other : RefValue Text) → j < length names → j < 512
+                → load 8 (address_in image (Marker LocalsEnd) + 8 * j) image.ram
+                  ≡ address_of (95 ∷ (get_or names j other).now))
+              -- The calls that `T` is told of. Each has its function in the table.
+              (of_program : String → Bool) (no_pread : of_program "pread" ≡ false)
+              (no_listed : (row : Table.Row) → row ∈ Table.listing → of_program row.name ≡ false)
+              (has_rows : (name : String) (row : Table.Row) → of_program name ≡ true
+                → row_of name ≡ some row → HasName names (drop 1 (symbol_of_row row)))
+              (has_exit : of_program "exit" ≡ true → HasName names (codes "_exit"))
+              (has_report_name : of_program "report" ≡ true
+                → HasName names (codes "write$NOCANCEL"))
+              (has_error : HasName names (codes "__error"))
+              (has_add : HasName names (codes "OSAtomicAdd32")) where
+            abbrev pub mapped_at : Mapped
+            mapped_at =
+                there_at can image arguments variables has_tables source choices address_of
+                  may_call called base
+
+            abbrev symbols_at : Routine → Option Symbol
+            symbols_at =
+                symbol_at can image arguments variables has_tables source choices address_of
+                  may_call called fits code statics ids fills foreign has_addresses base
+
+            abbrev the_image : Image
+            the_image =
+                image_at can image arguments variables has_tables source choices address_of
+                  may_call called fits code statics ids fills foreign has_addresses base
+
+            stubbed : (j : ℕ) (other : RefValue Text) → j < length names
+                → IsIn (items mapped_at) (stub_for j (get_or names j other).now)
+            stubbed =
+                stubs_are_in definitions (definitions_of objects) names is_linked
+
+            room : image_end mapped_at + 8192 ≤ 2 ^ 47
+            room =
+                let it = base.is_stack in
+                omega only (it.is_above, it.has_room, it.is_low)
+
+            entry_of : (name : String)
+                → symbols_at (Routine.system_call name)
+                  ≡ some (Symbol.Runtime (call_named (codes name)))
+            entry_of name =
+                ap (λ (id : ℕ). some (Symbol.Runtime (SystemCall id)))
+                  ((compiled_at can image arguments variables has_tables source choices
+                      address_of may_call called fits code statics ids fills foreign
+                      has_addresses base).names_calls name)
+
+            in_program : {it : Definition} → IsIn object.definitions it → IsIn (items mapped_at) it
+            in_program inside = in_objects listed inside
+
+            routine_of_row : (name : String) (row : Table.Row) → of_program name ≡ true
+                → row_of name ≡ some row
+                → HasRoutineFor
+                    (quiet_of can image arguments variables has_tables source choices address_of
+                      may_call called)
+                    the_image address_of name (answer_of_row row) (symbol_of_row row)
+            routine_of_row name row is_called found =
+                let (it, inside, named, is) =
+                  row_routine main object.definitions runtime.calls name row found in
+                has_routine mapped_at
+                  (space_at can image arguments variables has_tables source choices address_of
+                    may_call called base)
+                  symbols_at image.are_near address_of is_address names stubbed (λ _ is. is) bound
+                  room
+                  (quiet_of can image arguments variables has_tables source choices address_of
+                    may_call called)
+                  main name (drop 1 (symbol_of_row row)) (answer_of_row row) it (in_program inside)
+                  named is (entry_of name) (has_rows name row is_called found) has_error has_add
+                  refl refl
+
+            routine_of_exit : of_program "exit" ≡ true
+                → HasRoutineFor
+                    (quiet_of can image arguments variables has_tables source choices address_of
+                      may_call called)
+                    the_image address_of "exit" int_answer (call_symbol exits)
+            routine_of_exit is_called =
+                let (it, inside, its) = from_any (runtime.exit refl) in
+                has_routine mapped_at
+                  (space_at can image arguments variables has_tables source choices address_of
+                    may_call called base)
+                  symbols_at image.are_near address_of is_address names stubbed (λ _ is. is) bound
+                  room
+                  (quiet_of can image arguments variables has_tables source choices address_of
+                    may_call called)
+                  main "exit" (codes "_exit") int_answer it (in_program inside) its.has_symbol
+                  its.is_code (entry_of "exit") (has_exit is_called) has_error has_add refl refl
+
+            routine_of_report : of_program "report" ≡ true → HasReportFor the_image address_of
+            routine_of_report is_called =
+                let (it, inside, its) = from_any (runtime.report refl) in
+                has_report mapped_at
+                  (space_at can image arguments variables has_tables source choices address_of
+                    may_call called base)
+                  symbols_at image.are_near address_of is_address names stubbed (λ _ is. is) bound
+                  room main it (in_program inside) its.has_symbol its.is_code (entry_of "report")
+                  (has_report_name is_called)
+
+            panics_at : (pc : ℕ) → the_image.entry panic_routine ≡ some pc
+                → HasWord the_image pc 0
+            unfolding std.Option.bind
+            panics_at pc is =
+                let (it, inside, its) = from_any runtime.panic in
+                subst (λ (at : ℕ). HasWord the_image at 0)
+                  (some-injective (address_of_symbol mapped_at (Symbol.Runtime Panic)) pc is)
+                  (panic_traps mapped_at
+                    (space_at can image arguments variables has_tables source choices address_of
+                      may_call called base)
+                    symbols_at main it (in_program inside) its.has_symbol its.is_code)
+
+            -- The image is the same at every place.
+            same : (place : Place can image arguments variables)
+                → image_at can image arguments variables has_tables source choices address_of
+                    may_call called fits code statics ids fills foreign has_addresses place
+                  ≡ the_image
+            same place =
+                image_same can image arguments variables has_tables source choices address_of
+                  may_call called fits code statics ids fills foreign has_addresses base kernel
+                  spawns readable writable place
+
+            -- **What a built and linked program gives.**
+            pub named_built :
+                ((place : Place can image arguments variables) (pc : ℕ)
+                  → (image_at can image arguments variables has_tables source choices address_of
+                      may_call called fits code statics ids fills foreign has_addresses
+                      place).entry overflow_routine ≡ some pc
+                  → HasWord
+                      (image_at can image arguments variables has_tables source choices address_of
+                        may_call called fits code statics ids fills foreign has_addresses place)
+                      pc break_word)
+                → 
+                NamedBuilt
+                  {quiet = quiet_of can image arguments variables has_tables source choices
+                    address_of may_call called}
+                  {interface = interface_of
+                    (linking_of can image arguments variables has_tables source choices
+                      address_of may_call called fits code statics ids fills foreign
+                      has_addresses base)}
+                  (the_host can image arguments variables has_tables source choices address_of
+                    may_call called fits code statics ids fills foreign has_addresses base kernel
+                    spawns readable writable)
+                  (declaring source choices.tables.copies)
+                  (layouts_at can image arguments variables has_tables source choices address_of
+                    may_call called fits code statics ids fills foreign has_addresses base kernel
+                    spawns readable writable)
+                  address_of of_program (end_of_program can image arguments variables)
+                  (copy_of arguments variables)
+            named_built overflows = record {
+              built = built_at can image arguments variables has_tables source choices address_of
+                  may_call called fits code statics ids fills foreign has_addresses base kernel
+                  spawns readable writable no_spawn readable_is_low writable_is_read covers
+                  sizes_fit;
+              of_macos = fits.has_calls;
+              no_pread = no_pread;
+              no_listed = no_listed;
+              overflows = overflows;
+              panics = λ place pc is.
+                  subst (λ (it : Image). HasWord it pc 0) (sym (same place))
+                    (panics_at pc
+                      (subst (λ (it : Image). it.entry panic_routine ≡ some pc) (same place) is));
+              rows = λ place name row is_called found.
+                  subst
+                    (λ (it : Image).
+                      HasRoutineFor
+                        (quiet_of can image arguments variables has_tables source choices
+                          address_of may_call called)
+                        it address_of name (answer_of_row row) (symbol_of_row row))
+                    (sym (same place)) (routine_of_row name row is_called found);
+              exit = λ place is_called.
+                  subst
+                    (λ (it : Image).
+                      HasRoutineFor
+                        (quiet_of can image arguments variables has_tables source choices
+                          address_of may_call called)
+                        it address_of "exit" int_answer (call_symbol exits))
+                    (sym (same place)) (routine_of_exit is_called);
+              reports = λ place is_called.
+                  subst (λ (it : Image). HasReportFor it address_of) (sym (same place))
+                    (routine_of_report is_called);
+              place_at = λ floor size is.
+                  (record { floor = floor; size = size; is_stack = is }, refl);
+            }

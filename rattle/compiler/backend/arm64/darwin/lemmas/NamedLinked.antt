@@ -230,6 +230,14 @@ length_long : (gap move : ℕ)
 unfolding code_bytes little_endian
 length_long _ _ = refl
 
+-- The C function is one of those that the linker's table has, among the first 512.
+pub record HasName (cnames : List (RefValue Text)) (c : Text) : Type 0 where
+  pub slot : ℕ
+  pub other : RefValue Text
+  pub is_inside : slot < length cnames
+  pub is_few : slot < 512
+  pub is_it : (get_or cnames slot other).now ≡ c
+
 -- ## In a linked program
 
 mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
@@ -254,14 +262,6 @@ mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
 
   abbrev ends : ℕ
   ends = mapped.program.offset (Symbol.Marker LocalsEnd)
-
-  -- The C function is one of those that the linker's table has, among the first 512.
-  pub record HasName (c : Text) : Type 0 where
-    pub slot : ℕ
-    pub other : RefValue Text
-    pub is_inside : slot < length cnames
-    pub is_few : slot < 512
-    pub is_it : (get_or cnames slot other).now ≡ c
 
   -- A routine of the program, where the linker put it: aligned, and whole before the table.
   record IsRoutineAt (symbol : Symbol) (size : ℕ) : Type 0 where
@@ -309,7 +309,7 @@ mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
       → it.contents ≡ Kinds.Code code
       → IsRoutineAt symbol size
       → (index at_byte : ℕ) (c : Text)
-      → HasName c
+      → HasName cnames c
       → at_byte % 4 ≡ 0
       → at_byte < size
       → index < length code.relocations
@@ -437,7 +437,7 @@ mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
       → symbol_of it ≡ Symbol.Runtime (call_named (codes name))
       → it.contents ≡ Kinds.Code (code_in (by_name (c_function c) (runtime_answer answer)) main)
       → symbol_for (Routine.system_call name) ≡ some (Symbol.Runtime (call_named (codes name)))
-      → HasName c → HasName (codes "__error") → HasName (codes "OSAtomicAdd32")
+      → HasName cnames c → HasName cnames (codes "__error") → HasName cnames (codes "OSAtomicAdd32")
       → quiet.finds_error ≡ library error_symbol
       → quiet.adds ≡ library add_symbol
       → HasRoutineFor quiet the_image library name answer (95 ∷ c)
@@ -471,7 +471,7 @@ mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
         Routed.words_are mapped space symbol_for {symbol = symbol} code words
           (it, listed, named, is) done
           (named_fit answer one two three (omega, omega, omega)) (length_filled answer one two three) in
-      let calls = λ (index at_byte : ℕ) (to : Text) (has : HasName to) (whole : at_byte % 4 ≡ 0)
+      let calls = λ (index at_byte : ℕ) (to : Text) (has : HasName cnames to) (whole : at_byte % 4 ≡ 0)
           (small : at_byte < 160) (few : index < length code.relocations)
           (is_the : (other : Relocation Symbol)
               → get_or code.relocations index other ≡ branches at_byte (foreign to))
@@ -541,7 +541,7 @@ mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
       → symbol_of it ≡ Symbol.Runtime (call_named (codes "report"))
       → it.contents ≡ Kinds.Code (code_in calls.report main)
       → symbol_for (Routine.system_call "report") ≡ some (Symbol.Runtime (call_named (codes "report")))
-      → HasName (codes "write$NOCANCEL")
+      → HasName cnames (codes "write$NOCANCEL")
       → HasReportFor the_image library
   unfolding std.Option.bind
   has_report main it listed named is is_entry has_write =

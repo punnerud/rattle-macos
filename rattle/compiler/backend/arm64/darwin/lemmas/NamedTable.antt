@@ -17,7 +17,7 @@ from std.Path use refl, ◌≡◌
 
 -- What each row's function is called and what it answers are read with `Behaves.antt`'s words, so what is assumed
 -- of a row is about the function that the runtime calls, and answers as the runtime reads it.
-abbrev runtime_answer : Trial.Answer → Answer
+abbrev pub runtime_answer : Trial.Answer → Answer
 runtime_answer int_answer = Int
 runtime_answer long_answer = Long
 runtime_answer unsigned_answer = Unsigned
