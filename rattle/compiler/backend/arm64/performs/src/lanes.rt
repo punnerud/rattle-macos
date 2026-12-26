@@ -7,8 +7,8 @@ ghost { from Rattle.arm64_performs.specs.Forms.Packed use shift_64_words };
 ghost { from Rattle.arm64_performs.specs.Spelled use AreListed, Listed };
 
 use crate::spell::{Long, Words, one, registers, three, two};
-use machine::{Float, Width};
-use x64::{FloatLaneOp, FloatUn, LaneOp, Mix, PackedOp, ShiftOp, Whole};
+use machine::{Float, FloatUn, Width};
+use x64::{FloatLaneOp, LaneOp, Mix, PackedOp, ShiftOp, Whole};
 
 fn of_three(opcode: u32, d: u32, n: u32, m: u32) -> Option<Words>
     requires { (opcode < 2 ^ 32 - 2 ^ 22) × (d < 17) × (n < 17) × (m < 17) }

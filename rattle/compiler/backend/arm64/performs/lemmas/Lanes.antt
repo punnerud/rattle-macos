@@ -29,13 +29,13 @@ from Rattle.arm64_performs.specs.Lemmas.Spreading use spread_runs
 from Rattle.arm64_performs.specs.Lemmas.Stepping use Stands, sets_vector
 from Rattle.assembler.specs.Encoding use three_registers
 from Rattle.machine.specs.Sizes use format, width
-from Rattle.machine.types use Float, Width
+from Rattle.machine.types use Float, FloatUn, Width
 from Rattle.x64.specs.Floats use float_lanes, fused_lanes
 from Rattle.x64.specs.Mixes use mixed
 from Rattle.x64.specs.Packed use lane_val, whole_val
 from Rattle.x64.specs.State use Core
 from Rattle.x64.types use
-    vector-FloatLaneOp as FloatLaneOp, vector-FloatUn as FloatUn, vector-LaneOp as LaneOp, vector-Mix as Mix, vector-PackedOp as PackedOp, vector-Whole as Whole
+    vector-FloatLaneOp as FloatLaneOp, vector-LaneOp as LaneOp, vector-Mix as Mix, vector-PackedOp as PackedOp, vector-Whole as Whole
 from Rattle.x64_theory.specs.Lemmas.FloatLanes use float_lanes_is, fused_lanes-lt, fused_lanes_is
 from Rattle.x64_theory.specs.Lemmas.Floats use on_lane, on_three
 from Rattle.x64_theory.specs.Lemmas.Packed use
