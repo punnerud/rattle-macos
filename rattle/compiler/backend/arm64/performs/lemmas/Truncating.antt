@@ -25,7 +25,8 @@ from Rattle.assembler.specs.Encoding use three_registers
 from Rattle.assembler.specs.Follows use arrives
 from Rattle.assembler.specs.Instructions use Double, Single
 from Rattle.assembler.types use instruction-Precision as Precision
-from Rattle.assembler.specs.Machine use execute, truncated_word
+from Arm64.Execute use execute
+from Rattle.assembler.specs.Machine use truncated_word
 from Rattle.machine.types use Float, Reg, Size, Vreg
 from Rattle.x64.specs.Exec use exec, meaning
 from Rattle.x64.specs.Floats use to_int
