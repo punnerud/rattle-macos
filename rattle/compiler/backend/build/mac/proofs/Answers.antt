@@ -1,6 +1,6 @@
 -- SPDX-License-Identifier: Apache-2.0
 
-from RattleGenerated.Prelude use Err, Ok, Result, ThisTarget
+from RattleGenerated.Prelude use Err, Ok, Result, ThisTarget, ◌≡◌, true
 mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
 from Rattle.codegen.specs.Internal.Covered use only_covered
 from Rattle.codegen.specs.Lemmas.Closed use correct_is_closed
@@ -32,7 +32,7 @@ if_ok (Err _) _ _ = _
 when_ok {ℓ} : {A E : Type 0} {Then : A → Type ℓ} (result : Result A E)
     → IfOk result Then → is_ok result ≡ true → (it : A) × Then it
 when_ok (Ok it) holds _ = (it, holds)
-when_ok (Err _) _ never = absurd (by grind_qf only (never))
+when_ok (Err _) _ never = grind_qf only (never)
 
 pub mac_objects-returns :
     ⦃the-id-IdVec : id-IdVec-read-Hidden {1 ⊔ 𝓁}⦄
@@ -57,8 +57,8 @@ mac_objects-returns generics known =
         is_code_for = code;
         holds = holds;
         is_covered = λ yes.
-            asks_only_linked (only_covered covered_names) _ macos_calls _
-              (when_ok known.check_covered.result known.check_covered.ensures.value yes).1;
+            asks_only_linked (only_covered covered_names) known.args.limits macos_calls known.args.crates.now
+              (when_ok known.check_covered-covered.result known.check_covered-covered.ensures.value (rw known.end-covered at yes)).1;
         of_verified = λ _ verified.
             holds.if_closed (correct_is_closed _ macos_calls _ verified.typed verified.loads);
       }
