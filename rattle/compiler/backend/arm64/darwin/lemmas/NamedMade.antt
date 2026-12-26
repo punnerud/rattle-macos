@@ -4,7 +4,7 @@
 -- (`IsMacRuntime`) and the stubs that are linked with them. The parts about where the program lies are
 -- `MacLayouts.antt`'s, and those about the calls by name `NamedLinked.antt`'s.
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌%◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
 from Prim.Native.String use String
 from Rattle.arm64_darwin.specs.Behaves use
     answer_of_row, row_named, row_of, symbol_of_row
@@ -322,7 +322,7 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
                 → HasName names (codes "write$NOCANCEL"))
               (has_error : HasName names (codes "__error"))
               (has_add : HasName names (codes "OSAtomicAdd32")) where
-          mod _ (place : Place can image arguments variables most) where
+            mod _ (place : Place can image arguments variables most) where
               abbrev pub mapped_at : Mapped
               mapped_at =
                   there_at can image arguments variables most has_tables source choices address_of
@@ -456,45 +456,45 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
                         may_call called place)
                       symbols_at main it (in_program inside) its.has_symbol its.is_code)
 
-          -- **What a built and linked program gives.**
-          pub named_built :
-              NamedBuilt
-                {quiet = quiet_of can image arguments variables most has_tables source choices
-                  address_of may_call called}
-                {interface = interface_of
-                  (linking_of can image arguments variables most has_tables source choices
-                    address_of may_call called fits code statics ids fills foreign
-                    has_addresses base)}
-                (the_host can image arguments variables most has_tables source choices address_of
+            -- **What a built and linked program gives.**
+            pub named_built :
+                NamedBuilt
+                  {quiet = quiet_of can image arguments variables most has_tables source choices
+                    address_of may_call called}
+                  {interface = interface_of
+                    (linking_of can image arguments variables most has_tables source choices
+                      address_of may_call called fits code statics ids fills foreign
+                      has_addresses base)}
+                  (the_host can image arguments variables most has_tables source choices address_of
+                    may_call called fits code statics ids fills foreign has_addresses base kernel
+                    spawns readable writable)
+                  (declaring source choices.tables.copies)
+                  (layouts_at can image arguments variables most has_tables source choices address_of
+                    may_call called fits code statics ids fills foreign has_addresses base kernel
+                    spawns readable writable library_is_past)
+                  address_of of_program (end_of_program can image arguments variables most)
+                  (copy_of arguments variables)
+            named_built = record {
+              built = built_at can image arguments variables most has_tables source choices address_of
                   may_call called fits code statics ids fills foreign has_addresses base kernel
-                  spawns readable writable)
-                (declaring source choices.tables.copies)
-                (layouts_at can image arguments variables most has_tables source choices address_of
-                  may_call called fits code statics ids fills foreign has_addresses base kernel
-                  spawns readable writable library_is_past)
-                address_of of_program (end_of_program can image arguments variables most)
-                (copy_of arguments variables)
-          named_built = record {
-            built = built_at can image arguments variables most has_tables source choices address_of
-                may_call called fits code statics ids fills foreign has_addresses base kernel
-                spawns readable writable no_spawn readable_is_low writable_is_read covers
-                sizes_fit most_fits library_is_past;
-            of_macos = fits.has_calls;
-            no_pread = no_pread;
-            no_listed = no_listed;
-            overflows = overflows_at;
-            panics = panics_at;
-            rows = λ place name row is_called found. routine_of_row place name row is_called found;
-            exit = routine_of_exit;
-            reports = routine_of_report;
-            place_at = λ floor size is.
-                (record {
-                    floor = floor;
-                    size = size;
-                    is_stack = is;
-                    threads = 0;
-                    is_small = omega;
-                    is_covered = omega;
-                  },
-                  refl);
-          }
+                  spawns readable writable no_spawn readable_is_low writable_is_read covers
+                  sizes_fit most_fits library_is_past;
+              of_macos = fits.has_calls;
+              no_pread = no_pread;
+              no_listed = no_listed;
+              overflows = overflows_at;
+              panics = panics_at;
+              rows = λ place name row is_called found. routine_of_row place name row is_called found;
+              exit = routine_of_exit;
+              reports = routine_of_report;
+              place_at = λ floor size is.
+                  (record {
+                      floor = floor;
+                      size = size;
+                      is_stack = is;
+                      threads = 0;
+                      is_small = omega;
+                      is_covered = omega;
+                    },
+                    refl);
+            }
