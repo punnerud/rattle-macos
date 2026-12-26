@@ -23,6 +23,7 @@ pub mod NamedRows
 pub mod NamedServing
 pub mod NamedReport
 pub mod NamedWitness
+pub mod NamedCovered
 pub mod SixWords
 pub mod Begun
 pub mod Early

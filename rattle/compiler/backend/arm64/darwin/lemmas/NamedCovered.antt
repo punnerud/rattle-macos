@@ -1,0 +1,62 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- What the build's answer "macOS calls covered by the theorem: yes" gives of T's premises (`NamedProgram.antt`): `keeps`,
+-- of the program that `mac_objects` compiled, with `called` the covered names, which have no `pread`, no vectored call and
+-- no message.
+
+from Prim.Native.String use String
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Internal.Covered use only_covered
+from Rattle.codegen.specs.Program use code_of
+from Rattle.mac_objects.specs.Covered use covered_names
+from Rattle.mac_objects.specs.Program use IsMacProgramOf
+from Rattle.object.specs.Object use Object
+from RattleBehavior.Budget use RuntimeConfig
+from RattleDenotation.Operations use Builtin
+from RattleDenotation.Program use Program
+from RattleGuarantees.Crates use link
+from RattleInstances.Behavior use MayReach, Source
+from RattleInstances.Calls use AskOnly
+from RattleInstances.Proofs.Calls use asks_only_for
+from RattleInstances.Proofs.Calls.Trees use ForeignAsks, may_perform, no_foreign_asks
+from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Options use all
+from RattleLanguage.Target use x86_64
+use RattleMacos.Calls as Table
+from RattleMacos.SystemCalls use macos_calls
+from X86.Std.List use ◌∈◌
+from std.Bool use Bool, false, not, true
+from std.List use List, [], map, ◌∷◌
+from std.Path use refl, subst, sym, ◌≡◌
+
+abbrev pub covered_called : String → Bool
+covered_called = (only_covered covered_names).calls
+
+pub covered_keeps :
+    {limits : CompilationConfig} {config : RuntimeConfig} {crates : List Crate} {main : ℕ}
+    {objects : List Object}
+    (built : IsMacProgramOf limits config crates main objects true)
+    (source : Source)
+    → source.program ≡ link x86_64 limits macos_calls (map code_of crates)
+    → (operation : Builtin) → MayReach source operation
+    → may_perform (record { calls = covered_called; asks = false }) (inl operation) ≡ true
+covered_keeps built source same _ reached =
+    asks_only_for (only_covered covered_names)
+      (subst (λ (program : Program). AskOnly (only_covered covered_names) program.functions)
+        (sym same) (built.is_covered refl))
+      (subst (λ (program : Program). ForeignAsks (only_covered covered_names) program.foreign)
+        (sym same) (no_foreign_asks (only_covered covered_names)))
+      reached
+
+pub covered_no_pread : covered_called "pread" ≡ false
+covered_no_pread = refl
+
+none_of : (rows : List Table.Row) → all (λ row. not (covered_called row.name)) rows ≡ true
+    → (row : Table.Row) → row ∈ rows → covered_called row.name ≡ false
+none_of [] _ _ never = elim never [ ]
+none_of (_ ∷ _) each _ ◌∈◌.head = grind_qf only (each)
+none_of (_ ∷ rest) each row (◌∈◌.tail later) =
+    none_of rest (grind_qf only (each)) row later
+
+pub covered_no_listed : (row : Table.Row) → row ∈ Table.listing → covered_called row.name ≡ false
+covered_no_listed = none_of Table.listing refl

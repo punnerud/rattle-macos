@@ -2,12 +2,15 @@
 
 from RattleGenerated.Prelude use Err, Ok, Result, ThisTarget
 mod Answers {𝓁} ⦃this_target : ThisTarget⦄ where
+from Rattle.codegen.specs.Internal.Covered use only_covered
 from Rattle.codegen.specs.Lemmas.Closed use correct_is_closed
 from Rattle.codegen.specs.Lemmas.Objects use mac_code_is_held
+from Rattle.codegen.specs.Lemmas.Parts.Covered use asks_only_linked
+from Rattle.mac_objects.specs.Covered use covered_names
 from RattleMacos.SystemCalls use macos_calls
 use Rattle.mac_objects.crate.needs {𝓁} as goal
 from Rattle.x64_linking.specs.Lemmas.Foreign use holds_no_foreign
-from RattleLemmas.Results use IfOk
+from RattleLemmas.Results use IfOk, is_ok
 from Rattle.base.contracts use id-IdVec-read-Hidden
 from Rattle.base.contracts use name-Name-read-Hidden
 from Rattle.mir.contracts use buffers-TermBuf-read-Hidden
@@ -25,6 +28,11 @@ if_ok {ℓ} : {A E : Type 0} {Holds : A → Type 0} {Then : A → Type ℓ} (res
     → IfOk result Then
 if_ok (Ok it) holds so = so it holds
 if_ok (Err _) _ _ = _
+
+when_ok {ℓ} : {A E : Type 0} {Then : A → Type ℓ} (result : Result A E)
+    → IfOk result Then → is_ok result ≡ true → (it : A) × Then it
+when_ok (Ok it) holds _ = (it, holds)
+when_ok (Err _) _ never = absurd (by grind_qf only (never))
 
 pub mac_objects-returns :
     ⦃the-id-IdVec : id-IdVec-read-Hidden {1 ⊔ 𝓁}⦄
@@ -47,6 +55,9 @@ mac_objects-returns generics known =
         code = _;
         has_code = has;
         holds = holds;
+        is_covered = λ yes.
+            asks_only_linked (only_covered covered_names) _ macos_calls _
+              (when_ok known.check_covered.result known.check_covered.ensures.value yes).1;
         of_verified = λ _ verified.
             holds.if_closed (correct_is_closed _ macos_calls _ verified.typed verified.loads);
       }

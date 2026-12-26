@@ -4,20 +4,25 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Internal.Covered use only_covered
 from Rattle.codegen.specs.Internal.Objects use HoldsItems, IsHeldBeside, IsMacCode
 from Rattle.codegen.specs.Program use code_of
 from Rattle.codegen.types use unlinked-Unlinked as Unlinked
+from Rattle.mac_objects.specs.Covered use covered_names
 from Rattle.object.specs.Object use Object
 from RattleBehavior.Budget use RuntimeConfig
 from RattleDenotation.Program use no_foreign_code
 from RattleGuarantees.Crates use link
 from RattleGuarantees.Guarantee use Claim, main_call
 from RattleGuarantees.Verified use IsVerified
+from RattleInstances.Calls use AskOnly
 from RattleLanguage.Limits use CompilationConfig
 from RattleLanguage.Target use x86_64
 from RattleMacos.SystemCalls use macos_calls
 from RattleLinuxInputs.Inputs use Inputs, linux_loader
+from std.Bool use Bool, true
 from std.List use List, [], map
+from std.Path use ◌≡◌
 
 -- Of a program of the macOS system: its calls mean what macOS's table says. It says what the objects hold, and not that
 -- `arm64_implements` applies to them: that theorem takes Linux's table.
@@ -25,8 +30,12 @@ from std.List use List, [], map
 -- They are the crates' code and the runtime of macOS, whose start calls this code's entry, and they hold the crates' program: each
 -- function's code, the statics with what the start fills in, and the thread locals. `holds` says it of a program that is
 -- closed, as every verified one is, and `of_verified` says it of a verified one with no other condition.
+--
+-- `covered_answer` is the line "macOS calls covered by the theorem" that the build prints: yes is `true`. Then
+-- `is_covered` says that no function of the program asks for a call by another name than `covered_names`, for pages, or for
+-- a thread, to start, wait or wake: T's premise `keeps` (`Lemmas/Covered.antt`). With `false` nothing is claimed.
 pub record IsMacProgramOf (limits : CompilationConfig) (config : RuntimeConfig) (crates : List Crate) (main : ℕ)
-    (objects : List Object) : Type 1 where
+    (objects : List Object) (covered_answer : Bool) : Type 1 where
   pub code : Unlinked
   pub has_code : IsMacCode limits config crates code objects
   pub holds : IsHeldBeside macos_calls no_foreign_code limits config crates [] main code.entry.symbol has_code.ids has_code.holes objects
@@ -35,3 +44,6 @@ pub record IsMacProgramOf (limits : CompilationConfig) (config : RuntimeConfig) 
       → HoldsItems macos_calls config
           (record { program = link x86_64 limits macos_calls (map code_of crates); main = main_call main; config = config })
           holds.instances main code.entry.symbol has_code.ids has_code.holes objects
+  pub is_covered : covered_answer ≡ true
+      → AskOnly (only_covered covered_names)
+          (link x86_64 limits macos_calls (map code_of crates)).functions

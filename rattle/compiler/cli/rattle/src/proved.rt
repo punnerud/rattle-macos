@@ -122,10 +122,11 @@ pub fn write_mach_program(
     // The generators take no hints here. Reading the files refuses those that were built with other limits, as the
     // verdict for Linux does.
     bodies::read_all(&arguments.bodies, verdict.limits())?;
+    let mut covered = Ok(());
     let objects = if let Level::O3 = arguments.level() {
         let workers = config::workers(arguments, config::of_whole_build(arguments), pool)?;
         let mut backends = Chosen::several(workers);
-        let objects = mac_objects::mac_objects(verdict.crates(), verdict.main(), verdict.limits(), sizes, &mut backends, pool);
+        let objects = mac_objects::mac_objects(verdict.crates(), verdict.main(), verdict.limits(), sizes, &mut backends, &mut covered, pool);
         if arguments.wants_notes() {
             let (o3, quick, baseline) = counts_of(&backends);
             note_generators(o3, quick, baseline);
@@ -133,10 +134,24 @@ pub fn write_mach_program(
         objects
     } else {
         let mut none: Vec<NoBackend> = Vec::new();
-        mac_objects::mac_objects(verdict.crates(), verdict.main(), verdict.limits(), sizes, &mut none, pool)
+        mac_objects::mac_objects(verdict.crates(), verdict.main(), verdict.limits(), sizes, &mut none, &mut covered, pool)
     };
+    if objects.is_ok() {
+        note_covered(&covered);
+    }
     ids.with_own()?;
     steps::write_mach_program(arguments, worded(arguments, objects)?, true, pool)
+}
+
+/// Only prints the answer, which `mac_objects` says the meaning of.
+#[never_panics]
+#[unconfined]
+fn note_covered(covered: &Result<(), Vec<u8>>) {
+    let line = match covered {
+        Ok(()) => String::from("macOS calls covered by the theorem: yes"),
+        Err(first) => format!("macOS calls covered by the theorem: no, {}", String::from_utf8_lossy(first)),
+    };
+    let _ = disk::note(&line);
 }
 
 #[never_panics]

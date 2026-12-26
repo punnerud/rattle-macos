@@ -9,31 +9,58 @@
 #![never_panics]
 
 ghost { from Rattle.mac_objects.specs.Program use IsMacProgramOf };
-ghost { from RattleLemmas.Results use IfOk };
+ghost { from RattleLemmas.Results use IfOk, is_ok };
 
 use base::ItemId;
-use codegen::{BuildError, ProvedBackend, Unit, code_beside};
+use codegen::{BuildError, ProvedBackend, Unit, check_covered, code_beside};
 use lanes::context;
 use limits::CompilationConfig;
 use object::Object;
 use pool::Pool;
 use runtime::RuntimeConfig;
 
+/// The calls by name that the theorem about a program's calls covers, as `covered_names` of the specs has them.
+const COVERED: &[&[u8]] = &[
+    b"read", b"write", b"pwrite", b"openat", b"close", b"dup2", b"lseek", b"fstat", b"fstatat", b"fsync",
+    b"ftruncate", b"flock", b"fchmod", b"fchmodat", b"fchown", b"fchownat", b"futimens", b"utimensat",
+    b"mkdirat", b"unlinkat", b"renameat", b"renameatx_np", b"linkat", b"symlinkat", b"readlinkat", b"fchdir",
+    b"chdir", b"getattrlistbulk", b"fcntl_getfd", b"fcntl_setfd", b"fcntl_getfl", b"fcntl_setfl",
+    b"fcntl_getpath", b"fcntl_fullfsync", b"fcntl_dupfd_cloexec", b"ioctl_tiocgeta", b"ioctl_fionbio",
+    b"pipe", b"fcopyfile_data", b"poll", b"kqueue", b"kevent", b"kevent_change", b"socket", b"socketpair",
+    b"bind", b"connect", b"listen", b"accept", b"getsockname", b"getpeername", b"shutdown", b"recvfrom",
+    b"sendto", b"getsockopt_error", b"getsockopt_broadcast", b"getsockopt_rcvtimeo", b"getsockopt_sndtimeo",
+    b"getsockopt_nodelay", b"getsockopt_ip_ttl", b"getsockopt_ip_multicast_ttl",
+    b"getsockopt_ip_multicast_loop", b"getsockopt_ipv6_multicast_loop", b"setsockopt_reuseaddr",
+    b"setsockopt_broadcast", b"setsockopt_nosigpipe", b"setsockopt_rcvtimeo", b"setsockopt_sndtimeo",
+    b"setsockopt_nodelay", b"setsockopt_ip_ttl", b"setsockopt_ip_multicast_ttl",
+    b"setsockopt_ip_multicast_loop", b"setsockopt_ip_add_membership", b"setsockopt_ip_drop_membership",
+    b"setsockopt_ipv6_v6only", b"setsockopt_ipv6_multicast_loop", b"setsockopt_ipv6_add_membership",
+    b"setsockopt_ipv6_drop_membership", b"getentropy", b"clock_gettime", b"nanosleep", b"getpid", b"getuid",
+    b"sysconf", b"proc_pidpath", b"sigprocmask_block", b"exit", b"report",
+];
+
 /// The objects of the whole program, with every function of `crates`, also those that `main` can't reach. The program calls no
 /// code without MIR.
+///
+/// `covered` says whether the program asks the system for nothing but calls of the covered names, for no pages and for no
+/// thread; if not, what it asks for first. It refuses nothing.
 pub fn mac_objects<level l, B: ProvedBackend + Send + Drop>(
     crates: &[Unit],
     main: ItemId,
     limits: CompilationConfig,
     config: RuntimeConfig,
     backends: &mut Vec<B>,
+    covered: &mut Result<(), Vec<u8>>,
     pool: &Pool,
 ) -> Result<Vec<Object>, BuildError>
 where
     l >= 1,
     logic l
     requires never_panics { (call : _) → (it : _) → (id : _) → (function : _) → (layouts : _) → (signatures : _) → B-ProvedBackend.compile_proved-allows call it id function layouts signatures panic → ⊥ }
-    ensures { IfOk result (IsMacProgramOf limits config crates.now main) }
+    ensures {
+        IfOk result (λ objects.
+          IsMacProgramOf limits config crates.now main objects (is_ok covered.new))
+    }
 {
     let parts = lanes::parts_of(crates);
     let context = context::of_units(crates, limits, pool);
@@ -50,5 +77,6 @@ where
         config,
         pool,
     )?;
+    *covered = check_covered(crates, COVERED);
     unlinked.with_macos_runtime(crates, limits, config)
 }
