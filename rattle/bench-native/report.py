@@ -156,7 +156,7 @@ def chart(data):
     programs = list(data["programs"])
     ratios = {(p, c): median(data, p, c, "cycles") / median(data, p, "rust", "cycles")
               for p in programs for c, _ in series}
-    low = min(0.25, min(ratios.values()) / 1.2)
+    low = min(0.25, min(ratios.values()) / 1.6)
     high = max(4.0, max(ratios.values()) * 1.6)
     left, width, row, top = 90, 520, 34, 62
 

@@ -1,0 +1,3370 @@
+{
+ "meta": {
+  "chip": "Apple M3 Pro",
+  "macos": "26.7.2",
+  "date": "2026-12-26",
+  "rustc": "rustc 1.97.1 (8bab26f4f 2026-07-14) (Homebrew)",
+  "flags": {
+   "rust": "--edition 2021 -C opt-level=3 -C target-cpu=apple-m1 -C panic=unwind",
+   "rust-checked": "--edition 2021 -C opt-level=3 -C target-cpu=apple-m1 -C panic=unwind -C overflow-checks=on",
+   "blood": "--release --opt 3 --lto thin",
+   "rattle-baseline": "",
+   "rattle-o3": "--native-o3",
+   "rattle-o3-whole": "--native-o3 --whole-program"
+  },
+  "blood": "blood 0.0.23 (#d1b78d0b, store vintage #ce5d0f30)",
+  "rattle_sha256": "81cd0c456e0468dccbca4616b06430cfe09d03e8314f783d0ab9d2931fe07f72",
+  "rattle_commit": "f7703d76bb029c0a2322332a38e7bfa90c76e852"
+ },
+ "runs": 5,
+ "programs": {
+  "sieve": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 0.23442920899833553,
+      "instructions": 891964857,
+      "cycles": 291410489,
+      "p_instructions": 610225406,
+      "p_cycles": 158224958,
+      "peak_bytes": 5095784
+     },
+     {
+      "seconds": 0.2669870420068037,
+      "instructions": 886960704,
+      "cycles": 269973249,
+      "p_instructions": 624938629,
+      "p_cycles": 171446029,
+      "peak_bytes": 5079400
+     },
+     {
+      "seconds": 0.12182145798578858,
+      "instructions": 884222405,
+      "cycles": 258847422,
+      "p_instructions": 668672637,
+      "p_cycles": 179734323,
+      "peak_bytes": 5095784
+     },
+     {
+      "seconds": 0.14956112499930896,
+      "instructions": 890126322,
+      "cycles": 305221849,
+      "p_instructions": 369039206,
+      "p_cycles": 109421976,
+      "peak_bytes": 5095784
+     },
+     {
+      "seconds": 0.10464891599258408,
+      "instructions": 885782488,
+      "cycles": 271149703,
+      "p_instructions": 658010874,
+      "p_cycles": 167831119,
+      "peak_bytes": 5095784
+     }
+    ],
+    "bytes": 431432,
+    "stripped_bytes": 341624
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 0.25316650001332164,
+      "instructions": 894770883,
+      "cycles": 300334226,
+      "p_instructions": 444944857,
+      "p_cycles": 119634546,
+      "peak_bytes": 5112168
+     },
+     {
+      "seconds": 0.10691516599035822,
+      "instructions": 888688250,
+      "cycles": 243082660,
+      "p_instructions": 809084280,
+      "p_cycles": 202924043,
+      "peak_bytes": 5112168
+     },
+     {
+      "seconds": 0.14833245798945427,
+      "instructions": 889754909,
+      "cycles": 243889508,
+      "p_instructions": 864550188,
+      "p_cycles": 216822095,
+      "peak_bytes": 5095784
+     },
+     {
+      "seconds": 0.33234954200452194,
+      "instructions": 897633235,
+      "cycles": 343727581,
+      "p_instructions": 167951459,
+      "p_cycles": 56380575,
+      "peak_bytes": 5112168
+     },
+     {
+      "seconds": 0.07375533299637027,
+      "instructions": 889521328,
+      "cycles": 236592968,
+      "p_instructions": 833152411,
+      "p_cycles": 217891999,
+      "peak_bytes": 5112168
+     }
+    ],
+    "bytes": 431616,
+    "stripped_bytes": 341672
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 0.45101191697176546,
+      "instructions": 889461749,
+      "cycles": 298279734,
+      "p_instructions": 466981818,
+      "p_cycles": 119135695,
+      "peak_bytes": 5063016
+     },
+     {
+      "seconds": 0.12856558299972676,
+      "instructions": 886655511,
+      "cycles": 266130820,
+      "p_instructions": 703436704,
+      "p_cycles": 185558699,
+      "peak_bytes": 5063016
+     },
+     {
+      "seconds": 0.19154512500972487,
+      "instructions": 885290748,
+      "cycles": 249666291,
+      "p_instructions": 771652156,
+      "p_cycles": 189482782,
+      "peak_bytes": 5063016
+     },
+     {
+      "seconds": 0.7261281249811873,
+      "instructions": 887523031,
+      "cycles": 275420268,
+      "p_instructions": 581381119,
+      "p_cycles": 158555706,
+      "peak_bytes": 5063016
+     },
+     {
+      "seconds": 0.09675587498350069,
+      "instructions": 885837384,
+      "cycles": 261760089,
+      "p_instructions": 644679090,
+      "p_cycles": 174163964,
+      "peak_bytes": 5063016
+     }
+    ],
+    "bytes": 151624,
+    "stripped_bytes": 151624
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 16.465730999974767,
+      "instructions": 28555936069,
+      "cycles": 11773439864,
+      "p_instructions": 18641084894,
+      "p_cycles": 4760142356,
+      "peak_bytes": 5243264
+     },
+     {
+      "seconds": 13.167027999996208,
+      "instructions": 28539743636,
+      "cycles": 11255664802,
+      "p_instructions": 19715019993,
+      "p_cycles": 5005319521,
+      "peak_bytes": 5226880
+     },
+     {
+      "seconds": 15.331031833018642,
+      "instructions": 28592110114,
+      "cycles": 11629971819,
+      "p_instructions": 19111500817,
+      "p_cycles": 4888652004,
+      "peak_bytes": 5226880
+     },
+     {
+      "seconds": 17.09107754199067,
+      "instructions": 28564964977,
+      "cycles": 11782841339,
+      "p_instructions": 18678841630,
+      "p_cycles": 4792295754,
+      "peak_bytes": 5226880
+     },
+     {
+      "seconds": 18.173291999992216,
+      "instructions": 28641846379,
+      "cycles": 12365125209,
+      "p_instructions": 17731879199,
+      "p_cycles": 4620789668,
+      "peak_bytes": 5210472
+     }
+    ],
+    "bytes": 599144,
+    "stripped_bytes": 507608
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 0.17444179102312773,
+      "instructions": 775309959,
+      "cycles": 264432855,
+      "p_instructions": 499452707,
+      "p_cycles": 145362282,
+      "peak_bytes": 5194088
+     },
+     {
+      "seconds": 0.07898495899280533,
+      "instructions": 773176409,
+      "cycles": 234974915,
+      "p_instructions": 678215363,
+      "p_cycles": 191039755,
+      "peak_bytes": 5210496
+     },
+     {
+      "seconds": 0.2767632080067415,
+      "instructions": 777427609,
+      "cycles": 282108844,
+      "p_instructions": 338986625,
+      "p_cycles": 103495615,
+      "peak_bytes": 5194088
+     },
+     {
+      "seconds": 0.2288669999979902,
+      "instructions": 775078551,
+      "cycles": 285983256,
+      "p_instructions": 236086314,
+      "p_cycles": 70053983,
+      "peak_bytes": 5194112
+     },
+     {
+      "seconds": 0.3095074169978034,
+      "instructions": 776645000,
+      "cycles": 298076068,
+      "p_instructions": 186024513,
+      "p_cycles": 63836895,
+      "peak_bytes": 5194088
+     }
+    ],
+    "bytes": 355976,
+    "stripped_bytes": 324552
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 0.16320904099848121,
+      "instructions": 774360041,
+      "cycles": 230737974,
+      "p_instructions": 752216245,
+      "p_cycles": 219456228,
+      "peak_bytes": 5194112
+     },
+     {
+      "seconds": 0.13226720900274813,
+      "instructions": 773542448,
+      "cycles": 263880609,
+      "p_instructions": 504990429,
+      "p_cycles": 142234683,
+      "peak_bytes": 5210496
+     },
+     {
+      "seconds": 0.30581812499440275,
+      "instructions": 777402649,
+      "cycles": 296387433,
+      "p_instructions": 268226065,
+      "p_cycles": 81396834,
+      "peak_bytes": 5177704
+     },
+     {
+      "seconds": 0.27062733299680986,
+      "instructions": 774771837,
+      "cycles": 292022419,
+      "p_instructions": 147552938,
+      "p_cycles": 50912788,
+      "peak_bytes": 5194088
+     },
+     {
+      "seconds": 0.31637095799669623,
+      "instructions": 778563368,
+      "cycles": 270766479,
+      "p_instructions": 466110596,
+      "p_cycles": 138959366,
+      "peak_bytes": 5177704
+     }
+    ],
+    "bytes": 354424,
+    "stripped_bytes": 324520
+   },
+   "output": "6905287832089258968"
+  },
+  "nbody": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 1.2627984159917105,
+      "instructions": 2061539546,
+      "cycles": 926863468,
+      "p_instructions": 794755874,
+      "p_cycles": 273292627,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.6013099169940688,
+      "instructions": 2014011620,
+      "cycles": 737887559,
+      "p_instructions": 1568397455,
+      "p_cycles": 510215031,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.7222219170071185,
+      "instructions": 2013962496,
+      "cycles": 778732631,
+      "p_instructions": 1352509431,
+      "p_cycles": 439175388,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 1.3768714999896474,
+      "instructions": 2019722363,
+      "cycles": 893206940,
+      "p_instructions": 787122331,
+      "p_cycles": 259586940,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 1.0058813329960685,
+      "instructions": 2016518609,
+      "cycles": 817681809,
+      "p_instructions": 1160016476,
+      "p_cycles": 376941308,
+      "peak_bytes": 1048888
+     }
+    ],
+    "bytes": 431784,
+    "stripped_bytes": 341752
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 0.9885258330032229,
+      "instructions": 2024856201,
+      "cycles": 818450185,
+      "p_instructions": 1211138648,
+      "p_cycles": 398969662,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.6570559999963734,
+      "instructions": 2014149500,
+      "cycles": 775142586,
+      "p_instructions": 1373356840,
+      "p_cycles": 447118117,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.8622036669985391,
+      "instructions": 2018030963,
+      "cycles": 771479550,
+      "p_instructions": 1404441795,
+      "p_cycles": 456144389,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 1.0870008330093697,
+      "instructions": 2019405263,
+      "cycles": 825115090,
+      "p_instructions": 1128898791,
+      "p_cycles": 368181482,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.78292766600498,
+      "instructions": 2013244779,
+      "cycles": 789255969,
+      "p_instructions": 1287962123,
+      "p_cycles": 417911849,
+      "peak_bytes": 1048888
+     }
+    ],
+    "bytes": 431792,
+    "stripped_bytes": 341752
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 1.3199614159821067,
+      "instructions": 2018684756,
+      "cycles": 869741190,
+      "p_instructions": 954479529,
+      "p_cycles": 319698996,
+      "peak_bytes": 1032504
+     },
+     {
+      "seconds": 0.7200636669876985,
+      "instructions": 2003865587,
+      "cycles": 779911471,
+      "p_instructions": 1332711943,
+      "p_cycles": 435373473,
+      "peak_bytes": 1016120
+     },
+     {
+      "seconds": 0.644640625017928,
+      "instructions": 2004515711,
+      "cycles": 750467258,
+      "p_instructions": 1501699193,
+      "p_cycles": 491566158,
+      "peak_bytes": 1016120
+     },
+     {
+      "seconds": 1.2254633330157958,
+      "instructions": 2015633172,
+      "cycles": 889509660,
+      "p_instructions": 828518711,
+      "p_cycles": 275311008,
+      "peak_bytes": 1032504
+     },
+     {
+      "seconds": 1.0145855419978034,
+      "instructions": 2006390229,
+      "cycles": 853945112,
+      "p_instructions": 964777977,
+      "p_cycles": 317504546,
+      "peak_bytes": 1032504
+     }
+    ],
+    "bytes": 135080,
+    "stripped_bytes": 135096
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 68.23523262501112,
+      "instructions": 106852906440,
+      "cycles": 49866240600,
+      "p_instructions": 65584890874,
+      "p_cycles": 24037688583,
+      "peak_bytes": 1180008
+     },
+     {
+      "seconds": 65.00557437501266,
+      "instructions": 105456703890,
+      "cycles": 49688113142,
+      "p_instructions": 61302041852,
+      "p_cycles": 22152387700,
+      "peak_bytes": 1180008
+     },
+     {
+      "seconds": 63.43898658300168,
+      "instructions": 105427401673,
+      "cycles": 49972059513,
+      "p_instructions": 59868009195,
+      "p_cycles": 21605045171,
+      "peak_bytes": 1180008
+     },
+     {
+      "seconds": 82.76250008298666,
+      "instructions": 105506398840,
+      "cycles": 51262040149,
+      "p_instructions": 55078869701,
+      "p_cycles": 19923625952,
+      "peak_bytes": 1180008
+     },
+     {
+      "seconds": 66.08627262501977,
+      "instructions": 105637263844,
+      "cycles": 50336817604,
+      "p_instructions": 59528013812,
+      "p_cycles": 21582385524,
+      "peak_bytes": 1180032
+     }
+    ],
+    "bytes": 555496,
+    "stripped_bytes": 474344
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 38.6660414999933,
+      "instructions": 80329659947,
+      "cycles": 31373141123,
+      "p_instructions": 45694270019,
+      "p_cycles": 13737646660,
+      "peak_bytes": 1147240
+     },
+     {
+      "seconds": 42.95526258400059,
+      "instructions": 79575924941,
+      "cycles": 31114997976,
+      "p_instructions": 43666262218,
+      "p_cycles": 12871197062,
+      "peak_bytes": 1130856
+     },
+     {
+      "seconds": 37.71071737501188,
+      "instructions": 79665692841,
+      "cycles": 31146204941,
+      "p_instructions": 43579382646,
+      "p_cycles": 12889704353,
+      "peak_bytes": 1147240
+     },
+     {
+      "seconds": 41.50555687502492,
+      "instructions": 79403789403,
+      "cycles": 29348476202,
+      "p_instructions": 50323264677,
+      "p_cycles": 14667490448,
+      "peak_bytes": 1147240
+     },
+     {
+      "seconds": 45.22395625000354,
+      "instructions": 79911187137,
+      "cycles": 31929603130,
+      "p_instructions": 41625635095,
+      "p_cycles": 12437890563,
+      "peak_bytes": 1147240
+     }
+    ],
+    "bytes": 319544,
+    "stripped_bytes": 291416
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 38.90380512500997,
+      "instructions": 79469479048,
+      "cycles": 30306421212,
+      "p_instructions": 46451072923,
+      "p_cycles": 13614651957,
+      "peak_bytes": 1147240
+     },
+     {
+      "seconds": 40.30111975001637,
+      "instructions": 79469303046,
+      "cycles": 30236604189,
+      "p_instructions": 46909949542,
+      "p_cycles": 13747416480,
+      "peak_bytes": 1180032
+     },
+     {
+      "seconds": 43.500598209007876,
+      "instructions": 79631079814,
+      "cycles": 30785479908,
+      "p_instructions": 44902490826,
+      "p_cycles": 13219784429,
+      "peak_bytes": 1147240
+     },
+     {
+      "seconds": 44.015188749996014,
+      "instructions": 79618651356,
+      "cycles": 30450342783,
+      "p_instructions": 46443696042,
+      "p_cycles": 13665240575,
+      "peak_bytes": 1163648
+     },
+     {
+      "seconds": 43.0174988329818,
+      "instructions": 79848588279,
+      "cycles": 31040006911,
+      "p_instructions": 45448676451,
+      "p_cycles": 13501382420,
+      "peak_bytes": 1147240
+     }
+    ],
+    "bytes": 318424,
+    "stripped_bytes": 291400
+   },
+   "output": "-169075163 -169083133"
+  },
+  "spectral": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 0.7226897920190822,
+      "instructions": 1781777716,
+      "cycles": 450313094,
+      "p_instructions": 1152698123,
+      "p_cycles": 266866328,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 0.5663284999900497,
+      "instructions": 1779324984,
+      "cycles": 437404920,
+      "p_instructions": 1351820617,
+      "p_cycles": 309845399,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 0.5687244170112535,
+      "instructions": 1780503871,
+      "cycles": 451656486,
+      "p_instructions": 1070510175,
+      "p_cycles": 246806021,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 0.35860020900145173,
+      "instructions": 1779808189,
+      "cycles": 436149325,
+      "p_instructions": 1322928108,
+      "p_cycles": 303695566,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 0.31866712498595007,
+      "instructions": 1776713578,
+      "cycles": 430069048,
+      "p_instructions": 1383957491,
+      "p_cycles": 314253160,
+      "peak_bytes": 1065272
+     }
+    ],
+    "bytes": 431856,
+    "stripped_bytes": 341816
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 0.7844560000230558,
+      "instructions": 2660705308,
+      "cycles": 474192064,
+      "p_instructions": 1356357993,
+      "p_cycles": 203234271,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 0.4377877500082832,
+      "instructions": 2662255784,
+      "cycles": 433270776,
+      "p_instructions": 2156450069,
+      "p_cycles": 326136668,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 0.42683033301727846,
+      "instructions": 2658540754,
+      "cycles": 442977379,
+      "p_instructions": 1948629377,
+      "p_cycles": 294162970,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 0.40266466702451,
+      "instructions": 2659485960,
+      "cycles": 445035112,
+      "p_instructions": 1882192625,
+      "p_cycles": 281768240,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 0.295523457985837,
+      "instructions": 2657641036,
+      "cycles": 431897157,
+      "p_instructions": 2064355002,
+      "p_cycles": 307960195,
+      "peak_bytes": 1065272
+     }
+    ],
+    "bytes": 431992,
+    "stripped_bytes": 341864
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 0.5480822079989593,
+      "instructions": 2818024707,
+      "cycles": 435210161,
+      "p_instructions": 1994931429,
+      "p_cycles": 248858856,
+      "peak_bytes": 1032504
+     },
+     {
+      "seconds": 0.4025556659908034,
+      "instructions": 2817079712,
+      "cycles": 408445791,
+      "p_instructions": 2233181944,
+      "p_cycles": 277087607,
+      "peak_bytes": 1032504
+     },
+     {
+      "seconds": 0.45671583301736973,
+      "instructions": 2819027913,
+      "cycles": 405745439,
+      "p_instructions": 2252426839,
+      "p_cycles": 278113148,
+      "peak_bytes": 1032504
+     },
+     {
+      "seconds": 0.21069916599662974,
+      "instructions": 2817737026,
+      "cycles": 373619786,
+      "p_instructions": 2572271247,
+      "p_cycles": 317391872,
+      "peak_bytes": 1032504
+     },
+     {
+      "seconds": 0.16015341598540545,
+      "instructions": 2814932126,
+      "cycles": 354249347,
+      "p_instructions": 2701255700,
+      "p_cycles": 327808494,
+      "peak_bytes": 1032504
+     }
+    ],
+    "bytes": 151627,
+    "stripped_bytes": 151627
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 35.94629533300758,
+      "instructions": 51797367474,
+      "cycles": 22415625326,
+      "p_instructions": 33190646790,
+      "p_cycles": 10158141535,
+      "peak_bytes": 1278312
+     },
+     {
+      "seconds": 38.881003457994666,
+      "instructions": 51775848878,
+      "cycles": 22737961580,
+      "p_instructions": 32150019737,
+      "p_cycles": 9837464446,
+      "peak_bytes": 1261928
+     },
+     {
+      "seconds": 35.00791720801499,
+      "instructions": 51740177023,
+      "cycles": 22537060315,
+      "p_instructions": 32597202614,
+      "p_cycles": 9963188409,
+      "peak_bytes": 1278312
+     },
+     {
+      "seconds": 26.817761624988634,
+      "instructions": 51661623765,
+      "cycles": 21588841048,
+      "p_instructions": 35054830384,
+      "p_cycles": 10674831456,
+      "peak_bytes": 1278312
+     },
+     {
+      "seconds": 30.94884091700078,
+      "instructions": 51703869417,
+      "cycles": 21917545320,
+      "p_instructions": 34262541960,
+      "p_cycles": 10446608787,
+      "peak_bytes": 1278312
+     }
+    ],
+    "bytes": 599680,
+    "stripped_bytes": 507640
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 26.833073042012984,
+      "instructions": 49557441487,
+      "cycles": 16361297415,
+      "p_instructions": 29466633207,
+      "p_cycles": 7009896174,
+      "peak_bytes": 1278312
+     },
+     {
+      "seconds": 32.487022207991686,
+      "instructions": 49764955011,
+      "cycles": 16849349779,
+      "p_instructions": 28347368258,
+      "p_cycles": 6827080535,
+      "peak_bytes": 1278312
+     },
+     {
+      "seconds": 27.133327791991178,
+      "instructions": 49488241564,
+      "cycles": 15691829583,
+      "p_instructions": 32095895036,
+      "p_cycles": 7600295335,
+      "peak_bytes": 1294720
+     },
+     {
+      "seconds": 22.47071983400383,
+      "instructions": 49459708507,
+      "cycles": 15629408181,
+      "p_instructions": 32190358158,
+      "p_cycles": 7603827222,
+      "peak_bytes": 1278312
+     },
+     {
+      "seconds": 20.108647208020557,
+      "instructions": 49522960629,
+      "cycles": 16282715842,
+      "p_instructions": 29585811881,
+      "p_cycles": 7016841665,
+      "peak_bytes": 1294720
+     }
+    ],
+    "bytes": 373528,
+    "stripped_bytes": 341080
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 22.613525958004175,
+      "instructions": 49555096155,
+      "cycles": 16108975924,
+      "p_instructions": 30540508853,
+      "p_cycles": 7263905424,
+      "peak_bytes": 1278336
+     },
+     {
+      "seconds": 22.533090917015215,
+      "instructions": 49544889499,
+      "cycles": 16370489493,
+      "p_instructions": 29319201353,
+      "p_cycles": 6969841516,
+      "peak_bytes": 1261928
+     },
+     {
+      "seconds": 23.872931874997448,
+      "instructions": 49457445090,
+      "cycles": 15644604964,
+      "p_instructions": 32084665113,
+      "p_cycles": 7589992631,
+      "peak_bytes": 1278336
+     },
+     {
+      "seconds": 24.046111499977997,
+      "instructions": 49499490486,
+      "cycles": 15916602556,
+      "p_instructions": 31159020073,
+      "p_cycles": 7386670220,
+      "peak_bytes": 1261928
+     },
+     {
+      "seconds": 20.648756958020385,
+      "instructions": 49443062997,
+      "cycles": 15720622609,
+      "p_instructions": 31618726423,
+      "p_cycles": 7464344682,
+      "peak_bytes": 1245544
+     }
+    ],
+    "bytes": 388464,
+    "stripped_bytes": 357560
+   },
+   "output": "1274224152"
+  },
+  "matmul": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 0.10521050001261756,
+      "instructions": 557471231,
+      "cycles": 175814836,
+      "p_instructions": 407868239,
+      "p_cycles": 103875455,
+      "peak_bytes": 10912080
+     },
+     {
+      "seconds": 0.2594584579928778,
+      "instructions": 557250486,
+      "cycles": 145011647,
+      "p_instructions": 550574134,
+      "p_cycles": 139672142,
+      "peak_bytes": 10912080
+     },
+     {
+      "seconds": 0.0823907500016503,
+      "instructions": 556611738,
+      "cycles": 168402116,
+      "p_instructions": 430781042,
+      "p_cycles": 111300191,
+      "peak_bytes": 10912080
+     },
+     {
+      "seconds": 0.21227637497941032,
+      "instructions": 556965038,
+      "cycles": 146062936,
+      "p_instructions": 552135130,
+      "p_cycles": 142367099,
+      "peak_bytes": 10912080
+     },
+     {
+      "seconds": 0.3629957920056768,
+      "instructions": 556638711,
+      "cycles": 143292714,
+      "p_instructions": 555193343,
+      "p_cycles": 141621041,
+      "peak_bytes": 10912080
+     }
+    ],
+    "bytes": 431480,
+    "stripped_bytes": 341624
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 0.05508433299837634,
+      "instructions": 555580794,
+      "cycles": 141635984,
+      "p_instructions": 555580794,
+      "p_cycles": 141635984,
+      "peak_bytes": 10928464
+     },
+     {
+      "seconds": 0.5855971249984577,
+      "instructions": 557179971,
+      "cycles": 146240007,
+      "p_instructions": 551427260,
+      "p_cycles": 141302406,
+      "peak_bytes": 10928464
+     },
+     {
+      "seconds": 0.38568245799979195,
+      "instructions": 557432183,
+      "cycles": 157031805,
+      "p_instructions": 484405229,
+      "p_cycles": 122209413,
+      "peak_bytes": 10928464
+     },
+     {
+      "seconds": 0.1233842909859959,
+      "instructions": 556898687,
+      "cycles": 146290685,
+      "p_instructions": 550531310,
+      "p_cycles": 141045333,
+      "peak_bytes": 10928464
+     },
+     {
+      "seconds": 0.26845141701051034,
+      "instructions": 555093873,
+      "cycles": 153412576,
+      "p_instructions": 496408978,
+      "p_cycles": 125051783,
+      "peak_bytes": 10928464
+     }
+    ],
+    "bytes": 431488,
+    "stripped_bytes": 341624
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 0.1568109999934677,
+      "instructions": 554408238,
+      "cycles": 153835382,
+      "p_instructions": 501274514,
+      "p_cycles": 125448263,
+      "peak_bytes": 10895696
+     },
+     {
+      "seconds": 0.17156262500793673,
+      "instructions": 555528307,
+      "cycles": 149059573,
+      "p_instructions": 525570901,
+      "p_cycles": 132649066,
+      "peak_bytes": 10895696
+     },
+     {
+      "seconds": 0.17520558400428854,
+      "instructions": 554286056,
+      "cycles": 142217283,
+      "p_instructions": 552598732,
+      "p_cycles": 140074138,
+      "peak_bytes": 10895696
+     },
+     {
+      "seconds": 0.2962288749986328,
+      "instructions": 555150722,
+      "cycles": 146639043,
+      "p_instructions": 548253058,
+      "p_cycles": 140747491,
+      "peak_bytes": 10895696
+     },
+     {
+      "seconds": 0.28016837500035763,
+      "instructions": 556131618,
+      "cycles": 153191338,
+      "p_instructions": 501458980,
+      "p_cycles": 126658175,
+      "peak_bytes": 10895696
+     }
+    ],
+    "bytes": 151625,
+    "stripped_bytes": 151625
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 53.14411049999762,
+      "instructions": 115473257331,
+      "cycles": 33118486521,
+      "p_instructions": 73030201172,
+      "p_cycles": 14440501143,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 55.14500112499809,
+      "instructions": 115402537841,
+      "cycles": 30978893268,
+      "p_instructions": 81739589102,
+      "p_cycles": 16127790770,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 50.06286025000736,
+      "instructions": 115376494449,
+      "cycles": 30667498419,
+      "p_instructions": 82960747924,
+      "p_cycles": 16363885383,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 42.45529479099787,
+      "instructions": 115329970476,
+      "cycles": 31323500625,
+      "p_instructions": 79711264537,
+      "p_cycles": 15681571329,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 40.359262583981035,
+      "instructions": 115298913353,
+      "cycles": 31463016936,
+      "p_instructions": 79060361876,
+      "p_cycles": 15555303575,
+      "peak_bytes": 11092352
+     }
+    ],
+    "bytes": 599128,
+    "stripped_bytes": 507624
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 28.23247345801792,
+      "instructions": 80953409793,
+      "cycles": 17659231972,
+      "p_instructions": 51097567035,
+      "p_cycles": 7446932323,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 26.068021707993466,
+      "instructions": 80964741762,
+      "cycles": 16778869433,
+      "p_instructions": 55814573656,
+      "p_cycles": 8117565162,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 26.654895540996222,
+      "instructions": 80890176355,
+      "cycles": 16234978786,
+      "p_instructions": 57695680881,
+      "p_cycles": 8306388158,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 30.306092582992278,
+      "instructions": 80954014978,
+      "cycles": 17643373046,
+      "p_instructions": 51123246633,
+      "p_cycles": 7432762669,
+      "peak_bytes": 11075968
+     },
+     {
+      "seconds": 18.59591345800436,
+      "instructions": 80881902481,
+      "cycles": 15887713257,
+      "p_instructions": 59453629011,
+      "p_cycles": 8569778285,
+      "peak_bytes": 11092352
+     }
+    ],
+    "bytes": 373080,
+    "stripped_bytes": 341080
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 23.777445084007923,
+      "instructions": 80927340867,
+      "cycles": 16628890762,
+      "p_instructions": 56004479079,
+      "p_cycles": 8082992690,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 28.72533454198856,
+      "instructions": 80972542557,
+      "cycles": 16673768380,
+      "p_instructions": 56184143423,
+      "p_cycles": 8134625196,
+      "peak_bytes": 11075968
+     },
+     {
+      "seconds": 25.52986145799514,
+      "instructions": 80968672355,
+      "cycles": 16191655580,
+      "p_instructions": 58479243929,
+      "p_cycles": 8485406741,
+      "peak_bytes": 11075968
+     },
+     {
+      "seconds": 21.495885582990013,
+      "instructions": 80949318357,
+      "cycles": 16811005047,
+      "p_instructions": 55157845174,
+      "p_cycles": 7977955135,
+      "peak_bytes": 11092352
+     },
+     {
+      "seconds": 19.4803393749753,
+      "instructions": 80905528399,
+      "cycles": 16690123982,
+      "p_instructions": 55517799544,
+      "p_cycles": 8015209926,
+      "peak_bytes": 11092352
+     }
+    ],
+    "bytes": 371464,
+    "stripped_bytes": 341048
+   },
+   "output": "696234142706858880"
+  },
+  "sort": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 0.3409042500134092,
+      "instructions": 1158381456,
+      "cycles": 382292788,
+      "p_instructions": 1075522735,
+      "p_cycles": 340846414,
+      "peak_bytes": 61096296
+     },
+     {
+      "seconds": 0.44289733399637043,
+      "instructions": 1147674023,
+      "cycles": 398065291,
+      "p_instructions": 832172725,
+      "p_cycles": 266939628,
+      "peak_bytes": 61096296
+     },
+     {
+      "seconds": 0.4677991659846157,
+      "instructions": 1145267704,
+      "cycles": 392618853,
+      "p_instructions": 852924149,
+      "p_cycles": 258478088,
+      "peak_bytes": 61096296
+     },
+     {
+      "seconds": 0.9795382499869447,
+      "instructions": 1159534409,
+      "cycles": 398219257,
+      "p_instructions": 991049957,
+      "p_cycles": 329627987,
+      "peak_bytes": 61096296
+     },
+     {
+      "seconds": 1.0292194579960778,
+      "instructions": 1159039019,
+      "cycles": 426250598,
+      "p_instructions": 697185901,
+      "p_cycles": 231531870,
+      "peak_bytes": 61096296
+     }
+    ],
+    "bytes": 432584,
+    "stripped_bytes": 341640
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 0.5027437499957159,
+      "instructions": 1157328316,
+      "cycles": 413915826,
+      "p_instructions": 792974584,
+      "p_cycles": 263616739,
+      "peak_bytes": 61112680
+     },
+     {
+      "seconds": 0.680549249984324,
+      "instructions": 1150307633,
+      "cycles": 399183303,
+      "p_instructions": 857950688,
+      "p_cycles": 273641376,
+      "peak_bytes": 61112680
+     },
+     {
+      "seconds": 0.47621674998663366,
+      "instructions": 1146693482,
+      "cycles": 390627829,
+      "p_instructions": 945522570,
+      "p_cycles": 289756691,
+      "peak_bytes": 61112680
+     },
+     {
+      "seconds": 0.5620669580239337,
+      "instructions": 1158760894,
+      "cycles": 415651222,
+      "p_instructions": 798200144,
+      "p_cycles": 260382923,
+      "peak_bytes": 61112680
+     },
+     {
+      "seconds": 0.6347838749934454,
+      "instructions": 1159797095,
+      "cycles": 427583454,
+      "p_instructions": 659603525,
+      "p_cycles": 223691886,
+      "peak_bytes": 61112680
+     }
+    ],
+    "bytes": 432592,
+    "stripped_bytes": 341640
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 3.7117522500047926,
+      "instructions": 2566015565,
+      "cycles": 2850125313,
+      "p_instructions": 2065670604,
+      "p_cycles": 1747675224,
+      "peak_bytes": 81101184
+     },
+     {
+      "seconds": 4.844861833000323,
+      "instructions": 2572100090,
+      "cycles": 2948910332,
+      "p_instructions": 1662269656,
+      "p_cycles": 1690790063,
+      "peak_bytes": 81101184
+     },
+     {
+      "seconds": 5.291072459018324,
+      "instructions": 2574184438,
+      "cycles": 3002665034,
+      "p_instructions": 1639613231,
+      "p_cycles": 1624033996,
+      "peak_bytes": 81101184
+     },
+     {
+      "seconds": 4.890478624991374,
+      "instructions": 2543125714,
+      "cycles": 2873686928,
+      "p_instructions": 1622830137,
+      "p_cycles": 1633601602,
+      "peak_bytes": 81101184
+     },
+     {
+      "seconds": 5.683787707996089,
+      "instructions": 2564306087,
+      "cycles": 2926829408,
+      "p_instructions": 1615536558,
+      "p_cycles": 1627834828,
+      "peak_bytes": 81101184
+     }
+    ],
+    "bytes": 151671,
+    "stripped_bytes": 151687
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 40.56589129200438,
+      "instructions": 89283925898,
+      "cycles": 30754772047,
+      "p_instructions": 59059414767,
+      "p_cycles": 14875884994,
+      "peak_bytes": 61276568
+     },
+     {
+      "seconds": 50.01864695799304,
+      "instructions": 89289441111,
+      "cycles": 30479325459,
+      "p_instructions": 59902208036,
+      "p_cycles": 15086545856,
+      "peak_bytes": 61276568
+     },
+     {
+      "seconds": 59.544785707985284,
+      "instructions": 89875044030,
+      "cycles": 31605264381,
+      "p_instructions": 58152487887,
+      "p_cycles": 14874713080,
+      "peak_bytes": 61260184
+     },
+     {
+      "seconds": 66.53183008299675,
+      "instructions": 90023083229,
+      "cycles": 30966058423,
+      "p_instructions": 60555838625,
+      "p_cycles": 15368448956,
+      "peak_bytes": 61276568
+     },
+     {
+      "seconds": 66.60126070899423,
+      "instructions": 89293030583,
+      "cycles": 30971140584,
+      "p_instructions": 58566078776,
+      "p_cycles": 14820284629,
+      "peak_bytes": 61276568
+     }
+    ],
+    "bytes": 603576,
+    "stripped_bytes": 507640
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 1.14128712497768,
+      "instructions": 3523828481,
+      "cycles": 782876313,
+      "p_instructions": 2529120189,
+      "p_cycles": 488099761,
+      "peak_bytes": 61243800
+     },
+     {
+      "seconds": 1.3404104999790434,
+      "instructions": 3536128700,
+      "cycles": 866440265,
+      "p_instructions": 1903122161,
+      "p_cycles": 377023637,
+      "peak_bytes": 61243800
+     },
+     {
+      "seconds": 1.721826791006606,
+      "instructions": 3528464855,
+      "cycles": 830926143,
+      "p_instructions": 2291579410,
+      "p_cycles": 477322388,
+      "peak_bytes": 61243824
+     },
+     {
+      "seconds": 2.0579847089829855,
+      "instructions": 3521495377,
+      "cycles": 881479964,
+      "p_instructions": 1574034796,
+      "p_cycles": 320878167,
+      "peak_bytes": 61227416
+     },
+     {
+      "seconds": 1.4115295000083279,
+      "instructions": 3519472308,
+      "cycles": 776598070,
+      "p_instructions": 2595251133,
+      "p_cycles": 501775715,
+      "peak_bytes": 61243800
+     }
+    ],
+    "bytes": 355992,
+    "stripped_bytes": 324568
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 1.213916207983857,
+      "instructions": 3526740320,
+      "cycles": 830585786,
+      "p_instructions": 2168377174,
+      "p_cycles": 437588791,
+      "peak_bytes": 61227416
+     },
+     {
+      "seconds": 1.1848080409981776,
+      "instructions": 3536713939,
+      "cycles": 780521422,
+      "p_instructions": 2650853897,
+      "p_cycles": 505480541,
+      "peak_bytes": 61227416
+     },
+     {
+      "seconds": 1.935927124985028,
+      "instructions": 3525816925,
+      "cycles": 809534715,
+      "p_instructions": 2375309435,
+      "p_cycles": 473119264,
+      "peak_bytes": 61211032
+     },
+     {
+      "seconds": 2.2070890410104766,
+      "instructions": 3553477664,
+      "cycles": 887385169,
+      "p_instructions": 1808405989,
+      "p_cycles": 346156587,
+      "peak_bytes": 61211032
+     },
+     {
+      "seconds": 1.8107659999805037,
+      "instructions": 3520881398,
+      "cycles": 827802922,
+      "p_instructions": 2086579781,
+      "p_cycles": 409350699,
+      "peak_bytes": 61227416
+     }
+    ],
+    "bytes": 354392,
+    "stripped_bytes": 324536
+   },
+   "output": "11044442018301104091"
+  },
+  "hashmap": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 1.3421717089950107,
+      "instructions": 932138993,
+      "cycles": 703068223,
+      "p_instructions": 753330853,
+      "p_cycles": 442410320,
+      "peak_bytes": 144081352
+     },
+     {
+      "seconds": 1.384962040989194,
+      "instructions": 916153370,
+      "cycles": 696527157,
+      "p_instructions": 790570007,
+      "p_cycles": 452300248,
+      "peak_bytes": 144081352
+     },
+     {
+      "seconds": 1.26647391699953,
+      "instructions": 924149319,
+      "cycles": 704598653,
+      "p_instructions": 761288110,
+      "p_cycles": 452120839,
+      "peak_bytes": 144081352
+     },
+     {
+      "seconds": 1.744483999995282,
+      "instructions": 902619980,
+      "cycles": 716547711,
+      "p_instructions": 709458248,
+      "p_cycles": 383079611,
+      "peak_bytes": 144081352
+     },
+     {
+      "seconds": 1.4994882920000236,
+      "instructions": 900238866,
+      "cycles": 719735490,
+      "p_instructions": 711879903,
+      "p_cycles": 384594102,
+      "peak_bytes": 144081352
+     }
+    ],
+    "bytes": 432704,
+    "stripped_bytes": 341992
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 2.168722250004066,
+      "instructions": 923032728,
+      "cycles": 774664605,
+      "p_instructions": 600441536,
+      "p_cycles": 378207028,
+      "peak_bytes": 144114120
+     },
+     {
+      "seconds": 1.0559542500122916,
+      "instructions": 922844761,
+      "cycles": 685772370,
+      "p_instructions": 789027918,
+      "p_cycles": 449668831,
+      "peak_bytes": 144081352
+     },
+     {
+      "seconds": 0.8315091670083348,
+      "instructions": 924758190,
+      "cycles": 627890106,
+      "p_instructions": 833276710,
+      "p_cycles": 505875271,
+      "peak_bytes": 144081352
+     },
+     {
+      "seconds": 1.6335076660034247,
+      "instructions": 901663092,
+      "cycles": 696399625,
+      "p_instructions": 713670939,
+      "p_cycles": 431727490,
+      "peak_bytes": 144081352
+     },
+     {
+      "seconds": 1.3824926250090357,
+      "instructions": 902325122,
+      "cycles": 661441094,
+      "p_instructions": 631684286,
+      "p_cycles": 376525741,
+      "peak_bytes": 144081352
+     }
+    ],
+    "bytes": 432712,
+    "stripped_bytes": 341992
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 0.3696541670069564,
+      "instructions": 432680319,
+      "cycles": 145131831,
+      "p_instructions": 425350453,
+      "p_cycles": 139596367,
+      "peak_bytes": 124436936
+     },
+     {
+      "seconds": 0.24664837500313297,
+      "instructions": 432619379,
+      "cycles": 141459387,
+      "p_instructions": 432619379,
+      "p_cycles": 141459387,
+      "peak_bytes": 124453344
+     },
+     {
+      "seconds": 0.16577458300162107,
+      "instructions": 433847314,
+      "cycles": 142344430,
+      "p_instructions": 413486177,
+      "p_cycles": 131569988,
+      "peak_bytes": 127320520
+     },
+     {
+      "seconds": 0.3088818750111386,
+      "instructions": 423077943,
+      "cycles": 138681343,
+      "p_instructions": 422986736,
+      "p_cycles": 138507218,
+      "peak_bytes": 124436960
+     },
+     {
+      "seconds": 0.5374072919948958,
+      "instructions": 423481114,
+      "cycles": 173397674,
+      "p_instructions": 323392747,
+      "p_cycles": 109469430,
+      "peak_bytes": 125518280
+     }
+    ],
+    "bytes": 151706,
+    "stripped_bytes": 151706
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 42.23523741599638,
+      "instructions": 38195789554,
+      "cycles": 21536062062,
+      "p_instructions": 23906507788,
+      "p_cycles": 10764410930,
+      "peak_bytes": 141558240
+     },
+     {
+      "seconds": 43.331913291011006,
+      "instructions": 38149866871,
+      "cycles": 21192382245,
+      "p_instructions": 24795602126,
+      "p_cycles": 11143186632,
+      "peak_bytes": 141558264
+     },
+     {
+      "seconds": 43.237972959002946,
+      "instructions": 38105610952,
+      "cycles": 21374975922,
+      "p_instructions": 24438165788,
+      "p_cycles": 11009465665,
+      "peak_bytes": 141541856
+     },
+     {
+      "seconds": 46.8768994580023,
+      "instructions": 38093319698,
+      "cycles": 21345258423,
+      "p_instructions": 24037724043,
+      "p_cycles": 10795450007,
+      "peak_bytes": 141574648
+     },
+     {
+      "seconds": 43.13175937498454,
+      "instructions": 38079771594,
+      "cycles": 21445184278,
+      "p_instructions": 23518685709,
+      "p_cycles": 10588048949,
+      "peak_bytes": 141574648
+     }
+    ],
+    "bytes": 712672,
+    "stripped_bytes": 590616
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 1.624570833024336,
+      "instructions": 842384766,
+      "cycles": 678637057,
+      "p_instructions": 425201637,
+      "p_cycles": 259885866,
+      "peak_bytes": 141509088
+     },
+     {
+      "seconds": 1.2690552909916732,
+      "instructions": 838652035,
+      "cycles": 665297282,
+      "p_instructions": 442200326,
+      "p_cycles": 220057884,
+      "peak_bytes": 141525496
+     },
+     {
+      "seconds": 0.8133280840120278,
+      "instructions": 858198095,
+      "cycles": 469470852,
+      "p_instructions": 799615106,
+      "p_cycles": 383976290,
+      "peak_bytes": 141509088
+     },
+     {
+      "seconds": 1.0214068339846563,
+      "instructions": 851042221,
+      "cycles": 534339628,
+      "p_instructions": 646789538,
+      "p_cycles": 293237054,
+      "peak_bytes": 141509088
+     },
+     {
+      "seconds": 0.992773792007938,
+      "instructions": 834435195,
+      "cycles": 492877271,
+      "p_instructions": 685330294,
+      "p_cycles": 290696202,
+      "peak_bytes": 141525496
+     }
+    ],
+    "bytes": 373688,
+    "stripped_bytes": 341096
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 1.350318332988536,
+      "instructions": 839628795,
+      "cycles": 592768455,
+      "p_instructions": 655317678,
+      "p_cycles": 301967184,
+      "peak_bytes": 141509088
+     },
+     {
+      "seconds": 0.9198774160176981,
+      "instructions": 839892915,
+      "cycles": 571233203,
+      "p_instructions": 602488011,
+      "p_cycles": 267267371,
+      "peak_bytes": 141525496
+     },
+     {
+      "seconds": 0.9685182920075022,
+      "instructions": 863114805,
+      "cycles": 568654022,
+      "p_instructions": 714155935,
+      "p_cycles": 316737399,
+      "peak_bytes": 141509088
+     },
+     {
+      "seconds": 1.072492333012633,
+      "instructions": 861599755,
+      "cycles": 521789425,
+      "p_instructions": 779615004,
+      "p_cycles": 386260585,
+      "peak_bytes": 141525496
+     },
+     {
+      "seconds": 0.5225569579924922,
+      "instructions": 834464051,
+      "cycles": 423378731,
+      "p_instructions": 797919732,
+      "p_cycles": 340353664,
+      "peak_bytes": 141525496
+     }
+    ],
+    "bytes": 372064,
+    "stripped_bytes": 341064
+   },
+   "output": "2000000 2000001000000"
+  },
+  "probe": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 0.7593139589880593,
+      "instructions": 260671957,
+      "cycles": 467359750,
+      "p_instructions": 158999334,
+      "p_cycles": 299874734,
+      "peak_bytes": 68190568
+     },
+     {
+      "seconds": 0.4903990419988986,
+      "instructions": 261120937,
+      "cycles": 471830514,
+      "p_instructions": 223817396,
+      "p_cycles": 375394110,
+      "peak_bytes": 68190568
+     },
+     {
+      "seconds": 0.6098622920108028,
+      "instructions": 261329593,
+      "cycles": 475678617,
+      "p_instructions": 203906282,
+      "p_cycles": 314083198,
+      "peak_bytes": 68190568
+     },
+     {
+      "seconds": 0.7646987079933751,
+      "instructions": 260511216,
+      "cycles": 495005329,
+      "p_instructions": 188884543,
+      "p_cycles": 316284367,
+      "peak_bytes": 68190568
+     },
+     {
+      "seconds": 0.8982761660008691,
+      "instructions": 262028679,
+      "cycles": 491802258,
+      "p_instructions": 210186921,
+      "p_cycles": 354899452,
+      "peak_bytes": 68190568
+     }
+    ],
+    "bytes": 431464,
+    "stripped_bytes": 341624
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 1.0545780409884173,
+      "instructions": 258966450,
+      "cycles": 502391211,
+      "p_instructions": 143535318,
+      "p_cycles": 292553502,
+      "peak_bytes": 68206952
+     },
+     {
+      "seconds": 0.6465484170184936,
+      "instructions": 260071346,
+      "cycles": 480481083,
+      "p_instructions": 164455513,
+      "p_cycles": 316602624,
+      "peak_bytes": 68206952
+     },
+     {
+      "seconds": 0.5486940830014646,
+      "instructions": 258020844,
+      "cycles": 477829530,
+      "p_instructions": 162433160,
+      "p_cycles": 318741348,
+      "peak_bytes": 68206952
+     },
+     {
+      "seconds": 1.0623561250104103,
+      "instructions": 261485573,
+      "cycles": 504926468,
+      "p_instructions": 182080057,
+      "p_cycles": 297632443,
+      "peak_bytes": 68206952
+     },
+     {
+      "seconds": 0.6704672500200104,
+      "instructions": 259738363,
+      "cycles": 486660697,
+      "p_instructions": 202435080,
+      "p_cycles": 340474698,
+      "peak_bytes": 68206952
+     }
+    ],
+    "bytes": 431472,
+    "stripped_bytes": 341624
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 0.5713822079997044,
+      "instructions": 258058670,
+      "cycles": 452947671,
+      "p_instructions": 207821423,
+      "p_cycles": 327654749,
+      "peak_bytes": 68174208
+     },
+     {
+      "seconds": 0.7093527909892146,
+      "instructions": 258811943,
+      "cycles": 486368444,
+      "p_instructions": 207974522,
+      "p_cycles": 348463833,
+      "peak_bytes": 68174208
+     },
+     {
+      "seconds": 0.41554908399120905,
+      "instructions": 258372634,
+      "cycles": 455383283,
+      "p_instructions": 208257786,
+      "p_cycles": 327326567,
+      "peak_bytes": 68174208
+     },
+     {
+      "seconds": 0.9055120419943705,
+      "instructions": 258788166,
+      "cycles": 487672076,
+      "p_instructions": 191904647,
+      "p_cycles": 322631086,
+      "peak_bytes": 68190592
+     },
+     {
+      "seconds": 0.8683196659840178,
+      "instructions": 274950631,
+      "cycles": 519050228,
+      "p_instructions": 152970169,
+      "p_cycles": 296693754,
+      "peak_bytes": 68174208
+     }
+    ],
+    "bytes": 151624,
+    "stripped_bytes": 151624
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 24.096391416998813,
+      "instructions": 14122753727,
+      "cycles": 13448046933,
+      "p_instructions": 8196077701,
+      "p_cycles": 6510239709,
+      "peak_bytes": 68370840
+     },
+     {
+      "seconds": 23.61008904199116,
+      "instructions": 14115029624,
+      "cycles": 13306517961,
+      "p_instructions": 8672484925,
+      "p_cycles": 6927244536,
+      "peak_bytes": 68387248
+     },
+     {
+      "seconds": 23.166494042001432,
+      "instructions": 14124313040,
+      "cycles": 13487670416,
+      "p_instructions": 8338781204,
+      "p_cycles": 6636143259,
+      "peak_bytes": 68387248
+     },
+     {
+      "seconds": 25.122203625011025,
+      "instructions": 14115703376,
+      "cycles": 13296254358,
+      "p_instructions": 8712456628,
+      "p_cycles": 6895324600,
+      "peak_bytes": 68387248
+     },
+     {
+      "seconds": 27.956520417006686,
+      "instructions": 14154914251,
+      "cycles": 13549029426,
+      "p_instructions": 8360282908,
+      "p_cycles": 6673276280,
+      "peak_bytes": 68387248
+     }
+    ],
+    "bytes": 599064,
+    "stripped_bytes": 507624
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 1.1439663330093026,
+      "instructions": 516412543,
+      "cycles": 732616165,
+      "p_instructions": 378097836,
+      "p_cycles": 435297637,
+      "peak_bytes": 68370840
+     },
+     {
+      "seconds": 1.2522565000108443,
+      "instructions": 518850215,
+      "cycles": 782439843,
+      "p_instructions": 284922122,
+      "p_cycles": 372938253,
+      "peak_bytes": 68387248
+     },
+     {
+      "seconds": 1.2255906670179684,
+      "instructions": 515932850,
+      "cycles": 798367745,
+      "p_instructions": 320926136,
+      "p_cycles": 403407317,
+      "peak_bytes": 68387248
+     },
+     {
+      "seconds": 1.0654655830003321,
+      "instructions": 513997227,
+      "cycles": 766503702,
+      "p_instructions": 348614964,
+      "p_cycles": 411714747,
+      "peak_bytes": 68370840
+     },
+     {
+      "seconds": 1.2946587500046007,
+      "instructions": 516148807,
+      "cycles": 768303499,
+      "p_instructions": 375407137,
+      "p_cycles": 513530984,
+      "peak_bytes": 68370840
+     }
+    ],
+    "bytes": 356008,
+    "stripped_bytes": 324568
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 1.1334882919909433,
+      "instructions": 516868585,
+      "cycles": 734540982,
+      "p_instructions": 364245660,
+      "p_cycles": 462458564,
+      "peak_bytes": 68370864
+     },
+     {
+      "seconds": 1.0621760830108542,
+      "instructions": 513127716,
+      "cycles": 734057379,
+      "p_instructions": 342901424,
+      "p_cycles": 458581404,
+      "peak_bytes": 68387272
+     },
+     {
+      "seconds": 1.3025909579882864,
+      "instructions": 514381521,
+      "cycles": 768556946,
+      "p_instructions": 364871542,
+      "p_cycles": 454279192,
+      "peak_bytes": 68370840
+     },
+     {
+      "seconds": 1.0439171250036452,
+      "instructions": 513646756,
+      "cycles": 774910025,
+      "p_instructions": 306755221,
+      "p_cycles": 435636318,
+      "peak_bytes": 68354456
+     },
+     {
+      "seconds": 1.4966712079767603,
+      "instructions": 517755115,
+      "cycles": 815656835,
+      "p_instructions": 352388146,
+      "p_cycles": 437325068,
+      "peak_bytes": 68387248
+     }
+    ],
+    "bytes": 370888,
+    "stripped_bytes": 341048
+   },
+   "output": "6000015000000"
+  },
+  "parse": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 0.3119779590051621,
+      "instructions": 1369054349,
+      "cycles": 244754743,
+      "p_instructions": 1031359453,
+      "p_cycles": 170663679,
+      "peak_bytes": 10633552
+     },
+     {
+      "seconds": 0.20763491600519046,
+      "instructions": 1368155897,
+      "cycles": 247799352,
+      "p_instructions": 1013728357,
+      "p_cycles": 165281164,
+      "peak_bytes": 10633552
+     },
+     {
+      "seconds": 0.379159542004345,
+      "instructions": 1367012115,
+      "cycles": 275444290,
+      "p_instructions": 589501832,
+      "p_cycles": 97049491,
+      "peak_bytes": 10633552
+     },
+     {
+      "seconds": 0.07836908401804976,
+      "instructions": 1369783646,
+      "cycles": 222980338,
+      "p_instructions": 1361520900,
+      "p_cycles": 216440865,
+      "peak_bytes": 10633552
+     },
+     {
+      "seconds": 0.16031891698366962,
+      "instructions": 1368967470,
+      "cycles": 251096334,
+      "p_instructions": 960159387,
+      "p_cycles": 151724493,
+      "peak_bytes": 10633552
+     }
+    ],
+    "bytes": 431640,
+    "stripped_bytes": 341656
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 0.3067270829924382,
+      "instructions": 1581928499,
+      "cycles": 298897772,
+      "p_instructions": 966103387,
+      "p_cycles": 162772260,
+      "peak_bytes": 10633552
+     },
+     {
+      "seconds": 0.31129104099818505,
+      "instructions": 1580822972,
+      "cycles": 289050368,
+      "p_instructions": 1112972398,
+      "p_cycles": 192110180,
+      "peak_bytes": 10633552
+     },
+     {
+      "seconds": 0.4577641250216402,
+      "instructions": 1577633838,
+      "cycles": 288843669,
+      "p_instructions": 1099553286,
+      "p_cycles": 192341555,
+      "peak_bytes": 10617168
+     },
+     {
+      "seconds": 0.5178400420118123,
+      "instructions": 1581071856,
+      "cycles": 277021611,
+      "p_instructions": 1372922416,
+      "p_cycles": 233588834,
+      "peak_bytes": 10633552
+     },
+     {
+      "seconds": 0.3785397909814492,
+      "instructions": 1578336300,
+      "cycles": 291541951,
+      "p_instructions": 1050903633,
+      "p_cycles": 177068899,
+      "peak_bytes": 10633552
+     }
+    ],
+    "bytes": 431952,
+    "stripped_bytes": 341720
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 0.29029479197924957,
+      "instructions": 1453474671,
+      "cycles": 268604380,
+      "p_instructions": 973063351,
+      "p_cycles": 163821323,
+      "peak_bytes": 16007504
+     },
+     {
+      "seconds": 0.23999754199758172,
+      "instructions": 1454428471,
+      "cycles": 258803166,
+      "p_instructions": 1164177410,
+      "p_cycles": 192871002,
+      "peak_bytes": 16023912
+     },
+     {
+      "seconds": 0.548242625023704,
+      "instructions": 1453022723,
+      "cycles": 259352856,
+      "p_instructions": 1120296709,
+      "p_cycles": 187197527,
+      "peak_bytes": 16007504
+     },
+     {
+      "seconds": 0.5248980000033043,
+      "instructions": 1451990706,
+      "cycles": 239247340,
+      "p_instructions": 1446910094,
+      "p_cycles": 235169255,
+      "peak_bytes": 16023912
+     },
+     {
+      "seconds": 0.2794571249978617,
+      "instructions": 1451692779,
+      "cycles": 247507544,
+      "p_instructions": 1203565880,
+      "p_cycles": 192851843,
+      "peak_bytes": 16007504
+     }
+    ],
+    "bytes": 151672,
+    "stripped_bytes": 151672
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 28.60085220800829,
+      "instructions": 38226328386,
+      "cycles": 13506584261,
+      "p_instructions": 22983291648,
+      "p_cycles": 5846998425,
+      "peak_bytes": 17252736
+     },
+     {
+      "seconds": 29.194939875014825,
+      "instructions": 38250674099,
+      "cycles": 13609068591,
+      "p_instructions": 22704730046,
+      "p_cycles": 5784108952,
+      "peak_bytes": 17252736
+     },
+     {
+      "seconds": 23.491707667009905,
+      "instructions": 38222458068,
+      "cycles": 13323334658,
+      "p_instructions": 23624523826,
+      "p_cycles": 6003120455,
+      "peak_bytes": 17252736
+     },
+     {
+      "seconds": 21.220542499999283,
+      "instructions": 38187286950,
+      "cycles": 12929984397,
+      "p_instructions": 24940411800,
+      "p_cycles": 6293685428,
+      "peak_bytes": 17252736
+     },
+     {
+      "seconds": 21.03985458399984,
+      "instructions": 38174698118,
+      "cycles": 12640681773,
+      "p_instructions": 26134383072,
+      "p_cycles": 6613395925,
+      "peak_bytes": 17252736
+     }
+    ],
+    "bytes": 557272,
+    "stripped_bytes": 474376
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 1.0831027909880504,
+      "instructions": 2050673311,
+      "cycles": 566785407,
+      "p_instructions": 1055985790,
+      "p_cycles": 265093812,
+      "peak_bytes": 17236352
+     },
+     {
+      "seconds": 1.16392233397346,
+      "instructions": 2043906109,
+      "cycles": 565970246,
+      "p_instructions": 948276873,
+      "p_cycles": 234437158,
+      "peak_bytes": 17236352
+     },
+     {
+      "seconds": 0.8757580410165247,
+      "instructions": 2039390667,
+      "cycles": 537162945,
+      "p_instructions": 1357923465,
+      "p_cycles": 331830924,
+      "peak_bytes": 17236352
+     },
+     {
+      "seconds": 0.6110634169890545,
+      "instructions": 2035563057,
+      "cycles": 525524664,
+      "p_instructions": 1543491006,
+      "p_cycles": 376768025,
+      "peak_bytes": 17236352
+     },
+     {
+      "seconds": 0.7416670419916045,
+      "instructions": 2037852464,
+      "cycles": 535200424,
+      "p_instructions": 1342221669,
+      "p_cycles": 326391976,
+      "peak_bytes": 17236352
+     }
+    ],
+    "bytes": 373560,
+    "stripped_bytes": 341080
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 1.072354792006081,
+      "instructions": 2043513199,
+      "cycles": 570242855,
+      "p_instructions": 786254115,
+      "p_cycles": 194877609,
+      "peak_bytes": 17252736
+     },
+     {
+      "seconds": 1.4286033750104252,
+      "instructions": 2043825219,
+      "cycles": 572937493,
+      "p_instructions": 757739525,
+      "p_cycles": 187824700,
+      "peak_bytes": 17252736
+     },
+     {
+      "seconds": 0.6333432919927873,
+      "instructions": 2038597902,
+      "cycles": 523408025,
+      "p_instructions": 1553622871,
+      "p_cycles": 376638417,
+      "peak_bytes": 17252736
+     },
+     {
+      "seconds": 0.7241761670156848,
+      "instructions": 2036002321,
+      "cycles": 529197831,
+      "p_instructions": 1384195267,
+      "p_cycles": 334987620,
+      "peak_bytes": 17252736
+     },
+     {
+      "seconds": 0.8897972090053372,
+      "instructions": 2037716406,
+      "cycles": 545565303,
+      "p_instructions": 1083567722,
+      "p_cycles": 262538843,
+      "peak_bytes": 17252736
+     }
+    ],
+    "bytes": 371992,
+    "stripped_bytes": 341048
+   },
+   "output": "7377784 10770897936441196480"
+  },
+  "sha256": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 2.101543875003699,
+      "instructions": 4716562926,
+      "cycles": 1518373008,
+      "p_instructions": 3170053146,
+      "p_cycles": 916218576,
+      "peak_bytes": 17842512
+     },
+     {
+      "seconds": 3.2098042909929063,
+      "instructions": 4723916502,
+      "cycles": 1593104658,
+      "p_instructions": 2575549827,
+      "p_cycles": 750936851,
+      "peak_bytes": 17842512
+     },
+     {
+      "seconds": 2.8375339590129443,
+      "instructions": 4726364185,
+      "cycles": 1546789851,
+      "p_instructions": 3009538767,
+      "p_cycles": 875832635,
+      "peak_bytes": 17842512
+     },
+     {
+      "seconds": 2.9464905000058934,
+      "instructions": 4719635531,
+      "cycles": 1534353756,
+      "p_instructions": 3000983797,
+      "p_cycles": 862191873,
+      "peak_bytes": 17842512
+     },
+     {
+      "seconds": 2.4149752910016105,
+      "instructions": 4721311270,
+      "cycles": 1565107981,
+      "p_instructions": 2713372591,
+      "p_cycles": 782352754,
+      "peak_bytes": 17842512
+     }
+    ],
+    "bytes": 431608,
+    "stripped_bytes": 341672
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 2.5132917500159238,
+      "instructions": 4716664870,
+      "cycles": 1565531799,
+      "p_instructions": 2785325416,
+      "p_cycles": 805327277,
+      "peak_bytes": 17842512
+     },
+     {
+      "seconds": 2.9825787079753354,
+      "instructions": 4728829280,
+      "cycles": 1550621498,
+      "p_instructions": 3046342611,
+      "p_cycles": 892462931,
+      "peak_bytes": 17842512
+     },
+     {
+      "seconds": 3.2867646669910755,
+      "instructions": 4736388992,
+      "cycles": 1602267215,
+      "p_instructions": 2572320167,
+      "p_cycles": 745796210,
+      "peak_bytes": 17842512
+     },
+     {
+      "seconds": 2.933114707993809,
+      "instructions": 4728774226,
+      "cycles": 1577351555,
+      "p_instructions": 2745029677,
+      "p_cycles": 802642472,
+      "peak_bytes": 17842512
+     },
+     {
+      "seconds": 2.530377166986,
+      "instructions": 4726170804,
+      "cycles": 1588481480,
+      "p_instructions": 2548080380,
+      "p_cycles": 738446791,
+      "peak_bytes": 17842512
+     }
+    ],
+    "bytes": 431616,
+    "stripped_bytes": 341672
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 2.572735499998089,
+      "instructions": 4761165952,
+      "cycles": 1366928348,
+      "p_instructions": 3285215039,
+      "p_cycles": 821958538,
+      "peak_bytes": 17875304
+     },
+     {
+      "seconds": 2.5184504160133656,
+      "instructions": 4769400430,
+      "cycles": 1391534811,
+      "p_instructions": 3131435032,
+      "p_cycles": 790466056,
+      "peak_bytes": 17858896
+     },
+     {
+      "seconds": 2.785252292000223,
+      "instructions": 4766617769,
+      "cycles": 1413637518,
+      "p_instructions": 2889981030,
+      "p_cycles": 729772387,
+      "peak_bytes": 17875304
+     },
+     {
+      "seconds": 2.2084319590067025,
+      "instructions": 4762418305,
+      "cycles": 1372805676,
+      "p_instructions": 3238120081,
+      "p_cycles": 816020442,
+      "peak_bytes": 17858896
+     },
+     {
+      "seconds": 2.194149290997302,
+      "instructions": 4761310853,
+      "cycles": 1378447069,
+      "p_instructions": 3166138377,
+      "p_cycles": 796428809,
+      "peak_bytes": 17858896
+     }
+    ],
+    "bytes": 151625,
+    "stripped_bytes": 151641
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 106.5046872079838,
+      "instructions": 193550657229,
+      "cycles": 54247508444,
+      "p_instructions": 129739200171,
+      "p_cycles": 27326604898,
+      "peak_bytes": 18055552
+     },
+     {
+      "seconds": 109.62182087500696,
+      "instructions": 193682105345,
+      "cycles": 55567642909,
+      "p_instructions": 124373370208,
+      "p_cycles": 26323585032,
+      "peak_bytes": 18039168
+     },
+     {
+      "seconds": 110.40312145798816,
+      "instructions": 193565307214,
+      "cycles": 54277032455,
+      "p_instructions": 129805709857,
+      "p_cycles": 27390812623,
+      "peak_bytes": 18055552
+     },
+     {
+      "seconds": 91.02750470800675,
+      "instructions": 193712266946,
+      "cycles": 54884809235,
+      "p_instructions": 127992047546,
+      "p_cycles": 27078967408,
+      "peak_bytes": 18039168
+     },
+     {
+      "seconds": 85.3425200000056,
+      "instructions": 193535043631,
+      "cycles": 54857445479,
+      "p_instructions": 127212303174,
+      "p_cycles": 26848796448,
+      "peak_bytes": 18055552
+     }
+    ],
+    "bytes": 616120,
+    "stripped_bytes": 524152
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 2.5479242500150576,
+      "instructions": 6806445180,
+      "cycles": 1271975082,
+      "p_instructions": 5018326051,
+      "p_cycles": 773636663,
+      "peak_bytes": 18022784
+     },
+     {
+      "seconds": 2.3699672910152003,
+      "instructions": 6803559590,
+      "cycles": 1294209047,
+      "p_instructions": 4843471927,
+      "p_cycles": 740362347,
+      "peak_bytes": 18022784
+     },
+     {
+      "seconds": 1.8549309589725453,
+      "instructions": 6801380210,
+      "cycles": 1268700382,
+      "p_instructions": 4963199323,
+      "p_cycles": 763648154,
+      "peak_bytes": 18022784
+     },
+     {
+      "seconds": 1.7761537909973413,
+      "instructions": 6802482738,
+      "cycles": 1290555534,
+      "p_instructions": 4799614928,
+      "p_cycles": 739087418,
+      "peak_bytes": 18022784
+     },
+     {
+      "seconds": 2.008410084003117,
+      "instructions": 6810203480,
+      "cycles": 1291997568,
+      "p_instructions": 4846367888,
+      "p_cycles": 748650887,
+      "peak_bytes": 18022784
+     }
+    ],
+    "bytes": 373112,
+    "stripped_bytes": 341096
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 2.7743383749912027,
+      "instructions": 6803806358,
+      "cycles": 1314424150,
+      "p_instructions": 4613162361,
+      "p_cycles": 712961057,
+      "peak_bytes": 18022784
+     },
+     {
+      "seconds": 2.1360808330064174,
+      "instructions": 6798498098,
+      "cycles": 1217180503,
+      "p_instructions": 5353745416,
+      "p_cycles": 818418043,
+      "peak_bytes": 18022784
+     },
+     {
+      "seconds": 2.131396417011274,
+      "instructions": 6800552039,
+      "cycles": 1294680498,
+      "p_instructions": 4750732730,
+      "p_cycles": 731175878,
+      "peak_bytes": 18022784
+     },
+     {
+      "seconds": 1.996651124994969,
+      "instructions": 6801628288,
+      "cycles": 1315311580,
+      "p_instructions": 4629660961,
+      "p_cycles": 706468325,
+      "peak_bytes": 18022784
+     },
+     {
+      "seconds": 1.9799881669750903,
+      "instructions": 6807673560,
+      "cycles": 1290841925,
+      "p_instructions": 4833725971,
+      "p_cycles": 746824729,
+      "peak_bytes": 18022784
+     }
+    ],
+    "bytes": 371096,
+    "stripped_bytes": 341048
+   },
+   "output": "de93e5b4bd0e99e821f3dab96a69a3b9"
+  },
+  "trees": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 6.376606291974895,
+      "instructions": 24382794327,
+      "cycles": 4950370422,
+      "p_instructions": 13537793885,
+      "p_cycles": 2355173629,
+      "peak_bytes": 17908072
+     },
+     {
+      "seconds": 4.1340884170203935,
+      "instructions": 24401191066,
+      "cycles": 4910838616,
+      "p_instructions": 14450193658,
+      "p_cycles": 2524463571,
+      "peak_bytes": 17924456
+     },
+     {
+      "seconds": 2.7137393330049235,
+      "instructions": 24387047885,
+      "cycles": 4866095950,
+      "p_instructions": 15184202576,
+      "p_cycles": 2651095197,
+      "peak_bytes": 17924456
+     },
+     {
+      "seconds": 4.690581707982346,
+      "instructions": 24355778772,
+      "cycles": 4911817464,
+      "p_instructions": 13509553558,
+      "p_cycles": 2337586240,
+      "peak_bytes": 17924456
+     },
+     {
+      "seconds": 5.111354916996788,
+      "instructions": 24358755567,
+      "cycles": 4846742788,
+      "p_instructions": 14674922845,
+      "p_cycles": 2537327554,
+      "peak_bytes": 17908072
+     }
+    ],
+    "bytes": 431880,
+    "stripped_bytes": 341624
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 5.819364416995086,
+      "instructions": 24559604805,
+      "cycles": 4994449707,
+      "p_instructions": 13591786846,
+      "p_cycles": 2374499199,
+      "peak_bytes": 17957224
+     },
+     {
+      "seconds": 4.313204625010258,
+      "instructions": 24561536282,
+      "cycles": 4997055226,
+      "p_instructions": 13363909460,
+      "p_cycles": 2322409429,
+      "peak_bytes": 17957224
+     },
+     {
+      "seconds": 5.03333004200249,
+      "instructions": 24540364452,
+      "cycles": 5025099611,
+      "p_instructions": 12610553031,
+      "p_cycles": 2171932166,
+      "peak_bytes": 17924456
+     },
+     {
+      "seconds": 5.019435416994384,
+      "instructions": 24525063999,
+      "cycles": 4893869499,
+      "p_instructions": 14115684192,
+      "p_cycles": 2424305897,
+      "peak_bytes": 17957224
+     },
+     {
+      "seconds": 5.611557124997489,
+      "instructions": 24512054237,
+      "cycles": 4887347124,
+      "p_instructions": 14296547231,
+      "p_cycles": 2459371763,
+      "peak_bytes": 17957224
+     }
+    ],
+    "bytes": 432048,
+    "stripped_bytes": 341672
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 2.079466458002571,
+      "instructions": 8631895095,
+      "cycles": 1924478688,
+      "p_instructions": 5176776142,
+      "p_cycles": 942920590,
+      "peak_bytes": 18481488
+     },
+     {
+      "seconds": 1.6912856670096517,
+      "instructions": 8639522449,
+      "cycles": 1945747574,
+      "p_instructions": 5070079155,
+      "p_cycles": 916903894,
+      "peak_bytes": 18481488
+     },
+     {
+      "seconds": 1.5833783330162987,
+      "instructions": 8636380829,
+      "cycles": 1829242720,
+      "p_instructions": 6013793438,
+      "p_cycles": 1083513087,
+      "peak_bytes": 18481488
+     },
+     {
+      "seconds": 2.05186874998617,
+      "instructions": 8625898903,
+      "cycles": 1870704365,
+      "p_instructions": 5653938259,
+      "p_cycles": 1018339844,
+      "peak_bytes": 18481488
+     },
+     {
+      "seconds": 2.6599999589961953,
+      "instructions": 8630814525,
+      "cycles": 1929140790,
+      "p_instructions": 5575642395,
+      "p_cycles": 1006161239,
+      "peak_bytes": 18497896
+     }
+    ],
+    "bytes": 151624,
+    "stripped_bytes": 151640
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 54.592046417004894,
+      "instructions": 126703127731,
+      "cycles": 50503653111,
+      "p_instructions": 83526532108,
+      "p_cycles": 23501827321,
+      "peak_bytes": 20119936
+     },
+     {
+      "seconds": 54.45867495800485,
+      "instructions": 127000730278,
+      "cycles": 52337455078,
+      "p_instructions": 79563808571,
+      "p_cycles": 22629352736,
+      "peak_bytes": 20119936
+     },
+     {
+      "seconds": 54.04667849998805,
+      "instructions": 126941714090,
+      "cycles": 51935507152,
+      "p_instructions": 80397705668,
+      "p_cycles": 22817093774,
+      "peak_bytes": 20119936
+     },
+     {
+      "seconds": 60.14132037499803,
+      "instructions": 126733198057,
+      "cycles": 49589357706,
+      "p_instructions": 86208796856,
+      "p_cycles": 24321634422,
+      "peak_bytes": 20119936
+     },
+     {
+      "seconds": 56.14459654199891,
+      "instructions": 126642304857,
+      "cycles": 49718902303,
+      "p_instructions": 85355774539,
+      "p_cycles": 23951494389,
+      "peak_bytes": 20103552
+     }
+    ],
+    "bytes": 556360,
+    "stripped_bytes": 474360
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 1.9564331670117099,
+      "instructions": 12198577560,
+      "cycles": 2244332236,
+      "p_instructions": 7888467558,
+      "p_cycles": 1235138779,
+      "peak_bytes": 20103552
+     },
+     {
+      "seconds": 2.386002459010342,
+      "instructions": 12209003782,
+      "cycles": 2335515734,
+      "p_instructions": 7037608573,
+      "p_cycles": 1106224733,
+      "peak_bytes": 20103552
+     },
+     {
+      "seconds": 2.2999897089903243,
+      "instructions": 12197349288,
+      "cycles": 2198050043,
+      "p_instructions": 8589850410,
+      "p_cycles": 1344114822,
+      "peak_bytes": 20103552
+     },
+     {
+      "seconds": 3.3725749580189586,
+      "instructions": 12212379766,
+      "cycles": 2342103121,
+      "p_instructions": 7094614883,
+      "p_cycles": 1123548176,
+      "peak_bytes": 20103552
+     },
+     {
+      "seconds": 1.7719991659978405,
+      "instructions": 12192895872,
+      "cycles": 2258941734,
+      "p_instructions": 7554118133,
+      "p_cycles": 1189274749,
+      "peak_bytes": 20103552
+     }
+    ],
+    "bytes": 356072,
+    "stripped_bytes": 324552
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 1.958571708004456,
+      "instructions": 11725547314,
+      "cycles": 2159771367,
+      "p_instructions": 7926767274,
+      "p_cycles": 1258636142,
+      "peak_bytes": 20103552
+     },
+     {
+      "seconds": 2.007349499996053,
+      "instructions": 11723094573,
+      "cycles": 2152190579,
+      "p_instructions": 7933493730,
+      "p_cycles": 1262026185,
+      "peak_bytes": 20103552
+     },
+     {
+      "seconds": 2.29393345900462,
+      "instructions": 11745283278,
+      "cycles": 2260680431,
+      "p_instructions": 7128679262,
+      "p_cycles": 1155431646,
+      "peak_bytes": 20103552
+     },
+     {
+      "seconds": 3.081370792002417,
+      "instructions": 11756544612,
+      "cycles": 2383984807,
+      "p_instructions": 5561723757,
+      "p_cycles": 915983386,
+      "peak_bytes": 20103552
+     },
+     {
+      "seconds": 1.6780214159807656,
+      "instructions": 11725765412,
+      "cycles": 2149572526,
+      "p_instructions": 8027806967,
+      "p_cycles": 1271045938,
+      "peak_bytes": 20103552
+     }
+    ],
+    "bytes": 354504,
+    "stripped_bytes": 324520
+   },
+   "output": "66759344 524287"
+  },
+  "queue": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 0.2107812920003198,
+      "instructions": 548368709,
+      "cycles": 222742946,
+      "p_instructions": 11323808,
+      "p_cycles": 4152850,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.030556625017197803,
+      "instructions": 538020992,
+      "cycles": 141537604,
+      "p_instructions": 529406037,
+      "p_cycles": 135756725,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.03781170799629763,
+      "instructions": 549613708,
+      "cycles": 163452671,
+      "p_instructions": 490831762,
+      "p_cycles": 133027761,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.09128691698424518,
+      "instructions": 569397079,
+      "cycles": 188261798,
+      "p_instructions": 433820421,
+      "p_cycles": 126470236,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.05340687499847263,
+      "instructions": 552629715,
+      "cycles": 209402194,
+      "p_instructions": 39743468,
+      "p_cycles": 11441181,
+      "peak_bytes": 1048888
+     }
+    ],
+    "bytes": 480488,
+    "stripped_bytes": 377144
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 0.2648556659987662,
+      "instructions": 462923606,
+      "cycles": 116451735,
+      "p_instructions": 297696825,
+      "p_cycles": 53793261,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.037389625009382144,
+      "instructions": 549780072,
+      "cycles": 159634680,
+      "p_instructions": 510384597,
+      "p_cycles": 139931752,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.04638691700529307,
+      "instructions": 532355211,
+      "cycles": 143982548,
+      "p_instructions": 511735963,
+      "p_cycles": 132150300,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.12724670799798332,
+      "instructions": 564028534,
+      "cycles": 217889197,
+      "p_instructions": 57369936,
+      "p_cycles": 18169642,
+      "peak_bytes": 1048888
+     },
+     {
+      "seconds": 0.04864937500678934,
+      "instructions": 560703385,
+      "cycles": 171958376,
+      "p_instructions": 508353929,
+      "p_cycles": 147379337,
+      "peak_bytes": 1048888
+     }
+    ],
+    "bytes": 480496,
+    "stripped_bytes": 377144
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 0.12157562500215136,
+      "instructions": 111555382,
+      "cycles": 126505264,
+      "p_instructions": 62047487,
+      "p_cycles": 76931011,
+      "peak_bytes": 1130808
+     },
+     {
+      "seconds": 0.02065283400588669,
+      "instructions": 109472683,
+      "cycles": 86681505,
+      "p_instructions": 107790710,
+      "p_cycles": 84490956,
+      "peak_bytes": 1147216
+     },
+     {
+      "seconds": 0.017911833012476563,
+      "instructions": 111130128,
+      "cycles": 91727642,
+      "p_instructions": 100831464,
+      "p_cycles": 79909821,
+      "peak_bytes": 1147216
+     },
+     {
+      "seconds": 0.11169354198500514,
+      "instructions": 111633952,
+      "cycles": 112496099,
+      "p_instructions": 87179641,
+      "p_cycles": 83785127,
+      "peak_bytes": 1147216
+     },
+     {
+      "seconds": 0.026625500002410263,
+      "instructions": 151787191,
+      "cycles": 131155252,
+      "p_instructions": 102925159,
+      "p_cycles": 82368905,
+      "peak_bytes": 1147216
+     }
+    ],
+    "bytes": 401352,
+    "stripped_bytes": 401368
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 3.4002486249955837,
+      "instructions": 9796753221,
+      "cycles": 3912507388,
+      "p_instructions": 6590373163,
+      "p_cycles": 2180818749,
+      "peak_bytes": 1360256
+     },
+     {
+      "seconds": 2.966338625003118,
+      "instructions": 9724453000,
+      "cycles": 3883461801,
+      "p_instructions": 6449821658,
+      "p_cycles": 2119944125,
+      "peak_bytes": 1360256
+     },
+     {
+      "seconds": 3.5473561249964405,
+      "instructions": 9850786978,
+      "cycles": 4153613181,
+      "p_instructions": 5198064506,
+      "p_cycles": 1694869236,
+      "peak_bytes": 1376664
+     },
+     {
+      "seconds": 3.5775432499940507,
+      "instructions": 10005073979,
+      "cycles": 4334611183,
+      "p_instructions": 4847791608,
+      "p_cycles": 1593257953,
+      "peak_bytes": 1376664
+     },
+     {
+      "seconds": 3.861619040981168,
+      "instructions": 10310528212,
+      "cycles": 4543849372,
+      "p_instructions": 4826279219,
+      "p_cycles": 1602636068,
+      "peak_bytes": 1376664
+     }
+    ],
+    "bytes": 755720,
+    "stripped_bytes": 623896
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 1.1351596250024159,
+      "instructions": 3129279922,
+      "cycles": 1620299348,
+      "p_instructions": 1671871244,
+      "p_cycles": 758003762,
+      "peak_bytes": 1376640
+     },
+     {
+      "seconds": 1.2270149160176516,
+      "instructions": 3037224258,
+      "cycles": 1448722614,
+      "p_instructions": 1803664648,
+      "p_cycles": 763522187,
+      "peak_bytes": 1360256
+     },
+     {
+      "seconds": 1.1541729159944225,
+      "instructions": 3124100663,
+      "cycles": 1631872669,
+      "p_instructions": 1689476904,
+      "p_cycles": 810912599,
+      "peak_bytes": 1360256
+     },
+     {
+      "seconds": 1.2278272080002353,
+      "instructions": 3147359388,
+      "cycles": 1669591763,
+      "p_instructions": 1444197939,
+      "p_cycles": 684552674,
+      "peak_bytes": 1360256
+     },
+     {
+      "seconds": 1.333908957982203,
+      "instructions": 3150701293,
+      "cycles": 1629042875,
+      "p_instructions": 1785453771,
+      "p_cycles": 820838728,
+      "peak_bytes": 1360256
+     }
+    ],
+    "bytes": 401592,
+    "stripped_bytes": 357800
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 1.0537722909939475,
+      "instructions": 3094252380,
+      "cycles": 1530338016,
+      "p_instructions": 1897660346,
+      "p_cycles": 828695481,
+      "peak_bytes": 1343872
+     },
+     {
+      "seconds": 1.1576496670022607,
+      "instructions": 3049036261,
+      "cycles": 1567615113,
+      "p_instructions": 1258619237,
+      "p_cycles": 555430621,
+      "peak_bytes": 1343872
+     },
+     {
+      "seconds": 1.118483083002502,
+      "instructions": 3047266590,
+      "cycles": 1476120173,
+      "p_instructions": 2098147168,
+      "p_cycles": 931905462,
+      "peak_bytes": 1360280
+     },
+     {
+      "seconds": 1.2443206660100259,
+      "instructions": 3072558624,
+      "cycles": 1581734320,
+      "p_instructions": 1065462998,
+      "p_cycles": 464357679,
+      "peak_bytes": 1343872
+     },
+     {
+      "seconds": 1.1327770419884473,
+      "instructions": 3119302682,
+      "cycles": 1664387097,
+      "p_instructions": 1559025590,
+      "p_cycles": 741263653,
+      "peak_bytes": 1343872
+     }
+    ],
+    "bytes": 399192,
+    "stripped_bytes": 357752
+   },
+   "output": "9446225037035921696"
+  },
+  "files": {
+   "rust": {
+    "runs": [
+     {
+      "seconds": 1.642680625023786,
+      "instructions": 3080854248,
+      "cycles": 1222738360,
+      "p_instructions": 2246796958,
+      "p_cycles": 877649004,
+      "peak_bytes": 1098040
+     },
+     {
+      "seconds": 1.317580957984319,
+      "instructions": 3104026876,
+      "cycles": 1185187913,
+      "p_instructions": 2146045352,
+      "p_cycles": 794476106,
+      "peak_bytes": 1098040
+     },
+     {
+      "seconds": 1.6817743749998044,
+      "instructions": 3067704721,
+      "cycles": 1190188898,
+      "p_instructions": 2315561463,
+      "p_cycles": 882147673,
+      "peak_bytes": 1098040
+     },
+     {
+      "seconds": 1.3614204170007724,
+      "instructions": 3106722496,
+      "cycles": 1197622508,
+      "p_instructions": 2426420762,
+      "p_cycles": 921836615,
+      "peak_bytes": 1098040
+     },
+     {
+      "seconds": 1.1768951659905724,
+      "instructions": 3112075201,
+      "cycles": 1193427978,
+      "p_instructions": 2820529031,
+      "p_cycles": 1071030192,
+      "peak_bytes": 1098040
+     }
+    ],
+    "bytes": 433976,
+    "stripped_bytes": 342216
+   },
+   "rust-checked": {
+    "runs": [
+     {
+      "seconds": 1.7709635840146802,
+      "instructions": 3077599324,
+      "cycles": 1234027518,
+      "p_instructions": 2486330244,
+      "p_cycles": 984599435,
+      "peak_bytes": 1081656
+     },
+     {
+      "seconds": 1.3901626669976395,
+      "instructions": 3082846467,
+      "cycles": 1178946964,
+      "p_instructions": 2360605502,
+      "p_cycles": 883096370,
+      "peak_bytes": 1081656
+     },
+     {
+      "seconds": 1.3234847910061944,
+      "instructions": 3111952614,
+      "cycles": 1188900499,
+      "p_instructions": 2428291171,
+      "p_cycles": 912085227,
+      "peak_bytes": 1081656
+     },
+     {
+      "seconds": 1.4383669999951962,
+      "instructions": 3072233623,
+      "cycles": 1211496818,
+      "p_instructions": 2272170276,
+      "p_cycles": 878134221,
+      "peak_bytes": 1081656
+     },
+     {
+      "seconds": 1.4259558750200085,
+      "instructions": 3116287727,
+      "cycles": 1229553435,
+      "p_instructions": 2404757904,
+      "p_cycles": 928488928,
+      "peak_bytes": 1081656
+     }
+    ],
+    "bytes": 433984,
+    "stripped_bytes": 342216
+   },
+   "blood": {
+    "runs": [
+     {
+      "seconds": 1.7613059590221383,
+      "instructions": 3093434265,
+      "cycles": 1276126138,
+      "p_instructions": 2415090591,
+      "p_cycles": 994634145,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 1.6863268750021234,
+      "instructions": 3086225216,
+      "cycles": 1189239596,
+      "p_instructions": 2292525790,
+      "p_cycles": 860726390,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 1.3852585830027238,
+      "instructions": 3114780529,
+      "cycles": 1211451280,
+      "p_instructions": 2189138584,
+      "p_cycles": 822605851,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 1.796206875005737,
+      "instructions": 3100097119,
+      "cycles": 1212249117,
+      "p_instructions": 2523841909,
+      "p_cycles": 974053947,
+      "peak_bytes": 1065272
+     },
+     {
+      "seconds": 1.5644277920073364,
+      "instructions": 3116714093,
+      "cycles": 1224494191,
+      "p_instructions": 2171534603,
+      "p_cycles": 834154493,
+      "peak_bytes": 1065272
+     }
+    ],
+    "bytes": 151848,
+    "stripped_bytes": 151848
+   },
+   "rattle-baseline": {
+    "runs": [
+     {
+      "seconds": 109.04912695800886,
+      "instructions": 178950764737,
+      "cycles": 66348255338,
+      "p_instructions": 132127357471,
+      "p_cycles": 34866765897,
+      "peak_bytes": 1311080
+     },
+     {
+      "seconds": 109.83380820800085,
+      "instructions": 178892238563,
+      "cycles": 65968035278,
+      "p_instructions": 131412711211,
+      "p_cycles": 34072996686,
+      "peak_bytes": 1327488
+     },
+     {
+      "seconds": 91.77403958301875,
+      "instructions": 178830085676,
+      "cycles": 66484098850,
+      "p_instructions": 131599202429,
+      "p_cycles": 34716778679,
+      "peak_bytes": 1327488
+     },
+     {
+      "seconds": 98.54319008401944,
+      "instructions": 178969444057,
+      "cycles": 66494658190,
+      "p_instructions": 130280517709,
+      "p_cycles": 33728723260,
+      "peak_bytes": 1327488
+     },
+     {
+      "seconds": 101.96935900000972,
+      "instructions": 178883572355,
+      "cycles": 65338702342,
+      "p_instructions": 132520838031,
+      "p_cycles": 34169538912,
+      "peak_bytes": 1327488
+     }
+    ],
+    "bytes": 792264,
+    "stripped_bytes": 656760
+   },
+   "rattle-o3": {
+    "runs": [
+     {
+      "seconds": 2.738481624983251,
+      "instructions": 2809224881,
+      "cycles": 1233883341,
+      "p_instructions": 2408929004,
+      "p_cycles": 1061608644,
+      "peak_bytes": 1294696
+     },
+     {
+      "seconds": 1.9296214999922086,
+      "instructions": 2830066580,
+      "cycles": 1193406899,
+      "p_instructions": 2598237760,
+      "p_cycles": 1096238744,
+      "peak_bytes": 1311104
+     },
+     {
+      "seconds": 1.5872140410065185,
+      "instructions": 2864930422,
+      "cycles": 1142709501,
+      "p_instructions": 2273038356,
+      "p_cycles": 902497423,
+      "peak_bytes": 1311104
+     },
+     {
+      "seconds": 2.097157917014556,
+      "instructions": 2848452057,
+      "cycles": 1197362313,
+      "p_instructions": 2675237508,
+      "p_cycles": 1122459170,
+      "peak_bytes": 1294696
+     },
+     {
+      "seconds": 1.3381464999984019,
+      "instructions": 2904241521,
+      "cycles": 1168248915,
+      "p_instructions": 2468320583,
+      "p_cycles": 987460190,
+      "peak_bytes": 1294696
+     }
+    ],
+    "bytes": 459032,
+    "stripped_bytes": 407208
+   },
+   "rattle-o3-whole": {
+    "runs": [
+     {
+      "seconds": 2.1086423750093672,
+      "instructions": 2823951044,
+      "cycles": 1212429102,
+      "p_instructions": 2392681443,
+      "p_cycles": 1033766694,
+      "peak_bytes": 1311104
+     },
+     {
+      "seconds": 2.0180542500165757,
+      "instructions": 2848352784,
+      "cycles": 1230030908,
+      "p_instructions": 2404844312,
+      "p_cycles": 1040918125,
+      "peak_bytes": 1294720
+     },
+     {
+      "seconds": 2.0848344579862896,
+      "instructions": 2814364707,
+      "cycles": 1160964223,
+      "p_instructions": 1882926225,
+      "p_cycles": 782822570,
+      "peak_bytes": 1311104
+     },
+     {
+      "seconds": 1.6026595830044243,
+      "instructions": 2854709907,
+      "cycles": 1172856969,
+      "p_instructions": 2275327771,
+      "p_cycles": 931524591,
+      "peak_bytes": 1311104
+     },
+     {
+      "seconds": 1.258529707993148,
+      "instructions": 2942648698,
+      "cycles": 1180564896,
+      "p_instructions": 2244964228,
+      "p_cycles": 894453029,
+      "peak_bytes": 1311104
+     }
+    ],
+    "bytes": 456104,
+    "stripped_bytes": 407144
+   },
+   "output": "15684974753276231680"
+  }
+ }
+}
