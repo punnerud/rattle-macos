@@ -41,7 +41,7 @@ mod _ {processor : Processor} {host : Host processor} (boot : MayBoot host)
     reads_alone =
         λ one two differs _ _ _ _ first second. absurd (only_one one two differs first second);
     atomics_match =
-        λ _ one two differs _ _ _ _ first second. absurd (only_one one two differs first second);
+        λ one two differs _ _ _ _ first second. absurd (only_one one two differs first second);
   }
 
   booting_keeps_reads : (mover : ThreadId) {label : Label} {after : Process processor}

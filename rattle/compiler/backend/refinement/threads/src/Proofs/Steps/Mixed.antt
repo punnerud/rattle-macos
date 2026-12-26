@@ -121,7 +121,9 @@ mod _ (source : Source) (is_x86 : source.program.declarations.target ≡ x86_64)
       (meets : overlap (range pointer.address size) (range other_pointer.address other_size) ≡ true)
       (unknown : (id : ThreadId) → IsUnknown world.history id (length world.history.accesses))
       (writes : may_write o || may_write other_o ≡ true)
-      (never_mixes : ¬ MayMix source) where
+      -- The source doesn't mix sizes, or one of the two only stores, and then MIR doesn't except the two.
+      (unmixed : (¬ MayMix source) ⊎ ((reads o ≡ false) × (always_writes o ≡ true))
+        ⊎ ((reads other_o ≡ false) × (always_writes other_o ≡ true))) where
     mixes : ¬ (range pointer.address size ≡ range other_pointer.address other_size)
         → IsExcepted order o other_order other_o
         → MayMix source
@@ -138,6 +140,24 @@ mod _ (source : Source) (is_x86 : source.program.declarations.target ≡ x86_64)
           meets = meets; differ = differ; is_excepted = is_excepted;
         }
 
+    never_excepted : ¬ (range pointer.address size ≡ range other_pointer.address other_size)
+        → IsExcepted order o other_order other_o
+        → ⊥
+    never_excepted differ is_excepted = elim unmixed [
+      | inl never_mixes ↦ never_mixes (mixes differ is_excepted)
+      | inr (inl (no_read, sure)) ↦ elim is_excepted [
+        | inl both ↦ false≢true (sym (stores_update order (reads o) (may_write o) no_read) ∙ grind_qf only both)
+        | inr unsure ↦ false≢true (sym unsure.0 ∙ sure)
+      ]
+      | inr (inr (no_read, sure)) ↦ elim is_excepted [
+        | inl both ↦ false≢true (sym (stores_update other_order (reads other_o) (may_write other_o) no_read) ∙ grind_qf only both)
+        | inr unsure ↦ false≢true (sym unsure.1 ∙ sure)
+      ]
+    ]
+      where
+        stores_update : (order : Ordering) (r w : Bool) → r ≡ false → is_seq_cst order && (r && w) ≡ false
+        stores_update order r w is = grind_qf only (is)
+
     pub not_apart : ¬ ¬ (range pointer.address size ≡ range other_pointer.address other_size)
     not_apart differ =
         let back : overlap (range other_pointer.address other_size) (range pointer.address size) ≡ true = grind_qf only meets in
@@ -150,13 +170,13 @@ mod _ (source : Source) (is_x86 : source.program.declarations.target ≡ x86_64)
             let one_is_sure : (always_writes o ≡ true) ⊎ (always_writes other_o ≡ true) = either (always_writes o) sure in
             let turned : (always_writes other_o ≡ true) ⊎ (always_writes o ≡ true) = elim one_is_sure [ inl it ↦ inr it | inr it ↦ inl it ] in
             by_test (updates_in_order order o && updates_in_order other_order other_o)
-              (λ both. never_mixes (mixes differ (inl both)))
+              (λ both. never_excepted differ (inl both))
               λ not_both.
                 elim (by_order order other_order (reads o) (may_write o) (reads other_o) (may_write other_o) not_both) [
                   | inl it ↦ ours one_is_sure it
                   | inr it ↦ theirs turned it
                 ])
-          λ unsure. never_mixes (mixes differ (inr (grind_qf only unsure, grind_qf only unsure, writes)))
+          λ unsure. never_excepted differ (inr (grind_qf only unsure, grind_qf only unsure, writes))
       where
         either : (a : Bool) {b : Bool} → a || b ≡ true → (a ≡ true) ⊎ (b ≡ true)
         either true _ = inl refl

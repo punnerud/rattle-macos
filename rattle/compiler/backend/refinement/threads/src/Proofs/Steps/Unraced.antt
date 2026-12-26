@@ -172,21 +172,21 @@ mod _ {processor : Processor} (given : Premises processor) {now : Process proces
       is_atomic_right _ = false
 
   atomics_are_alike :
-      ¬ MayMix (source_in given.build)
-      → (one two : ThreadId) → ¬ (one ≡ two)
+      (one two : ThreadId) → ¬ (one ≡ two)
       → (start other_start : processor.Registers) (log other_log : Log)
         (first : IsUnderWay one start log) (second : IsUnderWay two other_start other_log) (part other : Access)
       → (under_way one start log first).rights ≡ atomic part
       → (under_way two other_start other_log second).rights ≡ atomic other
       → (address : ℕ) → lets_write (atomic part) address ≡ true
       → lets_read (atomic other) address || lets_write (atomic other) address ≡ true
+      → (¬ MayMix (source_in given.build)) ⊎ (lets_read (atomic part) address ≡ false) ⊎ (lets_read (atomic other) address ≡ false)
       → place_of part ≡ place_of other
   unfolding under_way
-  atomics_are_alike never one two differs _ _ _ _ (inl first) (inl second) part other is also address may touches =
-      same_place given has.core never one two differs part other address may touches
+  atomics_are_alike one two differs _ _ _ _ (inl first) (inl second) part other is also address may touches unmixed =
+      same_place given has.core one two differs part other address may touches unmixed
         (origin given has.core one first part is) (origin given has.core two second other also)
-  atomics_are_alike _ _ _ _ _ _ _ _ (inr _) _ part _ is _ _ _ _ = absurd (leaving_isn't_atomic part is)
-  atomics_are_alike _ _ _ _ _ _ _ _ (inl _) (inr _) _ other _ also _ _ _ = absurd (leaving_isn't_atomic other also)
+  atomics_are_alike _ _ _ _ _ _ _ (inr _) _ part _ is _ _ _ _ _ = absurd (leaving_isn't_atomic part is)
+  atomics_are_alike _ _ _ _ _ _ _ (inl _) (inr _) _ other _ also _ _ _ _ = absurd (leaving_isn't_atomic other also)
 
   pub core_has_no_race : HasNoRace given.build.host now (source_in given.build)
   core_has_no_race = record {
@@ -197,8 +197,8 @@ mod _ {processor : Processor} (given : Premises processor) {now : Process proces
     reads_alone = λ one two differs start other_start log other_log first second.
         read_is_alone one two differs start other_start log other_log (how one start log first)
           (how two other_start other_log second);
-    atomics_match = λ never one two differs start other_start log other_log first second.
-        atomics_are_alike never one two differs start other_start log other_log (how one start log first)
+    atomics_match = λ one two differs start other_start log other_log first second.
+        atomics_are_alike one two differs start other_start log other_log (how one start log first)
           (how two other_start other_log second);
   }
 
