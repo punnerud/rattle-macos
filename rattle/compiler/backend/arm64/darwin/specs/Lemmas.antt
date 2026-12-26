@@ -18,10 +18,12 @@ pub mod Matching
 pub mod Asked
 pub mod NamedMoves
 pub mod NamedExit
+pub mod NamedBuilt
 pub mod NamedProgram
 pub mod NamedRows
 pub mod NamedServing
 pub mod NamedReport
+pub mod NamedWitness
 pub mod SixWords
 pub mod Begun
 pub mod Early
@@ -42,6 +44,7 @@ pub mod Strings
 pub mod Tying
 pub mod Pointing
 pub mod Joining
+pub mod LinkerFacts
 pub mod Composed
 pub mod Piecing
 pub mod WordCheck
@@ -94,6 +97,8 @@ pub mod Leaving
 pub mod Library
 pub mod Lifting
 pub mod Linked
+pub mod MacLayouts
+pub mod MacProgram
 pub mod Listed
 pub mod Loading
 pub mod Loads

@@ -194,7 +194,7 @@ mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
 -- ## What the original's theorem needs of its host
 
 -- From the original's `Prepare`, which is about Linux: a region isn't too large to ask for.
-region_is_allowed : (config : RuntimeConfig) (default least asked : ℕ)
+pub region_is_allowed : (config : RuntimeConfig) (default least asked : ℕ)
     → (least + 4095) / 4096 * 4096 ≤ config.thread_overhead
     → (default ≤ config.stack_size) × (config.stack_size ≤ 2 ^ 46) × (least ≤ 2 ^ 45)
     → let size = region_size_for default least asked in

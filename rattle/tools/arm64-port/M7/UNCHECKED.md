@@ -64,17 +64,17 @@ source's `main` says. Both accepted with the proof store, not from nothing.
 | Premise | Who is to meet it | State |
 | --- | --- | --- |
 | `is_start` (the start's words) | the runtime crate, of what its Rust makes | not applied to a program |
-| `loaded_start`, `linking`, `pointers`, `image_is_there`, settings and bounds writable, `enters`, `code_is_fixed` (premises) | our linker | met by the instance only |
-| `loaded`, `counts`, `counts_writable`, `writable_is_read`, `sizes_fit` (premises) | the loading of the file | met by the instance only |
-| `prepared` (premises) | our compiler and linker | NOT met, to be proved |
-| `built`, `routines`, `traps`, `keeps`, `room`, `of_macos`, `safe` (premises) | as `NamedProgram.antt`'s table | as there |
-| `may`, `may_room` (premises) | how `may_call` is chosen, from the room that `dyld` gives | a choice |
+| the premises `loaded_start`, `linking`, `pointers`, `image_is_there`, settings and bounds writable, `enters`, `code_is_fixed` | our linker | met by the instance only |
+| the premises `loaded`, `counts`, `counts_writable`, `writable_is_read`, `sizes_fit` | the loading of the file | met by the instance only |
+| the premise `prepared` | our compiler and linker | NOT met, to be proved |
+| the premises `built`, `routines`, `traps`, `keeps`, `room`, `of_macos`, `safe` | as `NamedProgram.antt`'s table | as there |
+| the premises `may`, `may_room` | how `may_call` is chosen, from the room that `dyld` gives | a choice |
 | the first process (`IsFresh`) | `dyld` | assumed; that nothing is mapped is how a run is read |
-| `is_darwin`, `darwin` (premises) | macOS: libSystem's functions that the program calls take and give back what `specs/System.antt`'s rows say, keep SP and the saved registers, and no other word of the program enters the system | assumed |
-| `is_started` (premises) | macOS: `signal`, `getrlimit`, `sysconf` and `_exit` behave as `specs/StartCalls.antt` says | assumed |
-| `closes_pages` (premises) | macOS: `mprotect` with no rights closes the pages that it names | assumed |
-| `behaves` (premises) | macOS: each row's function does what `specs/Behaves.antt` says of it | assumed |
-| `assumed` (premises) | macOS: what `read`, `write` and a report answer is as `specs/Assumed.antt` says | assumed |
+| the premises `is_darwin`, `darwin` | macOS: libSystem's functions that the program calls take and give back what `specs/System.antt`'s rows say, keep SP and the saved registers, and no other word of the program enters the system | assumed |
+| the premise `is_started` | macOS: `signal`, `getrlimit`, `sysconf` and `_exit` behave as `specs/StartCalls.antt` says | assumed |
+| the premise `closes_pages` | macOS: `mprotect` with no rights closes the pages that it names | assumed |
+| the premise `behaves` | macOS: each row's function does what `specs/Behaves.antt` says of it | assumed |
+| the premise `assumed` | macOS: what `read`, `write` and a report answer is as `specs/Assumed.antt` says | assumed |
 
 ## The start of a Mac program
 
@@ -85,8 +85,10 @@ sections isn't covered. Nothing is said of the thread register at `main`, nor of
 
 The theorem about a whole program that calls by name (`named_program_follows_at_main`, `arm64/darwin/lemmas/NamedProgram.antt`)
 is proved for one thread, under premises that no theorem about a built program meets yet: the table at its head says who
-is to meet each. That the runtime's `report` is the 37 words that are proved (`NamedReport.antt`) is read off a built
-program and not shown. Proved, for the routines that call by name: `report` (`NamedReport.antt`), where libSystem
+is to meet each. That the runtime's `report` is the 37 words that are proved (`NamedReport.antt`), and the one call
+that the link fills in, is shown (`report_agrees`, `report_code` and `has_report` of `NamedWords.antt`), as for a call by
+name (`words_agree`, `by_name_code`, `has_named`); that the built file has them there is the link's theorem.
+Proved, for the routines that call by name: `report` (`NamedReport.antt`), where libSystem
 answers as `IsReporting` says; `read`, `write` and `exit` whole (`NamedMoves.antt`, `NamedExit.antt` of `arm64/darwin/lemmas`), where libSystem behaves
 as `IsDarwin` says and answers as `IsAssumedBeyond` does; and a covered row's call (`NamedRows.antt`), where it behaves
 as `Behaves` says and there is room for its function. The theorem of the Darwin wrappers
@@ -118,6 +120,14 @@ names what an x86-64 executable is.
   `Lemmas.Vacated`), `specialized` (`Driver`, `Lemmas.Linking`, `Lemmas.Theorem`, and of `Lemmas.Items`: `Copies`, `Holding`,
   `Reaching`, `Specializing`, `Theorem`), `rewrite_theory` (`Lemmas.Declaring`, `Lemmas.Joining`). What is left out is what
   composes a pass with the theorem about an x86-64 executable, so no chain from a pass to an ARM64 program follows from this.
+
+## Programs outside the start's theorem
+
+The start's theorem (`Joining.antt`, `Composed.antt`) is stated with `IsStart [] []`: no table is made by the start. A
+program with a static that holds `&dyn Trait` is outside it (its start makes one table), and so are the statements built
+on it, `NamedBuilt.antt` among them. This is to be widened before M7.5's and M7.8's boxes are ticked. Disassembled
+starts with no table: `println!` and a file write (built with proofs), a local `&dyn` and `thread::spawn` with `join`
+(built without proofs).
 
 ## What the generators' note says
 

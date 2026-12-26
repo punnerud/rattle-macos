@@ -436,6 +436,8 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
         pub is_mapped : (address : ℕ)
             → in_range (range (floor - size) size) address ≡ true → mapped address ≡ true
         pub image_kept : (address n : ℕ) → host.image.bytes address ≡ some n → ram address ≡ n
+        -- Memory holds bytes: the loader's did, and each write of the start is of bytes.
+        pub are_bytes : (address : ℕ) → ram address < 256
         -- What the start writes is its stack, the settings, the bounds and the pointers in statics.
         pub unchanged : (address : ℕ) → host.is_loaded address ≡ true
             → in_range process.stack address ≡ false
@@ -465,8 +467,8 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                   (with_copy process.arguments process.environment floor before))
         pub state :
             Knows (linked.address main) process.registers.sp
-              [ (4, floor - 8), (14, 0), (15, floor - size + parts.reserved reserve) ]
-              (stored 8 (floor - 8) ends_at ram) cpu
+              [ (4, floor - 24), (14, 0), (15, floor - size + parts.reserved reserve) ]
+              (stored 8 (floor - 24) ends_at ram) cpu
 
       -- The image is loaded memory, and so is all that the start may write.
       image_is_loaded : (address : ℕ) → is_some (host.image.bytes address) ≡ true
@@ -842,7 +844,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
               → next.mapped address ≡ true)
           → ((address n : ℕ) → host.image.bytes address ≡ some n → now_ram address ≡ n)
           → ((address n : ℕ) → host.image.bytes address ≡ some n
-              → (address < new - 8) ⊎ (new ≤ address))
+              → (address < new - 24) ⊎ (new ≤ address))
           → AreBytes now_ram
           → after.bytes ≡ now_ram
           → ((address : ℕ) → host.is_loaded address ≡ true
@@ -913,7 +915,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
               running quiet moves abi host AtMain {readable = host.is_loaded}
                 {writable = host.is_loaded_writable}
                 {Then = Knows (mid + 8) sp
-                  [ (9, mid + 16), (4, new - 8), (0, linked.address main), (14, 0), (15, x15) ]
+                  [ (9, mid + 16), (4, new - 24), (0, linked.address main), (14, 0), (15, x15) ]
                   now_ram}
                 {now = next'} {cpu = last}
                 (within_loaded next'.mapped host.is_loaded_writable (λ _ may. may))
@@ -921,10 +923,10 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                 (Entering.sets {image = host.image} {readable = host.is_loaded}
                   {writable = host.is_loaded_writable}
                   (Knows (mid + 8) sp
-                    [ (9, mid + 16), (4, new - 8), (0, linked.address main), (14, 0), (15, x15) ]
+                    [ (9, mid + 16), (4, new - 24), (0, linked.address main), (14, 0), (15, x15) ]
                     now_ram)
-                  mid sp {value = new - 8}
-                  {i = sub_immediate 4 4 8}
+                  mid sp {value = new - 24}
+                  {i = sub_immediate 4 4 24}
                   {known = [ (0, linked.address main), (14, 0), (15, x15) ]} {ram = now_ram}
                   {now = last} 0 4 4 _
                   (record {
@@ -941,10 +943,10 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                     Entering.sets {image = host.image} {readable = host.is_loaded}
                       {writable = host.is_loaded_writable}
                       (Knows (mid + 8) sp
-                        [ (9, mid + 16), (4, new - 8), (0, linked.address main), (14, 0), (15, x15) ]
+                        [ (9, mid + 16), (4, new - 24), (0, linked.address main), (14, 0), (15, x15) ]
                         now_ram)
                       mid sp {value = mid + 16} {i = adr 9 12}
-                      {known = [ (4, new - 8), (0, linked.address main), (14, 0), (15, x15) ]}
+                      {known = [ (4, new - 24), (0, linked.address main), (14, 0), (15, x15) ]}
                       {ram = now_ram} {now = one} 4 8 9 _ a
                       (aligned, refl, omega only low, refl) (word_at (omega only) (word_of calls 1 (omega only)))
                       refl refl tt refl
@@ -957,7 +959,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                   let main_reg = done.has.1.1.0 in
                   let fourteen_now = done.has.1.1.1.0 in
                   let fifteen_now = done.has.1.1.1.1.0 in
-                  let top : ready.registers.x 4 % 2 ^ 64 ≡ new - 8 = new_top in
+                  let top : ready.registers.x 4 % 2 ^ 64 ≡ new - 24 = new_top in
                   swaps_and_goes quiet moves abi host AtMain {now = following} {cpu = ready} mid
                     (linked.address main) seen_b
                     (word_at (omega only) (word_of calls 2 (omega only)))
@@ -972,7 +974,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                       ap (λ (f : ℕ → Bool). f address) (same_mapped' ∙ same_mapped)
                       ∙ stack_mapped address
                         (top_in_region new floor_size (ready.registers.x 4 % 2 ^ 64) address inside
-                          (omega only (top, sizes), omega only (sizes), omega only (sizes))))
+                          (omega only (top, sizes), omega only (top, sizes), omega only (sizes))))
                     λ final end same_mapped_end seen_end clean entered regs bytes_end.
                       Judged.arrives clean (record {
                         floor = new;
@@ -988,6 +990,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                               (same_mapped_end ∙ same_mapped' ∙ same_mapped)
                             ∙ stack_mapped address inside;
                         image_kept = image_kept;
+                        are_bytes = are_bytes;
                         unchanged = unchanged;
                         page = page;
                         settled = held;
@@ -1011,7 +1014,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                             ∙ ap (λ (b : ℕ → ℕ). stored 8 (ready.registers.x 4 % 2 ^ 64) (mid + 16) b)
                               done.has_ram
                             ∙ ap (λ (at : ℕ). stored 8 at (mid + 16) now_ram) top
-                            ∙ ap (λ (end_at : ℕ). stored 8 (new - 8) end_at now_ram)
+                            ∙ ap (λ (end_at : ℕ). stored 8 (new - 24) end_at now_ram)
                               (sym loaded_calls.1);
                         };
                       })
@@ -1036,7 +1039,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
               → next.mapped address ≡ true)
           → ((address n : ℕ) → host.image.bytes address ≡ some n → after.bytes address ≡ n)
           → ((address n : ℕ) → host.image.bytes address ≡ some n
-              → (address < new - 8) ⊎ (new ≤ address))
+              → (address < new - 24) ⊎ (new ≤ address))
           → AreBytes after.bytes
           → ((address : ℕ) → host.is_loaded address ≡ true
               → in_range process.stack address ≡ false
@@ -1175,7 +1178,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
               → (address < new) ⊎ (new + copy_bytes process.arguments process.environment ≤ address))
           → AreBytes final
           → ((address n : ℕ) → host.image.bytes address ≡ some n
-              → (address < new - 8) ⊎ (new ≤ address))
+              → (address < new - 24) ⊎ (new ≤ address))
           -- Nothing loaded was in the copy's way, and what is off the stack and the settings is as `dyld` left it.
           → ((address : ℕ) → host.is_loaded address ≡ true
               → (address < new) ⊎ (new + copy_bytes process.arguments process.environment ≤ address))
@@ -1574,7 +1577,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                 (λ address n is. outside_new address (image_is_loaded address (rw is refl)))
                 are_final
                 (λ address n is.
-                  by_test (ltb address (new - 8))
+                  by_test (ltb address (new - 24))
                     (λ yes. inl (grind_qf only (yes)))
                     (λ no.
                       by_test (ltb address new)

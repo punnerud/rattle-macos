@@ -430,7 +430,7 @@ macos_arm64-begin-calls_main-returns known =
       after (put 0xD61F0000) (said {before = view known.borrow-put-2.new} known.put-3.ensures.value known.br.ensures.value) (
       after (put (by_registers 0xF8E08000 10 4 9)) (said {before = view known.borrow-jump.new} known.put-2.ensures.value known.swpal.ensures.value) (
       after (jump (Adr 9) 0) (with_label (jump (Adr 9)) {before = view known.borrow-put.new} index-back known.jump.ensures.value) (
-      after (put (named.sub_imm 4 4 8)) (said {before = view known.borrow-label.new} known.put.ensures.value known.sub_imm.ensures.value) (
+      after (put (named.sub_imm 4 4 24)) (said {before = view known.borrow-label.new} known.put.ensures.value known.sub_imm.ensures.value) (
       after make_label known.label-back.ensures.makes (
       known.new-w.ensures.value))))))))
 
