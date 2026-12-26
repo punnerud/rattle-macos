@@ -332,6 +332,10 @@ Work in this order. Add a baseline comparison for each new Quick operation.
     - [ ] **Gap: calls of the system.** The same theorem takes a program that calls `munmap` or `mmap`, waits, wakes or yields, but only on the premise that the import's words reach the function with
       the same request (`to_system`). It doesn't hold where `munmap` has a barrier on one side alone, as at a
       thread's end.
+    - [ ] **Premise: what a call that closes pages stores.** `never_race_on_macos` and `source_theorem` take `ClosesKeep`
+      ([`InProcess.antt`](../compiler/backend/arm64/theorems/lemmas/InProcess.antt)): what a call of `mprotect` stores is what memory holds at that
+      piece of the store. The store is one that we add to the run, and we choose its value, so it says nothing more about macOS. Who meets it:
+      `closes_nothing`, but only for an image with no word for a closing. No concrete run with `mprotect` is shown to meet it yet.
     - [ ] **Pages that go from one thread to another by way of the kernel.** Shown for two threads, one that unmaps a page and one that maps it:
       no order of turns has a race, and the new owner loads 0 on ARM64 ([`Mapped.antt`](../compiler/backend/arm64/order/lemmas/Mapped.antt)).
       The theorem above takes a program that does this: the process's calls and the kernel's table are joined (`Tabled.antt`, `InProcess.antt`). Accepted
@@ -464,6 +468,13 @@ Work in this order. Add a baseline comparison for each new Quick operation.
     No proof reads std's macOS system calls, which the compiler itself links: [what the proofs leave out](../compiler/backend/arm64/README.md#what-the-shipped-compiler-has-and-this-proof-doesnt).
     A [model of macOS](../compiler/backend/arm64/darwin/README.md) says what `dyld` and libSystem do, with its
     assumptions listed and numbered. The start code is proved from the file's entry point to `_exit`.
+    Each call of macOS's table by name does what its MIR says, but for `pread`, the vectored calls and the messages,
+    and so does `report`, which a panic of `core`'s makes. Assumed beyond the model: that libSystem's `read`, `write` and
+    `write$NOCANCEL` answer with a count below 2^63 or -1 (`Assumed.antt`).
+    **The theorem about a whole program that calls by name** (`named_program_follows`) is proved, under
+    [premises that no theorem about a built program meets yet](../compiler/backend/arm64/darwin/lemmas/NamedProgram.antt):
+    one thread. A panic with a message of `core`'s is covered, and a failed one is told as `EIO` whatever macOS
+    answered.
     **What is proved of a whole program there:** by `program_follows`, the process of a linked program does only what its source allows,
     from the file's entry point on, if the source itself allows no fault. The program is one that our baseline generator compiled, and it may end, call `read` and `write`,
     whose errors are told with Linux's numbers, map and unmap pages, and start threads, wait and wake. Any other system call, arguments, the
@@ -493,8 +504,11 @@ Work in this order. Add a baseline comparison for each new Quick operation.
     objects hold the program's code and statics, which is what a theorem about a Mac process asks of the compiler.
     `mac_objects` says it at the objects, for the baseline: with `with_macos_runtime`'s contract, a verified program's objects hold its
     code, statics and thread locals, and the verdict writes its program from them. Missing is the statement about the file and the
-    process: the compiler still writes with `macho`, not with `macho_image`. And `mac_objects` says what the objects hold, not that
+    process. And `mac_objects` says what the objects hold, not that
     `arm64_implements` applies to them.
+    The compiler writes a program without C with `macho_image`, but not every program: `macho_image` writes no rebase fixups,
+    so it refuses a program with a pointer in a static other than the slots that the start fills, and every program on std has one.
+    Such a program is written through Apple's `ld`, **verified or not, and that step isn't proved.**
     - [ ] **What a call from C keeps.** C calls our code at the program's start, in a new thread, through a callback and to
       drop a thread's locals. After each, x19 to x29, sp and the low halves of v8 to v15 have to be as before. No proof says so
       yet: the runtime's contracts count the words of these routines and say that each has a meaning, not what they do.

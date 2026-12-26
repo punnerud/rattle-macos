@@ -70,11 +70,8 @@ near_moves {image} {old} {new} same near = record {
   stub_is_low = near.stub_is_low;
   table = near.table;
   is_close = near.is_close;
-  load_word = near.load_word;
   slot = near.slot;
-  load_means = near.load_means;
-  slot_is_small = near.slot_is_small;
-  has_words = near.has_words;
+  form = near.form;
   has_distance =
       same_load_here 4 (near.stub + 16) old new
         (λ i below. same _ (near.distance_is_fixed i below))
@@ -93,7 +90,7 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
     (abi : Running.Abi (starting_chip moves_sp quiet))
     (host : Host (processor_of (starting_chip moves_sp quiet) abi)) where
   -- Where the image has a word, the processor's step is the instruction's.
-  only_step : {rights : Rights} {before after : Cpu Registers} {i : Instr}
+  pub only_step : {rights : Rights} {before after : Cpu Registers} {i : Instr}
       → IsNext host.image before.registers i
       → (darwin_chip quiet).Step host.image rights before after
       → after ≡ cpu_of (execute i (machine_of before))
@@ -133,7 +130,7 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
         (subst (λ (it : Cpu Registers).
             (starting_chip moves_sp quiet).MayRun host.image (plain readable writable) it)
           (sym bytes_same) started)
-        λ after stepped following keeps.
+        λ after stepped following keeps _.
           let went : after ≡ cpu_of (execute i (machine_of cpu)) =
             only_step {rights = plain readable writable} {before = cpu} {after = after} may.0
               (subst (λ (it : Cpu Registers).

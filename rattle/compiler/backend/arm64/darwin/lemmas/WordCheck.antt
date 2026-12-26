@@ -1,0 +1,289 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A check that a number is one of the forms of a `Word`, which computes, so that the words of a routine as its
+-- specification writes them (`Begin.antt`) are shown to be words by `refl`. It only has the forms that the start uses:
+-- one that it lacks makes the check fail, never pass.
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌%◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.core.specs.Numbers.Bits use little_endian
+from Rattle.runtime.specs.Named use constant, movk, movz
+from Rattle.runtime.specs.Written use bytes_of
+from Rattle.runtime_words.specs.Others use
+    IsWithin, adr, branches, by_number, by_registers, moves_part, tests
+from Rattle.runtime_words.specs.Words use AreWords, IsWord, is_add_imm, is_add_reg, is_adr, is_adrp, is_and_low_byte,
+    is_b, is_b_cond, is_bl, is_br, is_cbnz, is_cbz, is_cmp_reg, is_ldr_x, is_ldrb, is_mov_reg, is_mov_w, is_movk, is_movz,
+    is_mul, is_str_x, is_sub_imm, is_sub_reg, is_swpal, is_udiv, no_words, one_more
+from RattleIntegers.Integer use negsuc, pos, ℤ
+from RattleLists.Cases use by_test
+from native.Bool use eqb, ltb
+from native.List use drop, take
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], append_assoc, append-nil, ◌++◌, ◌∷◌
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+either : (a b : Bool) {P : Type 0} → (a ≡ true → P) → (b ≡ true → P) → (a || b) ≡ true → P
+either true _ one _ _ = one refl
+either false _ _ two is = two is
+
+-- The signed number of `bits` bits that `field` is.
+abbrev signed_of : (half field : ℕ) → ℤ
+signed_of half field = cond (ltb field half) (pos field) (negsuc (2 * half - field - 1))
+
+-- A field of a branch is a signed number of steps that its field has room for.
+within4 : (half field : ℕ) → ltb field (2 * half) ≡ true
+    → IsWithin half 4 (cond (ltb field half) (pos (4 * field)) (negsuc (4 * (2 * half - field) - 1)))
+within4 half field below =
+    by_test {Goal = IsWithin half 4 (cond (ltb field half) (pos (4 * field)) (negsuc (4 * (2 * half - field) - 1)))}
+      (ltb field half)
+      (λ is. rw is ((omega only []), grind_qf only (is, below)))
+      (λ isnt. rw isnt (grind_qf only (isnt, below), grind_qf only (isnt, below)))
+
+within1 : (half field : ℕ) → ltb field (2 * half) ≡ true
+    → IsWithin half 1 (cond (ltb field half) (pos (1 * field)) (negsuc (1 * (2 * half - field) - 1)))
+within1 half field below =
+    by_test {Goal = IsWithin half 1 (cond (ltb field half) (pos (1 * field)) (negsuc (1 * (2 * half - field) - 1)))}
+      (ltb field half)
+      (λ is. rw is ((omega only []), grind_qf only (is, below)))
+      (λ isnt. rw isnt (grind_qf only (isnt, below), grind_qf only (isnt, below)))
+
+abbrev pub is_add_reg_word : ℕ → Bool
+is_add_reg_word w = eqb w (by_registers 0x8B000000 (w % 32) (w / 32 % 32) (w / 65536 % 32))
+
+add_reg_sound : (w : ℕ) → is_add_reg_word w ≡ true → IsWord w
+add_reg_sound w is = is_add_reg (w % 32) (w / 32 % 32) (w / 65536 % 32) (omega only [], omega only [], omega only []) (grind_qf only (is))
+
+abbrev pub is_sub_reg_word : ℕ → Bool
+is_sub_reg_word w = eqb w (by_registers 0xCB000000 (w % 32) (w / 32 % 32) (w / 65536 % 32))
+
+sub_reg_sound : (w : ℕ) → is_sub_reg_word w ≡ true → IsWord w
+sub_reg_sound w is = is_sub_reg (w % 32) (w / 32 % 32) (w / 65536 % 32) (omega only [], omega only [], omega only []) (grind_qf only (is))
+
+abbrev pub is_udiv_word : ℕ → Bool
+is_udiv_word w = eqb w (by_registers 0x9AC00800 (w % 32) (w / 32 % 32) (w / 65536 % 32))
+
+udiv_sound : (w : ℕ) → is_udiv_word w ≡ true → IsWord w
+udiv_sound w is = is_udiv (w % 32) (w / 32 % 32) (w / 65536 % 32) (omega only [], omega only [], omega only []) (grind_qf only (is))
+
+abbrev pub is_mul_word : ℕ → Bool
+is_mul_word w = eqb w (by_registers 0x9B007C00 (w % 32) (w / 32 % 32) (w / 65536 % 32))
+
+mul_sound : (w : ℕ) → is_mul_word w ≡ true → IsWord w
+mul_sound w is = is_mul (w % 32) (w / 32 % 32) (w / 65536 % 32) (omega only [], omega only [], omega only []) (grind_qf only (is))
+
+abbrev pub is_cmp_reg_word : ℕ → Bool
+is_cmp_reg_word w = eqb w (by_registers 0xEB000000 31 (w / 32 % 32) (w / 65536 % 32))
+
+cmp_reg_sound : (w : ℕ) → is_cmp_reg_word w ≡ true → IsWord w
+cmp_reg_sound w is = is_cmp_reg (w / 32 % 32) (w / 65536 % 32) (omega only [], omega only []) (grind_qf only (is))
+
+abbrev pub is_mov_reg_word : ℕ → Bool
+is_mov_reg_word w = eqb w (by_registers 0xAA000000 (w % 32) 31 (w / 65536 % 32))
+
+mov_reg_sound : (w : ℕ) → is_mov_reg_word w ≡ true → IsWord w
+mov_reg_sound w is = is_mov_reg (w % 32) (w / 65536 % 32) (omega only [], omega only []) (grind_qf only (is))
+
+abbrev pub is_mov_w_word : ℕ → Bool
+is_mov_w_word w = eqb w (by_registers 0x2A000000 (w % 32) 31 (w / 65536 % 32))
+
+mov_w_sound : (w : ℕ) → is_mov_w_word w ≡ true → IsWord w
+mov_w_sound w is = is_mov_w (w % 32) (w / 65536 % 32) (omega only [], omega only []) (grind_qf only (is))
+
+abbrev pub is_add_imm_word : ℕ → Bool
+is_add_imm_word w = (ltb ((w - 0x91000000) / 1024) 4096) && (eqb w (by_number 0x91000000 (w % 32) (w / 32 % 32) ((w - 0x91000000) / 1024)))
+
+add_imm_sound : (w : ℕ) → is_add_imm_word w ≡ true → IsWord w
+add_imm_sound w is = is_add_imm (w % 32) (w / 32 % 32) ((w - 0x91000000) / 1024) (omega only [], omega only [], grind_qf only (is)) (grind_qf only (is))
+
+abbrev pub is_sub_imm_word : ℕ → Bool
+is_sub_imm_word w = (ltb ((w - 0xD1000000) / 1024) 4096) && (eqb w (by_number 0xD1000000 (w % 32) (w / 32 % 32) ((w - 0xD1000000) / 1024)))
+
+sub_imm_sound : (w : ℕ) → is_sub_imm_word w ≡ true → IsWord w
+sub_imm_sound w is = is_sub_imm (w % 32) (w / 32 % 32) ((w - 0xD1000000) / 1024) (omega only [], omega only [], grind_qf only (is)) (grind_qf only (is))
+
+abbrev pub is_and_low_byte_word : ℕ → Bool
+is_and_low_byte_word w = (ltb (w % 32) 31) && (eqb w (by_registers 0x12001C00 (w % 32) (w / 32 % 32) 0))
+
+and_low_byte_sound : (w : ℕ) → is_and_low_byte_word w ≡ true → IsWord w
+and_low_byte_sound w is = is_and_low_byte (w % 32) (w / 32 % 32) (grind_qf only (is), omega only []) (grind_qf only (is))
+
+abbrev pub is_movz_word : ℕ → Bool
+is_movz_word w = (ltb ((w - 0xD2800000) / 2097152) 4) && (eqb w (moves_part 0xD2800000 (w % 32) ((w - 0xD2800000) / 32 % 65536) ((w - 0xD2800000) / 2097152)))
+
+movz_sound : (w : ℕ) → is_movz_word w ≡ true → IsWord w
+movz_sound w is = is_movz (w % 32) ((w - 0xD2800000) / 32 % 65536) ((w - 0xD2800000) / 2097152) (omega only [], omega only [], grind_qf only (is)) (grind_qf only (is))
+
+abbrev pub is_movk_word : ℕ → Bool
+is_movk_word w = (ltb ((w - 0xF2800000) / 2097152) 4) && (eqb w (moves_part 0xF2800000 (w % 32) ((w - 0xF2800000) / 32 % 65536) ((w - 0xF2800000) / 2097152)))
+
+movk_sound : (w : ℕ) → is_movk_word w ≡ true → IsWord w
+movk_sound w is = is_movk (w % 32) ((w - 0xF2800000) / 32 % 65536) ((w - 0xF2800000) / 2097152) (omega only [], omega only [], grind_qf only (is)) (grind_qf only (is))
+
+abbrev pub is_str_x_word : ℕ → Bool
+is_str_x_word w = (ltb (8 * ((w - 0xF9000000) / 1024)) 32768) && (eqb w (by_number 0xF9000000 (w % 32) (w / 32 % 32) (8 * ((w - 0xF9000000) / 1024) / 8)))
+
+str_x_sound : (w : ℕ) → is_str_x_word w ≡ true → IsWord w
+str_x_sound w is = is_str_x (w % 32) (w / 32 % 32) (8 * ((w - 0xF9000000) / 1024)) (omega only [], omega only [], grind_qf only (is), omega only []) (grind_qf only (is))
+
+abbrev pub is_ldr_x_word : ℕ → Bool
+is_ldr_x_word w = (ltb (8 * ((w - 0xF9400000) / 1024)) 32768) && (eqb w (by_number 0xF9400000 (w % 32) (w / 32 % 32) (8 * ((w - 0xF9400000) / 1024) / 8)))
+
+ldr_x_sound : (w : ℕ) → is_ldr_x_word w ≡ true → IsWord w
+ldr_x_sound w is = is_ldr_x (w % 32) (w / 32 % 32) (8 * ((w - 0xF9400000) / 1024)) (omega only [], omega only [], grind_qf only (is), omega only []) (grind_qf only (is))
+
+abbrev pub is_ldrb_word : ℕ → Bool
+is_ldrb_word w = (ltb ((w - 0x39400000) / 1024) 4096) && (eqb w (by_number 0x39400000 (w % 32) (w / 32 % 32) ((w - 0x39400000) / 1024)))
+
+ldrb_sound : (w : ℕ) → is_ldrb_word w ≡ true → IsWord w
+ldrb_sound w is = is_ldrb (w % 32) (w / 32 % 32) ((w - 0x39400000) / 1024) (omega only [], omega only [], grind_qf only (is)) (grind_qf only (is))
+
+abbrev pub is_swpal_word : ℕ → Bool
+is_swpal_word w = (ltb (w % 32) 31) && (eqb w (by_registers 0xF8E08000 (w % 32) (w / 32 % 32) (w / 65536 % 32)))
+
+swpal_sound : (w : ℕ) → is_swpal_word w ≡ true → IsWord w
+swpal_sound w is = is_swpal (w / 65536 % 32) (w % 32) (w / 32 % 32) (omega only [], grind_qf only (is), omega only []) (grind_qf only (is))
+
+abbrev pub is_br_word : ℕ → Bool
+is_br_word w = (true) && (eqb w (0xD61F0000 + (w / 32 % 32) * 2 ^ 5))
+
+br_sound : (w : ℕ) → is_br_word w ≡ true → IsWord w
+br_sound w is = is_br (w / 32 % 32) (omega only []) (grind_qf only (is))
+
+abbrev pub is_adrp_word : ℕ → Bool
+is_adrp_word w = (true) && (eqb w (0x90000000 + w % 32))
+
+adrp_sound : (w : ℕ) → is_adrp_word w ≡ true → IsWord w
+adrp_sound w is = is_adrp (w % 32) (omega only []) (grind_qf only (is))
+
+abbrev pub is_b_word : ℕ → Bool
+is_b_word w = (ltb (w - 0x14000000) 67108864) && (eqb w (branches 0x14000000 (cond (ltb (w - 0x14000000) 33554432) (pos (4 * (w - 0x14000000))) (negsuc (4 * (2 * 33554432 - (w - 0x14000000)) - 1)))))
+
+b_sound : (w : ℕ) → is_b_word w ≡ true → IsWord w
+b_sound w is = is_b (cond (ltb (w - 0x14000000) 33554432) (pos (4 * (w - 0x14000000))) (negsuc (4 * (2 * 33554432 - (w - 0x14000000)) - 1))) (within4 33554432 (w - 0x14000000) (grind_qf only (is))) (grind_qf only (is))
+
+abbrev pub is_bl_word : ℕ → Bool
+is_bl_word w = (ltb (w - 0x94000000) 67108864) && (eqb w (branches 0x94000000 (cond (ltb (w - 0x94000000) 33554432) (pos (4 * (w - 0x94000000))) (negsuc (4 * (2 * 33554432 - (w - 0x94000000)) - 1)))))
+
+bl_sound : (w : ℕ) → is_bl_word w ≡ true → IsWord w
+bl_sound w is = is_bl (cond (ltb (w - 0x94000000) 33554432) (pos (4 * (w - 0x94000000))) (negsuc (4 * (2 * 33554432 - (w - 0x94000000)) - 1))) (within4 33554432 (w - 0x94000000) (grind_qf only (is))) (grind_qf only (is))
+
+abbrev pub is_b_cond_word : ℕ → Bool
+is_b_cond_word w = (ltb ((w - 0x54000000) / 32) 524288) && ((ltb ((w - 0x54000000) % 32) 16) && (eqb w (tests 0x54000000 ((w - 0x54000000) % 32) (cond (ltb ((w - 0x54000000) / 32) 262144) (pos (4 * ((w - 0x54000000) / 32))) (negsuc (4 * (2 * 262144 - ((w - 0x54000000) / 32)) - 1))))))
+
+b_cond_sound : (w : ℕ) → is_b_cond_word w ≡ true → IsWord w
+b_cond_sound w is = is_b_cond ((w - 0x54000000) % 32) (cond (ltb ((w - 0x54000000) / 32) 262144) (pos (4 * ((w - 0x54000000) / 32))) (negsuc (4 * (2 * 262144 - ((w - 0x54000000) / 32)) - 1))) (grind_qf only (is))
+    (within4 262144 ((w - 0x54000000) / 32) (grind_qf only (is))) (grind_qf only (is))
+
+abbrev pub is_cbz_word : ℕ → Bool
+is_cbz_word w = (ltb ((w - 0xB4000000) / 32) 524288) && ((ltb ((w - 0xB4000000) % 32) 32) && (eqb w (tests 0xB4000000 ((w - 0xB4000000) % 32) (cond (ltb ((w - 0xB4000000) / 32) 262144) (pos (4 * ((w - 0xB4000000) / 32))) (negsuc (4 * (2 * 262144 - ((w - 0xB4000000) / 32)) - 1))))))
+
+cbz_sound : (w : ℕ) → is_cbz_word w ≡ true → IsWord w
+cbz_sound w is = is_cbz ((w - 0xB4000000) % 32) (cond (ltb ((w - 0xB4000000) / 32) 262144) (pos (4 * ((w - 0xB4000000) / 32))) (negsuc (4 * (2 * 262144 - ((w - 0xB4000000) / 32)) - 1))) (grind_qf only (is))
+    (within4 262144 ((w - 0xB4000000) / 32) (grind_qf only (is))) (grind_qf only (is))
+
+abbrev pub is_cbnz_word : ℕ → Bool
+is_cbnz_word w = (ltb ((w - 0xB5000000) / 32) 524288) && ((ltb ((w - 0xB5000000) % 32) 32) && (eqb w (tests 0xB5000000 ((w - 0xB5000000) % 32) (cond (ltb ((w - 0xB5000000) / 32) 262144) (pos (4 * ((w - 0xB5000000) / 32))) (negsuc (4 * (2 * 262144 - ((w - 0xB5000000) / 32)) - 1))))))
+
+cbnz_sound : (w : ℕ) → is_cbnz_word w ≡ true → IsWord w
+cbnz_sound w is = is_cbnz ((w - 0xB5000000) % 32) (cond (ltb ((w - 0xB5000000) / 32) 262144) (pos (4 * ((w - 0xB5000000) / 32))) (negsuc (4 * (2 * 262144 - ((w - 0xB5000000) / 32)) - 1))) (grind_qf only (is))
+    (within4 262144 ((w - 0xB5000000) / 32) (grind_qf only (is))) (grind_qf only (is))
+
+abbrev pub is_adr_word : ℕ → Bool
+is_adr_word w = (ltb ((w - 0x10000000) / 32 % 524288 * 4 + w / 536870912 % 4) 2097152) && (eqb w (adr (w % 32) (cond (ltb ((w - 0x10000000) / 32 % 524288 * 4 + w / 536870912 % 4) 1048576) (pos (1 * ((w - 0x10000000) / 32 % 524288 * 4 + w / 536870912 % 4))) (negsuc (1 * (2 * 1048576 - ((w - 0x10000000) / 32 % 524288 * 4 + w / 536870912 % 4)) - 1)))))
+
+adr_sound : (w : ℕ) → is_adr_word w ≡ true → IsWord w
+adr_sound w is = is_adr (w % 32) (cond (ltb ((w - 0x10000000) / 32 % 524288 * 4 + w / 536870912 % 4) 1048576) (pos (1 * ((w - 0x10000000) / 32 % 524288 * 4 + w / 536870912 % 4))) (negsuc (1 * (2 * 1048576 - ((w - 0x10000000) / 32 % 524288 * 4 + w / 536870912 % 4)) - 1))) (omega only [])
+    (within1 1048576 ((w - 0x10000000) / 32 % 524288 * 4 + w / 536870912 % 4) (grind_qf only (is))) (grind_qf only (is))
+
+abbrev pub is_word : ℕ → Bool
+is_word w = is_add_reg_word w || (is_sub_reg_word w || (is_udiv_word w || (is_mul_word w || (is_cmp_reg_word w || (is_mov_reg_word w || (is_mov_w_word w || (is_add_imm_word w || (is_sub_imm_word w || (is_and_low_byte_word w || (is_movz_word w || (is_movk_word w || (is_str_x_word w || (is_ldr_x_word w || (is_ldrb_word w || (is_swpal_word w || (is_br_word w || (is_adrp_word w || (is_b_word w || (is_bl_word w || (is_b_cond_word w || (is_cbz_word w || (is_cbnz_word w || (is_adr_word w)))))))))))))))))))))))
+
+word_sound : (w : ℕ) → is_word w ≡ true → IsWord w
+word_sound w =
+    either (is_add_reg_word w) _ (add_reg_sound w)
+    (either (is_sub_reg_word w) _ (sub_reg_sound w)
+     (either (is_udiv_word w) _ (udiv_sound w)
+      (either (is_mul_word w) _ (mul_sound w)
+       (either (is_cmp_reg_word w) _ (cmp_reg_sound w)
+        (either (is_mov_reg_word w) _ (mov_reg_sound w)
+         (either (is_mov_w_word w) _ (mov_w_sound w)
+          (either (is_add_imm_word w) _ (add_imm_sound w)
+           (either (is_sub_imm_word w) _ (sub_imm_sound w)
+            (either (is_and_low_byte_word w) _ (and_low_byte_sound w)
+             (either (is_movz_word w) _ (movz_sound w)
+              (either (is_movk_word w) _ (movk_sound w)
+               (either (is_str_x_word w) _ (str_x_sound w)
+                (either (is_ldr_x_word w) _ (ldr_x_sound w)
+                 (either (is_ldrb_word w) _ (ldrb_sound w)
+                  (either (is_swpal_word w) _ (swpal_sound w)
+                   (either (is_br_word w) _ (br_sound w)
+                    (either (is_adrp_word w) _ (adrp_sound w)
+                     (either (is_b_word w) _ (b_sound w)
+                      (either (is_bl_word w) _ (bl_sound w)
+                       (either (is_b_cond_word w) _ (b_cond_sound w)
+                        (either (is_cbz_word w) _ (cbz_sound w)
+                         (either (is_cbnz_word w) _ (cbnz_sound w)
+                          (adr_sound w)))))))))))))))))))))))
+-- ## Lists of words
+
+pub words_are_words : {first rest : List ℕ} → AreWords first → AreWords rest → AreWords (first ++ rest)
+words_are_words {first} one no_words = rw (append-nil first) one
+words_are_words {first} one (one_more {bytes = bytes} {w = w} more is) =
+    rw (← append_assoc first bytes (little_endian 4 w)) (one_more (words_are_words one more) is)
+
+pub bytes_of_append : (first rest : List ℕ) → bytes_of (first ++ rest) ≡ bytes_of first ++ bytes_of rest
+bytes_of_append [] _ = refl
+bytes_of_append (w ∷ first) rest =
+    ap (little_endian 4 w ++◌) (bytes_of_append first rest)
+    ∙ sym (append_assoc (little_endian 4 w) (bytes_of first) (bytes_of rest))
+
+abbrev pub all_words : List ℕ → Bool
+all_words [] = true
+all_words (w ∷ rest) = is_word w && all_words rest
+
+both : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
+both a b is = (grind_qf only (is), grind_qf only (is))
+
+after : (front : List ℕ) → AreWords front → (ws : List ℕ) → all_words ws ≡ true → AreWords (front ++ bytes_of ws)
+after front are [] _ = rw (append-nil front) are
+after front are (w ∷ rest) is =
+    let two = both (is_word w) (all_words rest) is in
+    rw (← append_assoc front (little_endian 4 w) (bytes_of rest))
+      (after (front ++ little_endian 4 w) (one_more are (word_sound w two.0)) rest two.1)
+
+-- Every word of the list passes the check, which computes.
+pub checked : (ws : List ℕ) → all_words ws ≡ true → AreWords (bytes_of ws)
+checked ws is = after [] no_words ws is
+
+cut : (i : ℕ) (ws : List ℕ) → ws ≡ take i ws ++ drop i ws
+cut zero _ = refl
+cut (suc _) [] = refl
+cut (suc i) (w ∷ rest) = ap (w ∷◌) (cut i rest)
+
+word_first : (w : ℕ) (rest : List ℕ) → IsWord w → AreWords (bytes_of rest) → AreWords (bytes_of (w ∷ rest))
+word_first w _ is more = words_are_words (one_more no_words is) more
+
+-- A number's four words have room for it, whatever it is below 2^64.
+number_words : (d value : ℕ) → d < 32 → value < 2 ^ 64 → AreWords (bytes_of (constant d value))
+number_words d value few small =
+    let w0 = movz d (value % 2 ^ 16) 0 in
+    let w1 = movk d (value / 2 ^ 16 % 2 ^ 16) 16 in
+    let w2 = movk d (value / 2 ^ 32 % 2 ^ 16) 32 in
+    let w3 = movk d (value / 2 ^ 48) 48 in
+    word_first w0 [ w1, w2, w3 ] (is_movz d (value % 2 ^ 16) 0 (few, omega only [], omega only []) refl)
+      (word_first w1 [ w2, w3 ] (is_movk d (value / 2 ^ 16 % 2 ^ 16) 1 (few, omega only [], omega only []) refl)
+        (word_first w2 [ w3 ] (is_movk d (value / 2 ^ 32 % 2 ^ 16) 2 (few, omega only [], omega only []) refl)
+          (word_first w3 [] (is_movk d (value / 2 ^ 48) 3 (few, omega only (small), omega only []) refl) no_words)))
+
+-- A list with such a number in it, from the word at `i` on: the check is of what is before it, and `after_it` shows the rest.
+pub around : (ws : List ℕ) (i d value : ℕ)
+    → take 4 (drop i ws) ≡ constant d value
+    → d < 32 → value < 2 ^ 64
+    → all_words (take i ws) ≡ true
+    → AreWords (bytes_of (drop 4 (drop i ws)))
+    → AreWords (bytes_of ws)
+around ws i d value is few small before after_it =
+    let parts : ws ≡ take i ws ++ (constant d value ++ drop 4 (drop i ws)) =
+      cut i ws ∙ ap (take i ws ++◌) (cut 4 (drop i ws) ∙ ap (◌++ drop 4 (drop i ws)) is) in
+    rw (ap bytes_of parts ∙ bytes_of_append (take i ws) _
+        ∙ ap (bytes_of (take i ws) ++◌) (bytes_of_append (constant d value) _))
+      (words_are_words (checked _ before) (words_are_words (number_words d value few small) after_it))

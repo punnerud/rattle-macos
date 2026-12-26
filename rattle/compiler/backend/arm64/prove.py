@@ -113,7 +113,7 @@ THEOREMS = {
     "o3_graph": ["its functions meet their contracts"],
     "codegen": ["whole programs have code that does what their MIR says"],
     "macho_image": ["the writer makes a file that is linked"],
-    "arm64_darwin": ["source_theorem", "handed_starts", "does_wait", "does_wake", "runs_unmap", "runs_unmap_nothing", "stays_inside", "leaves_none", "freed_is_inside", "does_unmap", "does_kept_unmap", "follows_if_kept", "does_kept_wait", "does_kept_wake", "parses", "linked_image", "begins", "ends_at_exit", "a_whole_program", "sum_ends_with_55", "threaded_program_follows", "threaded_program_runs", "threaded_ends_with_42", "program_follows", "stack_is_given", "table_program_follows", "table_program_runs", "saying_program_follows", "saying_program_runs", "hearing_program_follows", "hearing_program_runs", "panics_is_outside", "a_host", "add_checked_implements", "does_kept_spawn", "has_spawn", "unmaps_no_stack", "runs_apart", "may_give_the_stack", "hold_together", "starts_one", "runs_beside_it", "handed_program_follows", "handed_program_runs", "adapter_runs", "asking_program_follows", "asking_program_runs", "copying_is_not_covered", "still_darwin", "never_race_on_macos", "is_image", "asks", "silent_adds_none", "isn't_barrier", "starting", "on_main_step", "no_other_step", "keeps_measures", "keeps_a_page", "moves_nothing", "keeps_darwin", "takes", "measures_strings", "copies_strings", "records_bounds", "main_begins_ending", "ends_with", "reaches_main", "raises", "near_moves", "sized_keeps", "yields_keeps", "picks_sizes", "moves_only", "moves_make_room", "gives_back", "every_function_is_named", "words_agree", "has_named"],
+    "arm64_darwin": ["does_wait", "does_wake", "runs_unmap", "runs_unmap_nothing", "stays_inside", "leaves_none", "freed_is_inside", "does_unmap", "does_kept_unmap", "follows_if_kept", "does_kept_wait", "does_kept_wake", "parses", "linked_image", "begins", "ends_at_exit", "a_whole_program", "sum_ends_with_55", "threaded_program_follows", "threaded_program_runs", "threaded_ends_with_42", "program_follows", "stack_is_given", "table_program_follows", "table_program_runs", "saying_program_follows", "saying_program_runs", "hearing_program_follows", "hearing_program_runs", "panics_is_outside", "a_host", "add_checked_implements", "does_kept_spawn", "has_spawn", "unmaps_no_stack", "runs_apart", "may_give_the_stack", "hold_together", "starts_one", "runs_beside_it", "handed_program_follows", "handed_program_runs", "adapter_runs", "asking_program_follows", "asking_program_runs", "copying_is_not_covered", "still_darwin", "never_race_on_macos", "is_image", "asks", "starting", "on_main_step", "no_other_step", "keeps_measures", "keeps_a_page", "moves_nothing", "keeps_darwin", "takes", "measures_strings", "copies_strings", "records_bounds", "main_begins_ending", "ends_with", "loads_main", "swaps_and_goes", "raises", "near_moves", "sized_keeps", "yields_keeps", "picks_sizes", "moves_only", "moves_make_room", "gives_back", "compares_names", "finds_setting", "reads_digits", "reads_setting", "given_entered", "closed_entered", "sizes_it", "guards_it", "fails_it", "looks", "settles_it", "maps_stack", "silent_adds_none", "isn't_barrier", "every_function_is_named", "words_agree", "has_named", "source_theorem", "handed_starts", "does_listed", "does_named_read", "does_named_write", "does_named_exit", "does_covered_row", "six_words", "runs_ending", "named_program_follows", "keeps_by_check", "has_named_stubs", "does_report", "runs_report", "macos_ignore_trace", "start_runs", "main_follows", "every_run_from_dyld", "fair_runs_from_main"],
 }
 
 # Crates of the original whose files about x86 or its Linux are left out here, with every file that needs one of
@@ -334,7 +334,7 @@ def theorems_needed(crates):
 
 
 def words_of(out, crate, step, words, end):
-    target = [] if step == "logic" else ["--target", "x86_64-linux"]
+    target = ["--target", "x86_64-linux"]  # the logic step too, since the list of libraries is the target's
     return [step, *target, "--library-crates", ",".join(LIBRARY), "--crate-name", crate, "--output", f"{out}/{end}", *words]
 
 
@@ -583,7 +583,7 @@ PROOFS = {
         ("use Rattle.runtime.crate.needs {𝓁} as goal\n", "use Rattle.runtime.crate.needs {𝓁} as goal\nuse Rattle.runtime.specs.Darwin as parts\n"),
     ]),
     "a routine too many, which isn't made of words": ("../runtime/proofs/Answers/MacObject.antt", [
-        ("known.vec!bounds.ensures.value.1, tt)", """known.vec!bounds.ensures.value.1,
+        ("known.vec!settings.ensures.value.1, tt)", """known.vec!settings.ensures.value.1,
                   (words known.vec!routine-11.result (λ code is. grind_qf only (known.vec!routine-11.ensures.is_code, known.vec!breakpoint.ensures.value, is)), tt))"""),
     ]),
     "a body with its thunk's symbol": ("../codegen/proofs/Answers/Output.antt", [
@@ -609,7 +609,8 @@ def with_proof(tree, name):
 def text_in(tree):
     """Gives the text of a file as it was tried, so while the variant is still in the tree."""
     def text_of(at):
-        for path in (at, f"{tree}/{at}", f"{tree}/rattle/{at}"):
+        # A relative path is the tree's, never the current folder's: that file is the one without the variant's edits.
+        for path in ([at] if os.path.isabs(at) else [f"{tree}/{at}", f"{tree}/rattle/{at}"]):
             if os.path.isfile(path): return open(path).read()
         return ""
     return text_of
@@ -1063,11 +1064,11 @@ WRONG_ROUTINES = [
     ("only a comment in the words", "runtime_words", WORDS, "/// `br xn`.", "/// `br xn`, to an address.", None),
     ("a Word that is of no form", "runtime_words", WORDS, "/// `br xn`.",
      "/// No form's.\npub fn odd() -> Word {\n    Word { bits: 1 }\n}\n\n/// `br xn`.", "IsWord 1"),
-    ("a routine that isn't made of words", "runtime", MACOS, 'routine(Runtime::Wake, "_wake", &wake(), entry),',
+    ("a routine that isn't made of words", "runtime", MACOS, 'routine(Runtime::Wake, "_wake", &wake(), at),',
      'crate::routine(Runtime::Wake, "_wake", crate::breakpoint()),', "runtime/proofs/Answers/MacObject.antt"),
     # Every routine that there should be is there, so only `IsMade` can refuse it.
-    ("a routine too many, which isn't made of words", "runtime", MACOS, "        crate::inputs::bounds(),\n    ];",
-     '        crate::inputs::bounds(),\n        crate::routine(Runtime::Copy, "_copy", crate::breakpoint()),\n    ];', "runtime/proofs/Answers/MacObject.antt"),
+    ("a routine too many, which isn't made of words", "runtime", MACOS, "        crate::settings(tables),\n    ];",
+     '        crate::settings(tables),\n        crate::routine(Runtime::Copy, "_copy", crate::breakpoint()),\n    ];', "runtime/proofs/Answers/MacObject.antt"),
     ("a start that ends in something else", "runtime", MACOS, "asm.append(&code_of(&begin::ends(), main));",
      "asm.append(&code_of(&begin::ends(), main));\n        asm.append(&crate::breakpoint());", "runtime/proofs/Answers/OwnStart.antt"),
     # The claim is about how many words the frame has. That they keep C's registers isn't said yet: M7.6.
@@ -1183,16 +1184,23 @@ WRONG_STEPS = [
      "begin::picks_sizes(tables)"),
     (MACOS, "macos_arm64-spawn_code", "pushed::spawn_itself(code_reserve(reserve))",
      "pushed::spawn_itself(code_reserve(reserve) / 2)"),
-    (MACOS, "macos_arm64-object", "&spawn_code(reserve), entry)",
-     "&spawn_code(reserve / 2), entry)"),
-    (MACOS, "macos_arm64-system_calls", "&system_call(call.1, call.2), main)",
-     "&system_call(call.1, 0), main)"),
+    (MACOS, "macos_arm64-named_object", "&spawn_code(reserve), at)",
+     "&spawn_code(reserve / 2), at)"),
+    # A routine for another function of libSystem than its row's, a wanted row without a routine, and two rows' routines
+    # under each other's symbols.
+    (MACOS, "macos_arm64-named_calls", "&syscalls::by_name(call.1, call.2), main)",
+     "&syscalls::by_name(call.0, call.2), main)"),
+    (MACOS, "macos_arm64-named_calls", "if wanted.has(ItemId::root(call.0)) {\n",
+     "if wanted.has(ItemId::root(call.0)) && call.0 != \"getpid\" {\n"),
+    (MACOS, "macos_arm64-named_calls", "Runtime::SystemCall(ItemId::root(call.0));",
+     "Runtime::SystemCall(ItemId::root(match call.0 { \"getpid\" => \"getuid\", \"getuid\" => \"getpid\", other => other }));"),
+    (MACOS, "macos_arm64-code_of", "words::Field::Branch26 => Field::Branch26,", "words::Field::Branch26 => Field::AdrpAdd,"),
+    # `exit` by libSystem's `exit`, which runs `atexit` handlers, and not its `_exit`.
+    (MACOS, "macos_arm64-exit_if_wanted", 'syscalls::by_name("_exit", answer)', 'syscalls::by_name("exit", answer)'),
     (MACOS, "macos_arm64-report_if_wanted", "&reporting(), main)",
      "&wake(), main)"),
     ("../runtime/src/macos_arm64/syscalls.rt", "macos_arm64-syscalls-report", "w.put(runtime_words::movz(0, 2, 0));",
      "w.put(runtime_words::movz(0, 1, 0));"),
-    (RUNTIME, "unproved_object", "        return macos_arm64::object(main, calls, fills, defaults, reserve);\n",
-     "        return macos_arm64::object(main, calls, fills, defaults, reserve / 2);\n"),
     (STEPS_ROUTINES, "macos_arm64-routines-overflow", "w.put(runtime_words::brk());",
      "w.put(runtime_words::udf());"),
     (STEPS_ROUTINES, "macos_arm64-routines-panic", "let mut w = Words::new();\n    w.put(runtime_words::udf());\n    w\n",
@@ -1343,7 +1351,8 @@ WRONG_MACOS = [
         ("(first.memory.ram a) 1\n", "(first.memory.ram a) 0\n")], "Turns"),
     ("`Safe` asks that the source never mixes sizes and that it does", "theorems/lemmas/Safe.antt", [
         ("    (never_mixes : ¬ MayMix source)\n", "    (never_mixes : (¬ MayMix source) × MayMix source)\n"),
-        ("ram as_origin answers_fit never_mixes\n", "ram as_origin answers_fit never_mixes.0\n")], "Turns"),
+        ("ram as_origin answers_fit never_mixes\n", "ram as_origin answers_fit never_mixes.0\n"),
+        ("ram as_origin answers_fit refl never_mixes\n", "ram as_origin answers_fit refl never_mixes.0\n")], "Turns"),
     ("`Safe` asks that the first thread has its stack and has none", "theorems/lemmas/Safe.antt", [
         ("(has_stack : is_some given ≡ true)\n", "(has_stack : (is_some given ≡ true) × (is_some given ≡ false))\n"),
         ("(starts.has_pages a has_stack).0", "(starts.has_pages a has_stack.0).0")], "Turns"),

@@ -3,22 +3,26 @@
 -- What the start's parts write (`begin.rt`), word by word, as steps on a routine's `View`.
 
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌
+from Rattle.object.specs.Code use Code
 from Rattle.assembler.specs.Assembler use Contains, Fragment, RefersToSymbol, ◌▹◌
-from Rattle.assembler.types use Call
+from Rattle.assembler.types use LoadAddress, Rax
 from Rattle.object.types use symbol-Symbol as Symbol
 from Rattle.runtime.specs.Inputs use CopiesLists, MeasuresStrings, RecordsBounds
 from Rattle.runtime.specs.Routines use FillsTables, Hole
 from Rattle.runtime.specs.Written use code_in
-from Rattle.runtime.types use B, BCond, Cbnz, Cbz, Overflow, Settings
-from Rattle.runtime.specs.Darwin use c_function
+from Rattle.runtime.types use Adr, B, BCond, Cbnz, Cbz, LocalsEnd, Overflow, Settings
+from Rattle.runtime.specs.Darwin use c_function, fill_in_pointers
 from Rattle.runtime.specs.Named use
     add_imm, add_reg, and_low_byte, cmp_reg, constant, ldr_x, ldrb, mov_reg, mov_sp, mov_w, movk, movz, mul, str_x, sub_imm, sub_reg, udiv
 from Rattle.runtime.specs.Words use
-    View, address, bind, branch, call, finish, fresh, jump, last_label, make_label, puts
+    View, address, bind, branch, call, finish, fresh, jump, last_label, make_label, put, puts
+from Rattle.runtime_words.specs.Others use by_registers
 from RattleLemmas.Text use codes
 from native.Bool use eqb, ltb
 from std.Bool use cond, ◌||◌
+from native.List use length
 from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ◌≡◌
 
 -- ## The texts, eight bytes to a number, the first byte lowest
 
@@ -225,7 +229,9 @@ maps_stack tables reserve tables_offset =
     let fails = last_label s1 in
     let s2 = make_label s1 in
     let ready = last_label s2 in
-    let s3 = puts (constant 9 (reserve + 16383)) s2 in
+    let s2a = make_label s2 in
+    let above = last_label s2a in
+    let s3 = puts (constant 9 (reserve + 16383)) s2a in
     let s4 = puts [ add_reg 1 24 9, movz 8 16384 0, udiv 1 1 8, mul 1 1 8, add_reg 1 1 8, mov_reg 27 1 ] s3 in
     let room = puts (constant 9 16383) s4 in
     let s5 = asks_pages (puts [ add_reg 9 22 9, udiv 9 9 8, mul 9 9 8, add_reg 1 1 9 ] room) in
@@ -237,7 +243,10 @@ maps_stack tables reserve tables_offset =
     let s11 = bind fails s10 in
     let s12 = gives_up no_stack 43 s11 in
     let s13 = bind ready s12 in
-    let s14 = address 9 Settings s13 in
+    let sa = address 9 LocalsEnd s13 in
+    let sb = puts [ movz 10 4096 0, add_reg 9 9 10, cmp_reg 9 28 ] sa in
+    let sc = jump (B) fails (jump (BCond 9) above sb) in
+    let s14 = address 9 Settings (bind above sc) in
     let s15 = puts [ add_imm 10 9 tables_offset, str_x 10 9 0 ] s14 in
     let s16 = puts (constant 10 tables) s15 in
     let s17 = puts [ str_x 10 9 8, str_x 25 9 16, add_reg 4 28 27 ] s16 in
@@ -254,25 +263,45 @@ ends =
     let s3 = branch Overflow s2 in
     finish s3
 
+-- Our own writer's file leaves the pointers in statics to the start. After Apple's `ld` the list is empty.
+abbrev pub fills_pointers : View
+fills_pointers = finish (fill_in_pointers fresh)
+
+-- `main`, whose address x0 has, is entered with where it returns at the top of its stack, x4. `swpal x9, x10, [x4]`
+-- (0xF8E9808A) stores that address and waits until this and every earlier store has reached memory, so `main` is entered
+-- with no store of the start's waiting. `br x0` follows.
+abbrev pub calls_main : View
+calls_main =
+    let made = make_label fresh in
+    let lowered = put (sub_imm 4 4 8) made in
+    let named = jump (Adr 9) (last_label made) lowered in
+    finish (bind (last_label made) (puts [ by_registers 0xF8E08000 10 4 9, 0xD61F0000 ] named))
+
 -- ## The start
 
 -- The main stack's size where the config asks for none, or for more than the start takes: 8 MiB, as threads.c.
 abbrev pub default_of : (asked : ℕ) → ℕ
 default_of asked = cond (eqb asked 0 || ltb (2 ^ 40) asked) (8 * 2 ^ 20) asked
 
+-- These words here, and what comes next starts right after them.
+abbrev pub Places : (code : Code) → Fragment
+Places code at from to = Contains code at from to × (to ≡ from + length code.bytes)
+
 -- The parts in order. The original's words measure the arguments and the environment, copy them and record where they are.
 abbrev pub starts : (ids : List ℕ) (holes : List Hole) (main : Symbol) (default_stack tables reserve tables_offset : ℕ)
     → Fragment
 starts ids holes main default_stack tables reserve tables_offset =
-    Contains (code_in takes main)
+    Places (code_in takes main)
     ▹ MeasuresStrings
-    ▹ Contains (code_in keeps_measures main)
-    ▹ Contains (code_in (picks_sizes default_stack) main)
-    ▹ Contains (code_in reads_setting main)
-    ▹ Contains (code_in keeps_a_page main)
-    ▹ Contains (code_in (maps_stack tables reserve tables_offset) main)
+    ▹ Places (code_in keeps_measures main)
+    ▹ Places (code_in (picks_sizes default_stack) main)
+    ▹ Places (code_in reads_setting main)
+    ▹ Places (code_in keeps_a_page main)
+    ▹ Places (code_in (maps_stack tables reserve tables_offset) main)
     ▹ CopiesLists
     ▹ RecordsBounds
+    ▹ Places (code_in fills_pointers main)
     ▹ FillsTables ids holes
-    ▹ RefersToSymbol Call main
-    ▹ Contains (code_in ends main)
+    ▹ RefersToSymbol (LoadAddress Rax) main
+    ▹ Places (code_in calls_main main)
+    ▹ Places (code_in ends main)

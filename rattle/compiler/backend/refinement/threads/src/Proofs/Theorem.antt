@@ -27,17 +27,18 @@ from RattleThreads.Proofs.Sharing.Space use pages_hold_region
 from RattleThreads.Proofs.Sharing.Start use main_owns_nothing, shared_at_start
 from RattleThreads.Proofs.Solo.Beginning use follows_from_start
 from RattleThreads.Proofs.Solo.Boot use can_boot
-from RattleThreads.Proofs.Solo.Booting use HasBooted
+from RattleThreads.Proofs.Solo.Booting use HasBooted, MayBoot
 from RattleThreads.Proofs.Solo.Obeys use has_protocol
 from RattleThreads.Proofs.Solo.Unraced use never_races_from_start
 from RattleThreads.Proofs.Steps.Forward use IsFirst, forward_from
 from RattleThreads.Proofs.Steps.Invariant use IsSetUp, Premises
 from RattleThreads.Races use ThreadsNeverRace
-from RattleThreads.Start use IsNew, IsPrepared, IsStartWith, Layouts, starts_with_none
+from RattleThreads.Start use
+    IsNew, IsPrepared, IsPreparedIn, IsStartWith, Layouts, no_pages, starts_with_none
 from RattleThreads.Theorem use IsLinked, ThreadsAreCorrect, ThreadsAreCorrectWith
 from std.Bool use false, false≢true
 from std.List use []
-from std.Option use Option, none
+from std.Option use Option, get_or, none
 from std.Path use ap, refl, subst, sym, transport, ◌∙◌, ◌≡◌
 
 abbrev MayBegin : {processor : Processor} → Source → Memory → Process processor → Type 0
@@ -122,16 +123,19 @@ once_prepared {processor} build main_region statics now registers linked
     } in
     forward_from given now main_region statics tables safe main is_first drained
 
--- MIR follows the process from wherever it has prepared its memory.
-once_booted :
+-- MIR follows the process from wherever it has prepared its memory. `holds` says that it has: a start of another
+-- kind than `IsStartWith`'s, one that makes no request after it has set the process up, gives it where it ends.
+pub once_booted_at :
     {processor : Processor} {host : Host processor} {source : Source}
-    {layouts : Layouts host source} {given : Option Range} (first : Process processor)
+    {layouts : Layouts host source}
     → ((place : layouts.Place) → IsLinked (layouts.build place))
-    → (it : IsStartWith host layouts given first) → IsSafe source
-    → (now : Process processor) → HasBooted (can_boot it) now
+    → IsSafe source
+    → (boot : MayBoot host) (now : Process processor) → (booted : HasBooted boot now)
+    → IsPreparedIn host layouts (get_or booted.given no_pages)
+        (record { registers = booted.registers; bytes = now.memory.ram })
     → Forward host source now
-once_booted {host} {source} {layouts} first linked it safe now booted =
-    let (place, has_pages, placement, statics, is_initial, prepared) = booted.holds in
+once_booted_at {host} {source} {layouts} linked safe boot now booted holds =
+    let (place, has_pages, placement, statics, is_initial, prepared) = holds in
     let early = booted.is_early in
     let cache = layouts.cache place in
     let pages = layouts.pages place in
@@ -172,6 +176,16 @@ once_booted {host} {source} {layouts} first linked it safe now booted =
     rehosted host cache build.host.image pages (layouts.has_same_code place) now view
       (λ address. grind_qf only ((claimed address).1, ap (λ own. in_range own address) has_pages))
       inner
+
+once_booted :
+    {processor : Processor} {host : Host processor} {source : Source}
+    {layouts : Layouts host source} {given : Option Range} (first : Process processor)
+    → ((place : layouts.Place) → IsLinked (layouts.build place))
+    → (it : IsStartWith host layouts given first) → IsSafe source
+    → (now : Process processor) → HasBooted (can_boot it) now
+    → Forward host source now
+once_booted {host} {source} {layouts} first linked it safe now booted =
+    once_booted_at {layouts = layouts} linked safe (can_boot it) now booted booted.holds
 
 pub threads_are_correct_with : ThreadsAreCorrectWith
 threads_are_correct_with _ _ _ _ _ first linked it safe =
