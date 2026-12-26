@@ -8,7 +8,8 @@
 </p>
 
 <p align="center">
-  <a href="https://punnerud.github.io/rattle-mpe/"><b>Try Rattle programs in your browser</b></a> (WebAssembly: experimental, not verified)
+  <a href="https://punnerud.github.io/rattle-mpe/"><b>Try Rattle programs in your browser</b></a><br>
+  <sub>(WebAssembly: experimental, not verified)</sub>
 </p>
 
 # Rattle MPE
