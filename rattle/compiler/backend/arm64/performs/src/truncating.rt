@@ -1,0 +1,43 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `CVTTSS2SI` and `CVTTSD2SI` to 64 bits.
+
+ghost { from Rattle.arm64_performs.specs.Forms.Truncating use to_integer_words };
+ghost { from Rattle.arm64_performs.specs.Spelled use AreListed };
+
+use crate::spell::{Long, Words, registers};
+use machine::{Float, Reg, Size};
+use x64::Xm;
+
+pub(crate) fn words(f: Float, s: Size, dst: Reg, src: &Xm) -> Option<Long>
+    ensures { AreListed result (to_integer_words f s dst src.now) }
+{
+    let Xm::Xmm { xmm } = src else {
+        return None;
+    };
+    let Size::S64 = s else {
+        return None;
+    };
+    if dst.n >= 16 || xmm.n >= 16 {
+        return None;
+    }
+    let (double, limit) = match f {
+        Float::F32 => (0, 0xD2ABE010),
+        Float::F64 => (0x400000, 0xD2E87C10),
+    };
+    let head = Words {
+        count: 4,
+        a: 0xD53B4211,
+        b: registers(0x9E380000 + double, dst.n, xmm.n, 0),
+        c: limit,
+        d: 0x9E670214,
+    };
+    let tail = Words {
+        count: 4,
+        a: registers(0x1E202000 + double, 0, xmm.n, 20),
+        b: 0xD2F00010,
+        c: registers(0x9A802000, dst.n, 16, dst.n),
+        d: 0xD51B4211,
+    };
+    Some(Long { head, tail })
+}

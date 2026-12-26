@@ -29,6 +29,7 @@ from Rattle.arm64_performs.specs.Forms.Products use multiply_by_words, multiply_
 from Rattle.arm64_performs.specs.Forms.Division use all_wide_words
 from Rattle.arm64_performs.specs.Forms.LaneShifts use lane_shift_words
 from Rattle.arm64_performs.specs.Forms.Kinds use from_vector_words, to_vector_words
+from Rattle.arm64_performs.specs.Forms.Truncating use to_integer_words
 from Rattle.arm64_performs.specs.Forms.Scalars use
     after_comparison, compare_words, float_operation_words, from_integer_words, fused_words, to_format_words
 from Rattle.arm64_performs.specs.Forms.Vectors use
@@ -87,6 +88,7 @@ operation_words _ (Op.MixLanes t d first src) = mixed_words t d first src
 operation_words _ (Op.ToXmm s d r) = to_vector_words s d r
 operation_words _ (Op.Signs w d x) = signs_words w d x
 operation_words _ (Op.FromXmm s d x) = from_vector_words s d x
+operation_words _ (Op.FloatToInt f s d src) = to_integer_words f s d src
 operation_words _ _ = none
 
 -- With VEX an operation differs only above bit 128, which no register of A64 stands for.

@@ -38,6 +38,7 @@ mod store;
 mod stored;
 mod symbols;
 mod syncing;
+mod truncating;
 mod vectors;
 mod written;
 mod zeros;
@@ -113,6 +114,7 @@ fn op_words(sets: bool, op: &Op) -> Option<Long>
         Op::Bits { op, s, dst, src } => bits::counted(sets, *op, *s, *dst, src),
         Op::FloatArith { op, f, dst, first, src } => scalars::operation(*op, *f, *dst, *first, src),
         Op::Ucomis { f, a, b } => scalars::compared(*f, *a, b),
+        Op::FloatToInt { f, s, dst, src } => truncating::words(*f, *s, *dst, src),
         Op::Fma { f, dst, first, src } => scalars::fused(*f, *dst, *first, src),
         Op::Vector { by, dst, first, src } => vectors::operation(*by, *dst, *first, src),
         Op::MixLanes { f, dst, first, src } => vectors::mixed(*f, *dst, *first, src),

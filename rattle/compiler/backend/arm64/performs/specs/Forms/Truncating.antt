@@ -1,0 +1,30 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- `CVTTSS2SI` and `CVTTSD2SI` to 64 bits. They are the baseline's words for the same instruction, so the flags are saved
+-- in X17 and put back. `FCVTZS` gives the nearest word where the number is out of range, and 0 for a NaN. Both are not
+-- below 2 ^ 63, and then the result is 2 ^ 63, as on x86-64. The limit is in V20.
+
+from Prim.Native.Nat use ℕ, ◌+◌
+from Rattle.arm64_performs.specs.Forms.Common use is_ours
+from Rattle.arm64_performs.specs.Forms.Scalars use if_double
+from Rattle.assembler.specs.Encoding use three_registers
+from Rattle.machine.types use Float, Reg, Size
+from Rattle.x64.types use Xm
+from std.Bool use cond, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use Option, none, some
+
+-- `MOVZ X16` with the float 2 ^ 63 in its top bits.
+abbrev pub limit_opcode : Float → ℕ
+limit_opcode Float.F32 = 0xD2ABE010
+limit_opcode Float.F64 = 0xD2E87C10
+
+abbrev pub to_integer_list : Float → (d x : ℕ) → List ℕ
+to_integer_list f d x =
+    [ 0xD53B4211, three_registers (0x9E380000 + if_double f) d x 0, limit_opcode f, 0x9E670214,
+      three_registers (0x1E202000 + if_double f) 0 x 20, 0xD2F00010, three_registers 0x9A802000 d 16 d, 0xD51B4211 ]
+
+-- To 32 bits it has no words yet, nor from memory.
+abbrev pub to_integer_words : Float → Size → Reg → Xm → Option (List ℕ)
+to_integer_words f Size.S64 d (Xm.Xmm x) = cond (is_ours d.n && is_ours x.n) (some (to_integer_list f d.n x.n)) none
+to_integer_words _ _ _ _ = none

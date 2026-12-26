@@ -38,4 +38,5 @@ pub mod Vectors
 pub mod Masks
 pub mod Packed
 pub mod Kinds
+pub mod Truncating
 pub mod Syncing

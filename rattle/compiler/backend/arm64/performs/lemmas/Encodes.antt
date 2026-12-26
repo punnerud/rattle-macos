@@ -32,6 +32,7 @@ from Rattle.arm64_performs.specs.Lemmas.Products use products_are_sound, product
 from Rattle.arm64_performs.specs.Lemmas.LongDivision use all_wide_are_sound
 from Rattle.arm64_performs.specs.Lemmas.LaneShifts use lane_shifts_are_sound
 from Rattle.arm64_performs.specs.Lemmas.Kinds use from_vector_is_sound, to_vector_is_sound
+from Rattle.arm64_performs.specs.Lemmas.Truncating use to_integers_are_sound
 from Rattle.arm64_performs.specs.Lemmas.FloatAccess use float_loads_are_sound, float_stores_are_sound
 from Rattle.arm64_performs.specs.Lemmas.Scalars use
     float_operations_are_sound, from_integers_are_sound, fused_are_sound, to_formats_are_sound
@@ -94,6 +95,7 @@ operations_are_sound sets (Op.ShiftLanes op w d x count) = lane_shifts_are_sound
 operations_are_sound sets (Op.Vector by d first src) = vector_operations_are_sound sets by d first src
 operations_are_sound sets (Op.MixLanes t d first src) = mixes_are_sound sets t d first src
 operations_are_sound sets (Op.ToXmm s d r) = to_vector_is_sound sets s d r
+operations_are_sound sets (Op.FloatToInt f s d src) = to_integers_are_sound sets f s d src
 operations_are_sound sets (Op.Signs w d x) = signs_are_sound sets w d x
 operations_are_sound sets (Op.FromXmm s d x) = from_vector_is_sound sets s d x
 operations_are_sound _ _ = refused

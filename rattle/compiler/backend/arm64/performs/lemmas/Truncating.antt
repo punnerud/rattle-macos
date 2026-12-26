@@ -1,0 +1,229 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- The words of a float to a 64-bit integer do what `exec` says. They are the baseline's, so the steps and what is left are
+-- those of `arm64_theory`'s `does_float_to_int`.
+
+from Arm64.Decode use Instr, csel, decode, fcmp, fcvtzs, fmov_to_d, movz, mrs_nzcv, msr_nzcv
+from Arm64.Floats use lane, to_word
+from Arm64.State use Registers, reg
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.arm64_decoding.specs.Lemmas.Decoding use
+    is_choice, is_compare, is_flag_read, is_flag_write, is_limit, is_limit_move, is_limit_word, is_to_int, limit_digits
+from Rattle.arm64_performs.specs.Forms.Common use is_ours
+from Rattle.arm64_performs.specs.Forms.Truncating use limit_opcode, to_integer_list, to_integer_words
+from Rattle.arm64_performs.specs.Lemmas.Ending use ends_still
+from Rattle.arm64_performs.specs.Lemmas.Integers use plain_op
+from Rattle.arm64_performs.specs.Lemmas.Sites use Sound, are_ours, goes, refused
+from Rattle.arm64_performs.specs.Lemmas.Stepping use stands
+from Rattle.arm64_processor.specs.Chip use arm64_chip, cpu_of, machine_of
+from Rattle.arm64_theory.specs.Lemmas.FloatValues use chooses_word, limit, limit_is
+from Rattle.arm64_theory.specs.Lemmas.Steps use AreWords, HasWords, and_word, no_words, then
+from Rattle.assembler.specs.Encoding use three_registers
+from Rattle.assembler.specs.Follows use arrives
+from Rattle.assembler.specs.Instructions use Double, Single
+from Rattle.assembler.types use instruction-Precision as Precision
+from Rattle.assembler.specs.Machine use truncated_word
+from Rattle.machine.types use Float, Reg, Size, Vreg
+from Rattle.x64.specs.Exec use exec, meaning
+from Rattle.x64.specs.Floats use to_int
+from Rattle.x64.specs.State use Core
+from Rattle.x64.types use Op-Type as Op, Xm
+from Rattle.x64_theory.specs.Lemmas.Floats use Word, to_int_is
+use RattleIeee.Convert
+from RattleIeee.Bits use of_bits
+from RattleIeee.Float use Format, binary32, binary64, down, fin, inf, is_nan, nan, up
+from RattleIntegers.Integer use negsuc, pos
+from RattleLemmas.Instructions use perform
+from RattleLemmas.Memory use update
+from RattleLemmas.Processor use at, set_gpr
+from RattleLemmas.Widths use bits, w64, width_of
+from RattleLists.Cases use by_test, guarded, same_some
+from RattleX86Floats.Results use truncate_value
+from native.List use length
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌∷◌
+from std.Option use none, none-ne-some, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev format_of : Float → Format
+format_of Float.F32 = binary32
+format_of Float.F64 = binary64
+
+-- ## The value
+
+truncated_whole : (sign : Bool) (n : ℕ)
+    → truncate_value w64 (fin sign n (pos 0)) ≡ truncated_word (fin sign n (pos 0))
+unfolding is_nan Convert.to_signed
+truncated_whole false n = grind_qf
+truncated_whole true n = grind_qf
+
+whole-eq : (x : RattleIeee.Float.Float) → truncate_value w64 x ≡ truncated_word x
+unfolding is_nan Convert.to_signed
+whole-eq (fin sign m e) =
+    let same : (n : ℕ) → n * 1 / 1 ≡ n = λ n. omega in
+    let known = rw (same (m * up e / down e)) at (truncated_whole sign (m * up e / down e)) in known
+whole-eq (inf true) = refl
+whole-eq _ = refl
+
+to_int_word : (f : Float) (a : ℕ) → a < 2 ^ bits (width_of (format_of f))
+    → to_int (format_of f) w64 a ≡ truncated_word (of_bits (format_of f) a)
+to_int_word f a below = to_int_is (format_of f) w64 a below ∙ whole-eq (of_bits (format_of f) a)
+
+-- ## The instruction
+
+abbrev precision : Float → Precision
+precision Float.F32 = Single
+precision Float.F64 = Double
+
+mod _ where
+  unfolding exec perform meaning
+  converts : (f : Float) (d : Reg) (x : Vreg) (core : Core) (next : ℕ)
+      → exec (plain_op (Op.FloatToInt f Size.S64 d (Xm.Xmm x))) next core
+        ≡ some (at next (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f))))))
+  converts Float.F32 d x core next = refl
+  converts Float.F64 d x core next = refl
+
+-- The lowest lane of a register that shows `vector`.
+low_lane : (f : Float) (q vector : ℕ) → q % 2 ^ 128 ≡ vector
+    → lane (format_of f) q ≡ vector % 2 ^ bits (width_of (format_of f))
+low_lane Float.F32 q vector is = omega only is
+low_lane Float.F64 q vector is = omega only is
+
+small_opcodes : (f : Float) → (limit_opcode f < 2 ^ 32) × (RattleLemmas.Widths.bits (width_of (format_of f)) ≤ 64)
+small_opcodes Float.F32 = (omega only, omega only)
+small_opcodes Float.F64 = (omega only, omega only)
+
+is_limit_at : (f : Float) → decode (limit_opcode f) ≡ some (movz 16 (limit_digits (precision f)).0 (limit_digits (precision f)).1)
+is_limit_at Float.F32 = is_limit Single
+is_limit_at Float.F64 = is_limit Double
+
+is_to_int_at : (f : Float) (d x : ℕ) → (d < 32) × (x < 32)
+    → decode (three_registers (0x9E380000 + if_double f) d x 0) ≡ some (fcvtzs (format_of f) d x)
+is_to_int_at Float.F32 d x small = is_to_int d x small Single
+is_to_int_at Float.F64 d x small = is_to_int d x small Double
+
+is_compare_at : (f : Float) (x : ℕ) → x < 32
+    → decode (three_registers (0x1E202000 + if_double f) 0 x 20) ≡ some (fcmp (format_of f) x 20)
+is_compare_at Float.F32 x small = is_compare x 20 (small, omega only) Single
+is_compare_at Float.F64 x small = is_compare x 20 (small, omega only) Double
+
+-- The limit that the compare reads.
+the_limit : (f : Float)
+    → of_bits (format_of f) (lane (format_of f) ((limit_digits (precision f)).0 * 2 ^ (16 * (limit_digits (precision f)).1) % 2 ^ 64))
+      ≡ limit
+the_limit Float.F32 = limit_is Single
+the_limit Float.F64 = limit_is Double
+
+-- What the choice leaves is what the instruction does.
+chosen : (f : Float) (q vector : ℕ) → q % 2 ^ 128 ≡ vector
+    → {bound : RattleIeee.Float.Float} → bound ≡ limit
+    → cond (not (RattleIeee.Compare.lt (of_bits (format_of f) (lane (format_of f) q)) bound)) (2 ^ 63)
+        (to_word (format_of f) (lane (format_of f) q) % 2 ^ 64) % 2 ^ 64
+      ≡ to_int (format_of f) w64 (vector % 2 ^ bits (width_of (format_of f)))
+chosen f q vector shown bounded =
+    let a = lane (format_of f) q in
+    let is_low = low_lane f q vector shown in
+    let below : vector % 2 ^ bits (width_of (format_of f)) < 2 ^ bits (width_of (format_of f)) = omega only in
+    by_precision f q vector shown bounded
+      ∙ ap (λ n. truncated_word (of_bits (format_of f) n)) is_low
+      ∙ sym (to_int_word f (vector % 2 ^ bits (width_of (format_of f))) below)
+  where
+    by_precision : (f : Float) (q vector : ℕ) → q % 2 ^ 128 ≡ vector
+        → {bound : RattleIeee.Float.Float} → bound ≡ limit
+        → cond (not (RattleIeee.Compare.lt (of_bits (format_of f) (lane (format_of f) q)) bound)) (2 ^ 63)
+            (to_word (format_of f) (lane (format_of f) q) % 2 ^ 64) % 2 ^ 64
+          ≡ truncated_word (of_bits (format_of f) (lane (format_of f) q))
+    by_precision Float.F32 q _ _ bounded = chooses_word Single (lane binary32 q) bounded refl
+    by_precision Float.F64 q _ _ bounded = chooses_word Double (lane binary64 q) bounded refl
+
+pub to_integers_are_sound : (sets : Bool) (f : Float) (s : Size) (d : Reg) (src : Xm)
+    → Sound sets (plain_op (Op.FloatToInt f s d src)) (to_integer_words f s d src)
+to_integers_are_sound _ _ Size.S32 _ _ = refused
+to_integers_are_sound _ _ Size.S64 _ (Xm.Mem _) = refused
+to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
+  does = λ host image here next code same site readable writable low core cpu after well shown ran.
+      let (ours, is) = guarded (is_ours d.n && is_ours x.n) _ code same in
+      let small = are_ours d.n x.n ours in
+      let length_is = same_some is in
+      let end : next ≡ here + 32 = omega only (site.ends_at, ap length length_is) in
+      let is_after = sym (same_some (sym (converts f d x (record core { perm = permissions image (plain readable writable) }) next) ∙ ran)) in
+      runs host image here next site readable writable core cpu after shown is_after small end
+        (subst (HasWords image here) (sym length_is) site.has_words);
+  fits = λ code same.
+      let (ours, is) = guarded (is_ours d.n && is_ours x.n) _ code same in
+      let small = are_ours d.n x.n ours in
+      subst AreWords (same_some is)
+        (and_word (omega only) (and_word (word_fits f small) (and_word (small_opcodes f).0 (and_word (omega only)
+          (and_word (compare_fits f small) (and_word (omega only) (and_word (omega only small) (and_word (omega only) no_words))))))));
+}
+  where
+    word_fits : (f : Float) {d x : ℕ} → (d < 16) × (x < 16) → three_registers (0x9E380000 + if_double f) d x 0 < 2 ^ 32
+    word_fits Float.F32 small = omega only small
+    word_fits Float.F64 small = omega only small
+
+    compare_fits : (f : Float) {d x : ℕ} → (d < 16) × (x < 16) → three_registers (0x1E202000 + if_double f) 0 x 20 < 2 ^ 32
+    compare_fits Float.F32 small = omega only small
+    compare_fits Float.F64 small = omega only small
+
+    runs : (host : Host) (image : Image) (here next : ℕ)
+        (site : Site host image here next sets (plain_op (Op.FloatToInt f Size.S64 d (Xm.Xmm x))) (to_integer_list f d.n x.n))
+        (readable writable : ℕ → Bool) (core : Core) (cpu : Cpu Registers) (after : State)
+        → Shows host core here cpu
+        → after ≡ at next (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f)))))
+        → (d.n < 16) × (x.n < 16)
+        → next ≡ here + 32
+        → HasWords image here (to_integer_list f d.n x.n)
+        → Goes image (plain readable writable) (Shows host after.core after.pc) cpu
+    runs host image here next site readable writable core cpu after shown is_after small end words =
+        elim words [
+          | then w1 more1 ↦ elim more1 [
+          | then w2 more2 ↦ elim more2 [
+          | then w3 more3 ↦ elim more3 [
+          | then w4 more4 ↦ elim more4 [
+          | then w5 more5 ↦ elim more5 [
+          | then w6 more6 ↦ elim more6 [
+          | then w7 more7 ↦ elim more7 [
+          | then w8 _ ↦
+            let c1 = cpu_of (execute (mrs_nzcv 17) (machine_of cpu)) in
+            let c2 = cpu_of (execute (fcvtzs (format_of f) d.n x.n) (machine_of c1)) in
+            let c3 = cpu_of (execute (movz 16 (limit_digits (precision f)).0 (limit_digits (precision f)).1) (machine_of c2)) in
+            let c4 = cpu_of (execute (fmov_to_d 20 16) (machine_of c3)) in
+            let c5 = cpu_of (execute (fcmp (format_of f) x.n 20) (machine_of c4)) in
+            let c6 = cpu_of (execute (movz 16 0x8000 3) (machine_of c5)) in
+            let c7 = cpu_of (execute (csel d.n 16 d.n 2) (machine_of c6)) in
+            let c8 = cpu_of (execute (msr_nzcv 17) (machine_of c7)) in
+            goes (mrs_nzcv 17) w1 is_flag_read.1 refl refl shown.rip site.is_aligned
+              (goes (fcvtzs (format_of f) d.n x.n) w2 (is_to_int_at f d.n x.n (omega only small)) refl refl
+                (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
+                (goes (movz 16 (limit_digits (precision f)).0 (limit_digits (precision f)).1) w3 (is_limit_at f) refl refl
+                  (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
+                  (goes (fmov_to_d 20 16) w4 is_limit_move refl refl
+                    (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
+                    (goes (fcmp (format_of f) x.n 20) w5 (is_compare_at f x.n (omega only small)) refl refl
+                      (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
+                      (goes (movz 16 0x8000 3) w6 is_limit_word refl refl
+                        (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
+                        (goes (csel d.n 16 d.n 2) w7 (is_choice d.n 0 (omega only small)) refl refl
+                          (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
+                          (goes (msr_nzcv 17) w8 is_flag_write.1 refl refl
+                            (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
+                            (arrives (rw is_after (ends_still (λ _. refl) site core (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f))))) cpu c8 refl shown
+                              (omega only (shown.rip, end))
+                              (back cpu.registers)
+                              (record {
+                                gpr = λ n is_ours. by_same n is_ours (eqb n d.n) refl;
+                                vec = λ n is_ours.
+                                    let not_twenty : eqb n 20 ≡ false = grind_qf only is_ours in
+                                    rw not_twenty (shown.vec n is_ours);
+                                same_bytes = shown.bytes;
+                              }))))))))))))
+          ]]]]]]]
+        ]
+      where
+        back : (old : Registers)
+            → (old.n ≡ old.n) × (old.z ≡ old.z) × (old.c ≡ old.c) × (old.v ≡ old.v)
+        back _ = (refl, refl, refl, refl)
+
+        by_same : (n : ℕ) → n < 16 → (same : Bool) → eqb n d.n ≡ same → Unit
+        by_same _ _ _ _ = tt
+

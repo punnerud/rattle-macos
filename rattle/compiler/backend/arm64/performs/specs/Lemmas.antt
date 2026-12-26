@@ -75,6 +75,7 @@ pub mod FloatAccess
 pub mod ScalarWords
 pub mod Scalars
 pub mod Kinds
+pub mod Truncating
 pub mod Comparing
 pub mod Naming
 pub mod Acquiring
