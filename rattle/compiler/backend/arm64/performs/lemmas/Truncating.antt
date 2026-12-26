@@ -20,7 +20,7 @@ from Rattle.arm64_performs.specs.Lemmas.Sites use Site, Sound, are_ours, goes, r
 from Rattle.arm64_performs.specs.Lemmas.Stepping use stands
 from Rattle.arm64_processor.specs.Chip use arm64_chip, cpu_of, machine_of
 from Rattle.arm64_theory.specs.Lemmas.FloatValues use chooses_word, limit, limit_is
-from Rattle.arm64_theory.specs.Lemmas.Steps use AreWords, Goes, HasWords, and_word, no_words, then
+from Rattle.arm64_theory.specs.Lemmas.Steps use AreWords, Goes, HasWords, and_word, no_words, on, then
 from Rattle.assembler.specs.Encoding use three_registers
 from Rattle.assembler.specs.Follows use arrives
 from Rattle.assembler.specs.Instructions use Double, Single
@@ -198,19 +198,19 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
             let c7 = cpu_of (execute (csel d.n 16 d.n 2) (machine_of c6)) in
             let c8 = cpu_of (execute (msr_nzcv 17) (machine_of c7)) in
             goes (mrs_nzcv 17) w1 is_flag_read.1 refl refl shown.rip site.is_aligned
-              (goes (fcvtzs (format_of f) d.n x.n) w2 (is_to_int_at f d.n x.n (omega only small)) refl refl
+              (on (goes (fcvtzs (format_of f) d.n x.n) w2 (is_to_int_at f d.n x.n (omega only small)) refl refl
                 (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
-                (goes (movz 16 (limit_digits (precision f)).0 (limit_digits (precision f)).1) w3 (is_limit_at f) refl refl
+                (on (goes (movz 16 (limit_digits (precision f)).0 (limit_digits (precision f)).1) w3 (is_limit_at f) refl refl
                   (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
-                  (goes (fmov_to_d 20 16) w4 is_limit_move refl refl
+                  (on (goes (fmov_to_d 20 16) w4 is_limit_move refl refl
                     (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
-                    (goes (fcmp (format_of f) x.n 20) w5 (is_compare_at f x.n (omega only small)) refl refl
+                    (on (goes (fcmp (format_of f) x.n 20) w5 (is_compare_at f x.n (omega only small)) refl refl
                       (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
-                      (goes (movz 16 0x8000 3) w6 is_limit_word refl refl
+                      (on (goes (movz 16 0x8000 3) w6 is_limit_word refl refl
                         (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
-                        (goes (csel d.n 16 d.n 2) w7 (is_choice d.n 0 (omega only small)) refl refl
+                        (on (goes (csel d.n 16 d.n 2) w7 (is_choice d.n 0 (omega only small)) refl refl
                           (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
-                          (goes (msr_nzcv 17) w8 is_flag_write.1 refl refl
+                          (on (goes (msr_nzcv 17) w8 is_flag_write.1 refl refl
                             (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
                             (arrives (rw is_after (ends_still (λ _. refl) site core (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f))))) cpu c8 refl shown
                               (omega only (shown.rip, end))
@@ -226,7 +226,7 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
                                     let not_twenty : eqb n 20 ≡ false = grind_qf only is_ours in
                                     rw not_twenty (shown.vec n is_ours);
                                 same_bytes = shown.bytes;
-                              })))))))))))
+                              }))))))))))))))))))
           ] ] ] ] ] ] ]
         ]
       where
