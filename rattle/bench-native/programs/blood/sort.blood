@@ -1,0 +1,19 @@
+namespace bench
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let n: u64 = 5000000
+    let x: u64 = 0x2545f4914f6cdd1d
+    let v = Vec.with_capacity<u64>(n)
+    for _ in 0..n {
+        x ^= x << 13
+        x ^= x >> 7
+        x ^= x << 17
+        v.push(x)
+    }
+    v.sort()
+    let check: u64 = 0
+    for i in 0..n {
+        check = check.wrapping_mul(31).wrapping_add(v[i])
+    }
+    std.sys.Stdio.write_out("$check\n")?
+}

@@ -1,0 +1,3 @@
+pub fn pick(v: &[u64], i: usize) -> u64 {
+    if i < v.len() { v[i] } else { 0 }
+}

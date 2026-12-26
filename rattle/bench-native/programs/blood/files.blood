@@ -1,0 +1,30 @@
+namespace bench
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio, std.os.Libc } fails { std.sys.IoError, std.os.Errno } {
+    let path = "bench-file.tmp"
+    let block = Vec.filled<u8>(65536, 0)
+    let check: u64 = 0
+    for round in 0..4u64 {
+        {
+        let out = std.sys.Fs.open(path, std.sys.OpenHow.Truncate)?
+        defer std.sys.Fs.close_quiet(move out)
+        for b in 0..1024u64 {
+            for i in 0..block.len() {
+                block[i] = (i + b + round).to_u8()
+            }
+            std.sys.Fs.write_all(out, block)?
+        }
+        }
+        let input = std.sys.Fs.open(path, std.sys.OpenHow.Read)?
+        defer std.sys.Fs.close_quiet(move input)
+        loop {
+            let n = std.os.read(input, mut block.view_of_mut())?
+            if n == 0 { break }
+            for i in 0..n {
+                check = check.wrapping_mul(31).wrapping_add(block[i].to_u64())
+            }
+        }
+    }
+    std.sys.Fs.remove(path)?
+    std.sys.Stdio.write_out("$check\n")?
+}

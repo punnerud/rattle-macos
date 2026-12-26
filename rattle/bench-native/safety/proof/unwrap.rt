@@ -1,0 +1,4 @@
+#[never_panics]
+pub fn get(x: Option<u64>) -> u64 {
+    x.unwrap()
+}

@@ -1,0 +1,7 @@
+namespace bench
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError } {
+    let x: u64
+    if std.os.args().len() > 3 { x = 1 }
+    std.sys.Stdio.write_out("$x\n")?
+}

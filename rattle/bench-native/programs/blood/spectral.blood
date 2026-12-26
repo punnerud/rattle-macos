@@ -1,0 +1,47 @@
+namespace bench
+
+fn a(i: u64, j: u64) -> f64 {
+    let ij = i + j
+    1.0 / (ij * (ij + 1) / 2 + i + 1).to_f64()
+}
+
+fn mul_av(v: [f64], mut out: [f64]) {
+    for i in 0..out.len() {
+        let sum: f64 = 0.0
+        for j in 0..v.len() {
+            sum += a(i, j) * v[j]
+        }
+        out[i] = sum
+    }
+}
+
+fn mul_atv(v: [f64], mut out: [f64]) {
+    for i in 0..out.len() {
+        let sum: f64 = 0.0
+        for j in 0..v.len() {
+            sum += a(j, i) * v[j]
+        }
+        out[i] = sum
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let n: u64 = 2000
+    let u = Vec.filled<f64>(n, 1.0)
+    let v = Vec.filled<f64>(n, 0.0)
+    let t = Vec.filled<f64>(n, 0.0)
+    for _ in 0..10u64 {
+        mul_av(u, mut t.view_of_mut())
+        mul_atv(t, mut v.view_of_mut())
+        mul_av(v, mut t.view_of_mut())
+        mul_atv(t, mut u.view_of_mut())
+    }
+    let vbv: f64 = 0.0
+    let vv: f64 = 0.0
+    for i in 0..n {
+        vbv += u[i] * v[i]
+        vv += v[i] * v[i]
+    }
+    let result = ((vbv / vv).sqrt() * 1000000000.0).to_i64()
+    std.sys.Stdio.write_out("$result\n")?
+}

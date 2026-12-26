@@ -1,0 +1,13 @@
+namespace bench
+
+extern service CHeap {
+    fn malloc(size: u64) -> std.ffi.MutPtr<u64> = "malloc";
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { bench.CHeap, std.Unsafe } {
+        let p = CHeap.malloc(128)
+        let x = p.add(7).read()
+        std.sys.Stdio.write_out("$x\n")?
+    }
+}

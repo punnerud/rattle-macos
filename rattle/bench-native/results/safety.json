@@ -1,0 +1,292 @@
+{
+ "index": {
+  "rust": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "thread 'main' (54056625) panicked at bench-native/safety/index.rs:5:21:"
+  },
+  "rust-checked": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "thread 'main' (54056835) panicked at bench-native/safety/index.rs:5:21:"
+  },
+  "blood": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "blood trap: bounds_check in bench:bench.main at main.blood:6: index 5 out of bounds for len 3"
+  },
+  "rattle-dialect": {
+   "outcome": "stopped at run time",
+   "status": -4,
+   "words": "panicked at bench-native/safety/index.rs:5:20:"
+  },
+  "rattle-plain": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "0"
+  }
+ },
+ "overflow": {
+  "rust": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "0"
+  },
+  "rust-checked": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "thread 'main' (54086593) panicked at bench-native/safety/overflow.rs:5:20:"
+  },
+  "blood": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "blood trap: integer_overflow in bench:bench.main at main.blood:6"
+  },
+  "rattle-dialect": {
+   "outcome": "stopped at run time",
+   "status": -4,
+   "words": "panicked at bench-native/safety/overflow.rs:5:20:"
+  },
+  "rattle-plain": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "0"
+  }
+ },
+ "divzero": {
+  "rust": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "thread 'main' (54088748) panicked at bench-native/safety/divzero.rs:4:20:"
+  },
+  "rust-checked": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "thread 'main' (54088811) panicked at bench-native/safety/divzero.rs:4:20:"
+  },
+  "blood": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "blood trap: division_by_zero in bench:bench.main at main.blood:5"
+  },
+  "rattle-dialect": {
+   "outcome": "stopped at run time",
+   "status": -4,
+   "words": "panicked at bench-native/safety/divzero.rs:4:20:"
+  },
+  "rattle-plain": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "0"
+  }
+ },
+ "unwrap": {
+  "rust": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "thread 'main' (54091764) panicked at bench-native/safety/unwrap.rs:6:26:"
+  },
+  "rust-checked": {
+   "outcome": "stopped at run time",
+   "status": 101,
+   "words": "thread 'main' (54091857) panicked at bench-native/safety/unwrap.rs:6:26:"
+  },
+  "blood": {
+   "outcome": "stopped at run time",
+   "status": 1,
+   "words": "blood failure: std.NotFound"
+  },
+  "rattle-dialect": {
+   "outcome": "stopped at run time",
+   "status": -4,
+   "words": "panicked at bench-native/safety/unwrap.rs:6:26:"
+  },
+  "rattle-plain": {
+   "outcome": "stopped at run time",
+   "status": -4,
+   "words": "panicked: called `Option::unwrap()` on a `None` value"
+  }
+ },
+ "dangling": {
+  "rust": {
+   "outcome": "refused when compiling",
+   "words": "error[E0502]: cannot borrow `v` as mutable because it is also borrowed as immutable"
+  },
+  "rust-checked": {
+   "outcome": "refused when compiling",
+   "words": "error[E0502]: cannot borrow `v` as mutable because it is also borrowed as immutable"
+  },
+  "blood": {
+   "outcome": "refused when compiling",
+   "words": "[access] rejected live_view: cannot mutate or move `v` while view `first` borrows it (borrowed at expr 7) \u2014 finish using `first` first or `.clone()` it (bench:bench.main) at main.blood:7:9 (expr 14)"
+  },
+  "rattle-dialect": {
+   "outcome": "refused when compiling",
+   "words": "error: this is mutably borrowed while it is already borrowed"
+  },
+  "rattle-plain": {
+   "outcome": "refused when compiling",
+   "words": "error: this is mutably borrowed while it is already borrowed"
+  }
+ },
+ "race": {
+  "rust": {
+   "outcome": "refused when compiling",
+   "words": "error[E0499]: cannot borrow `count` as mutable more than once at a time"
+  },
+  "rust-checked": {
+   "outcome": "refused when compiling",
+   "words": "error[E0499]: cannot borrow `count` as mutable more than once at a time"
+  },
+  "blood": {
+   "outcome": "refused when compiling",
+   "words": "[access] rejected worker_violation: parallel callbacks can only read captures: pass the data workers need and keep pinned state on the caller. Generic captures and direct fork views must be Shareable; values moved across threads must be Portable (bench:bench.main) at main.blood:13:21 (expr 7)"
+  },
+  "rattle-dialect": {
+   "outcome": "refused when compiling",
+   "words": "error: this is mutably borrowed while it is already borrowed"
+  },
+  "rattle-plain": {
+   "outcome": "refused when compiling",
+   "words": "error: this is mutably borrowed while it is already borrowed"
+  }
+ },
+ "uninit": {
+  "rust": {
+   "outcome": "refused when compiling",
+   "words": "error[E0381]: used binding `x` is possibly-uninitialized"
+  },
+  "rust-checked": {
+   "outcome": "refused when compiling",
+   "words": "error[E0381]: used binding `x` is possibly-uninitialized"
+  },
+  "blood": {
+   "outcome": "refused when compiling",
+   "words": "[load] rejected syntax_error: expected `=`, found `if` (main.blood) at main.blood:5:5"
+  },
+  "rattle-dialect": {
+   "outcome": "refused when compiling",
+   "words": "error: this variable may not have been assigned"
+  },
+  "rattle-plain": {
+   "outcome": "refused when compiling",
+   "words": "error: this variable may not have been assigned"
+  }
+ },
+ "dangling_raw": {
+  "rust": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "3"
+  },
+  "rust-checked": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "3"
+  },
+  "blood": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "6160395808"
+  },
+  "rattle-dialect": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "4731179552"
+  },
+  "rattle-plain": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "4699722272"
+  }
+ },
+ "race_raw": {
+  "rust": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "1000000",
+   "five_runs": [
+    "1000000",
+    "1001303",
+    "1002028",
+    "1000274",
+    "1000000"
+   ]
+  },
+  "rust-checked": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "1000000",
+   "five_runs": [
+    "1000000",
+    "1002172",
+    "1000176",
+    "1003674",
+    "1000000"
+   ]
+  },
+  "blood": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "1036604",
+   "five_runs": [
+    "1036604",
+    "1051038",
+    "1039537",
+    "1022695",
+    "1045374"
+   ]
+  },
+  "rattle-dialect": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "1245319",
+   "five_runs": [
+    "1245319",
+    "1598936",
+    "1035525",
+    "1437321",
+    "1035415"
+   ]
+  },
+  "rattle-plain": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "1665807",
+   "five_runs": [
+    "1665807",
+    "1332290",
+    "1180556",
+    "1102988",
+    "1161226"
+   ]
+  }
+ },
+ "uninit_raw": {
+  "rust": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "6127576840"
+  },
+  "rust-checked": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "6165210872"
+  },
+  "blood": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "0"
+  },
+  "rattle-dialect": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "0"
+  },
+  "rattle-plain": {
+   "outcome": "undetected",
+   "status": 0,
+   "words": "0"
+  }
+ }
+}

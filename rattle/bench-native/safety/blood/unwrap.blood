@@ -1,0 +1,9 @@
+namespace bench
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.NotFound } {
+    let v: Vec<u64> = [1, 2, 3]
+    let n = std.os.args().len() + 9
+    let found = v.get_cloned(n)
+    let x = found.get()?
+    std.sys.Stdio.write_out("$x\n")?
+}

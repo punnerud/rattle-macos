@@ -1,0 +1,11 @@
+namespace bench
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let v: Vec<Vec<u64>> = [[1, 2, 3]]
+    let first = v[0]
+    for i in 0..1000u64 {
+        v.push([i])
+    }
+    let x = first[0]
+    std.sys.Stdio.write_out("$x\n")?
+}

@@ -1,0 +1,27 @@
+namespace bench
+
+const ITEMS: u64 = 1000000
+const LIMIT: u64 = 1024
+
+fn produce(items: std.sync.Channel<u64>) {
+    for i in 0..ITEMS {
+        items.send(i)
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { std.tasks.PoolTasks } {
+        let items = std.sync.Channel.new<u64>(LIMIT)
+        let check: u64 = 0
+        scope {
+            let producer = fork { produce(items) }
+            for _ in 0..ITEMS {
+                let x = items.recv() ?? 0
+                check = check.wrapping_mul(31).wrapping_add(x)
+            }
+            std.tasks.Task.join_ok(move producer)
+        }
+        std.sync.Channel.release(move items)
+        std.sys.Stdio.write_out("$check\n")?
+    }
+}

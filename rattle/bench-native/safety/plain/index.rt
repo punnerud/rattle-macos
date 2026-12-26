@@ -1,0 +1,12 @@
+// Plain Rattle (no dialect): the operator has to be proved, and nothing checks it at run time.
+fn pick(v: &[u64], i: usize) -> u64 {
+    v[i]
+}
+
+#[unconfined]
+fn main() {
+    let w = [1u64, 2, 3];
+    let i = std::env::args().count().wrapping_add(4);
+    let got = pick(&w, i);
+    println!("{got}");
+}

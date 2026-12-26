@@ -1,0 +1,37 @@
+namespace bench
+
+struct Node { left: Option<Box<Node>>, right: Option<Box<Node>> }
+
+fn make(depth: u32) -> Node {
+    if depth == 0 {
+        Node { left: .None, right: .None }
+    } else {
+        Node { left: .Some(Box.new(make(depth - 1))), right: .Some(Box.new(make(depth - 1))) }
+    }
+}
+
+fn count(n: Node) -> u64 {
+    let total: u64 = 1
+    if n.left is .Some(l) { total += count(l.view()) }
+    if n.right is .Some(r) { total += count(r.view()) }
+    total
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let max: u32 = 18
+    let long_lived = make(max)
+    let check: u64 = 0
+    let depth: u32 = 4
+    while depth <= max {
+        let rounds = 1u64 << (max - depth + 4)
+        let i: u64 = 0
+        while i < rounds {
+            let tree = make(depth)
+            check = check.wrapping_add(count(tree))
+            i += 1
+        }
+        depth += 2
+    }
+    let kept = count(long_lived)
+    std.sys.Stdio.write_out("$check $kept\n")?
+}

@@ -1,0 +1,10 @@
+// Plain Rattle (no dialect): the operator has to be proved, and nothing checks it at run time.
+fn add(a: u64, b: u64) -> u64 {
+    a + b
+}
+
+#[unconfined]
+fn main() {
+    let got = add(u64::MAX, std::env::args().count() as u64);
+    println!("{got}");
+}

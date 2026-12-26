@@ -1,0 +1,9 @@
+// Plain Rattle (no dialect): the same fault.
+#[unconfined]
+fn main() {
+    let x: u64;
+    if std::env::args().count() > 3 {
+        x = 1;
+    }
+    println!("{x}");
+}

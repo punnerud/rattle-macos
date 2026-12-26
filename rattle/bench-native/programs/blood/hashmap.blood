@@ -1,0 +1,22 @@
+namespace bench
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let n: u64 = 2000000
+    let map: Map<u64, u64> = Map.new()
+    let i: u64 = 0
+    while i < n {
+        map.insert(i.wrapping_mul(0x9e3779b97f4a7c15), i)
+        i += 1
+    }
+    let check: u64 = 0
+    let q: u64 = 0
+    while q < 2 * n {
+        match map.lookup(q.wrapping_mul(0x9e3779b97f4a7c15)) {
+            .Some(v) => check = check.wrapping_add(v),
+            .None => check = check.wrapping_add(1),
+        }
+        q += 1
+    }
+    let len = map.len()
+    std.sys.Stdio.write_out("$len $check\n")?
+}

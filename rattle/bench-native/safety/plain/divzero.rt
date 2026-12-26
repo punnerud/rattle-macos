@@ -1,0 +1,10 @@
+// Plain Rattle (no dialect): the operator has to be proved, and nothing checks it at run time.
+fn divide(a: u64, d: u64) -> u64 {
+    a / d
+}
+
+#[unconfined]
+fn main() {
+    let got = divide(100, (std::env::args().count() as u64).wrapping_sub(1));
+    println!("{got}");
+}

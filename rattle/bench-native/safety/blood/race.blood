@@ -1,0 +1,20 @@
+namespace bench
+
+fn add(mut count: u64) {
+    for _ in 0..1000000u64 {
+        count += 1
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    provide { std.tasks.PoolTasks } {
+        let count: u64 = 0
+        scope {
+            let a = fork { add(mut count) }
+            let b = fork { add(mut count) }
+            std.tasks.Task.join_ok(move a)
+            std.tasks.Task.join_ok(move b)
+        }
+        std.sys.Stdio.write_out("$count\n")?
+    }
+}

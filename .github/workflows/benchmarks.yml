@@ -1,0 +1,95 @@
+# Wall time of the programs in rattle/bench-native on GitHub's Apple silicon machines. Started by hand only.
+#
+# Three jobs build the programs (four each), then four jobs time the same binaries, so that there is more than
+# one machine. The compiler of Rattle MPE is not built here: it is downloaded from a release of this repository
+# and checked against the SHA-256 given. The default is the binary that docs/BENCHMARKS.md measured
+# (commit f7703d76b), which has to be attached to a release with the tag below before the first run.
+name: benchmarks
+
+on:
+  workflow_dispatch:
+    inputs:
+      rattle_tag:
+        description: Release of this repository that has the asset rattle-aarch64-macos
+        required: true
+        default: rattle-bench-f7703d76b
+      rattle_sha256:
+        description: SHA-256 of that asset
+        required: true
+        default: 81cd0c456e0468dccbca4616b06430cfe09d03e8314f783d0ab9d2931fe07f72
+
+permissions:
+  contents: read
+
+env:
+  BLOOD_URL: https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-macos-arm64.tar.gz
+  BLOOD_SHA256: f211878a859e2c230a952092a10b07979783afc18d68ab321f4ea927c3e34355
+  RUST_TOOLCHAIN: 1.97.1
+  BENCH_CONFIGS: rust,rust-checked,blood,rattle-o3,rattle-o3-whole
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        programs: ["sieve,nbody,spectral,matmul", "sort,hashmap,probe,parse", "sha256,trees,queue,files"]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - name: Fetch the pinned tools
+        env:
+          RATTLE_TAG: ${{ inputs.rattle_tag }}
+          RATTLE_SHA256: ${{ inputs.rattle_sha256 }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/tools/blood"
+          cd "$RUNNER_TEMP/tools"
+          curl -fsSL -o blood.tar.gz "$BLOOD_URL"
+          echo "$BLOOD_SHA256  blood.tar.gz" | shasum -a 256 -c -
+          tar -xzf blood.tar.gz -C blood
+          curl -fsSL -o rattle "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/releases/download/$RATTLE_TAG/rattle-aarch64-macos"
+          echo "$RATTLE_SHA256  rattle" | shasum -a 256 -c -
+          chmod +x rattle
+          rustup toolchain install "$RUST_TOOLCHAIN" --profile minimal
+      - name: Build
+        env:
+          BENCH_JOBS: "3"
+        run: |
+          export BLOOD="$RUNNER_TEMP/tools/blood/blood" RATTLE_BIN="$RUNNER_TEMP/tools/rattle"
+          export RUSTC="$(rustup which --toolchain "$RUST_TOOLCHAIN" rustc)" BENCH_OUT="$RUNNER_TEMP/out"
+          python3 rattle/bench-native/run.py build --programs "${{ matrix.programs }}" --configs "$BENCH_CONFIGS"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: bin-${{ strategy.job-index }}
+          path: ${{ runner.temp }}/out/bin
+          retention-days: 7
+
+  measure:
+    needs: build
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        machine: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          pattern: bin-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/out/bin
+      # run.py starts itself again inside sandbox-exec: no network, writes only under BENCH_OUT.
+      - name: Measure (no network)
+        run: |
+          chmod +x "$RUNNER_TEMP"/out/bin/*
+          BENCH_OUT="$RUNNER_TEMP/out" python3 rattle/bench-native/run.py wall --configs "$BENCH_CONFIGS" \
+            --machine "github-${{ matrix.machine }}" --rounds 30 --max-seconds 1500
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: wall-github-${{ matrix.machine }}
+          path: ${{ runner.temp }}/out/wall-github-${{ matrix.machine }}.json

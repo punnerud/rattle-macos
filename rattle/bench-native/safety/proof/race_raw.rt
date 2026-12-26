@@ -1,0 +1,3 @@
+pub fn add(p: *mut u64) {
+    unsafe { *p += 1 };
+}

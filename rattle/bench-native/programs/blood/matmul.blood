@@ -1,0 +1,31 @@
+namespace bench
+
+fn matmul(a: [f64], b: [f64], mut c: [f64], n: u64) {
+    for i in 0..n {
+        for k in 0..n {
+            let x = a[i * n + k]
+            for j in 0..n {
+                c[i * n + j] += x * b[k * n + j]
+            }
+        }
+    }
+}
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let n: u64 = 640
+    let a = Vec.filled<f64>(n * n, 0.0)
+    let b = Vec.filled<f64>(n * n, 0.0)
+    let c = Vec.filled<f64>(n * n, 0.0)
+    for i in 0..n {
+        for j in 0..n {
+            a[i * n + j] = ((i * 7 + j) % 10).to_f64()
+            b[i * n + j] = ((i + j * 3) % 11).to_f64()
+        }
+    }
+    matmul(a, b, mut c.view_of_mut(), n)
+    let check: u64 = 0
+    for i in 0..n * n {
+        check = check.wrapping_mul(31).wrapping_add(c[i].to_u64())
+    }
+    std.sys.Stdio.write_out("$check\n")?
+}

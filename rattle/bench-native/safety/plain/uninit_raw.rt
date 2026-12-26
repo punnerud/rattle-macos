@@ -1,0 +1,9 @@
+// Plain Rattle (no dialect): the same fault.
+use std::alloc::{alloc, Layout};
+
+#[unconfined]
+fn main() {
+    let layout = Layout::array::<u64>(16).unwrap();
+    let p = unsafe { alloc(layout) } as *const u64;
+    println!("{}", unsafe { *p.add(7) });
+}
