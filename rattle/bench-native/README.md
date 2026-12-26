@@ -39,3 +39,27 @@ to `results/`. Use labels that name a kind of machine, not a person.
 
 `m1.sh` times prebuilt programs on a second Mac: copy `run.py`, `m1.sh` and `out/bin` there. The workflow
 `.github/workflows/benchmarks.yml`, started by hand, does the same on GitHub's Apple silicon machines.
+
+## Variants
+
+A second group, in [`variants/`](variants/), written so that no language happens to fit a fixed pattern. This
+section was written before any of them was measured.
+
+- **Input from a seed.** Every program takes the seed as its first argument and makes its input with SplitMix64,
+  written the same way in each language. The ten seeds are in [`variants/seeds.txt`](variants/seeds.txt), chosen
+  before the first measurement; any other seed can be given on the command line. The cases and their sizes are
+  in [`variants/cases.txt`](variants/cases.txt).
+- **The generator is counted apart.** Each program is also run with `gen`, which only makes the input, and that
+  count is taken off the full run's.
+- **One checksum per seed.** All languages must print the same, or nothing is measured.
+- Results are the median over the seeds and the spread over them. Every case is published, won or lost.
+
+| Cases | What they test | Whom we expect them to favour |
+|---|---|---|
+| `hmap` small (1024 keys) and large (2 million), 10, 50 and 90 % of lookups hitting, then inserts, removals and lookups mixed, then iteration | the standard map under random use | large: Rust and Rattle over Blood than in insertion order, since Blood's gain from that order goes; iteration: Blood, whose entries are dense; removal: Rust and Rattle |
+| `gather` | loads and stores at random places in 64 MiB, each with its bounds check | level; memory decides. Rattle's back end may lose on the loop itself |
+| `chase` | following indices through one long cycle | level: the wait for memory is nearly all of it |
+| `hist` small (64 Ki places) and large (4 Mi) | dependent loads and `+= 1` through a computed index | Rust and Blood (mature back ends) |
+| `sort` random, sorted, few distinct values, structs by key, and small inputs many times | the library's stable sort | random: Rust; sorted: level; structs: Rust. Blood behind on random |
+| `nbody7` | `f64` with 7 bodies, their count read at run time, fields in another order | Rust and Blood; Rattle far behind until its `-O3` takes floating point |
+| `matmul` 64 x 64 many times and 640 x 640 once, size read at run time | the same with a matrix | Rust and Blood, both by vector instructions |

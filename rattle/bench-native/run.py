@@ -117,7 +117,7 @@ class _Rusage(ctypes.Structure):
         ("rest", ctypes.c_uint64 * 32)]
 
 
-def run_counted(path, cwd):
+def run_counted(path, cwd, args=()):
     """Runs a program; returns (status, stdout, counters) from proc_pid_rusage, read before it is reaped."""
     libc = ctypes.CDLL(None, use_errno=True)
     libproc = ctypes.CDLL("/usr/lib/libproc.dylib")
@@ -125,7 +125,7 @@ def run_counted(path, cwd):
     out.parent.mkdir(parents=True, exist_ok=True)
     with open(out, "wb") as sink:
         start = time.monotonic()
-        child = subprocess.Popen([str(path)], cwd=cwd, stdout=sink, stderr=subprocess.DEVNULL,
+        child = subprocess.Popen([str(path), *args], cwd=cwd, stdout=sink, stderr=subprocess.DEVNULL,
                                  stdin=subprocess.DEVNULL)
         siginfo = ctypes.create_string_buffer(256)
         # waitid(P_PID, pid, &info, WEXITED | WNOWAIT): wait, but leave the zombie so that it can be asked.

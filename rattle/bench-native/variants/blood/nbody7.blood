@@ -1,0 +1,80 @@
+namespace bench
+
+fn next(mut state: u64) -> u64 {
+    state = state.wrapping_add(0x9e3779b97f4a7c15)
+    let z: u64 = state
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb)
+    z ^ (z >> 31)
+}
+
+fn unit(mut state: u64) -> f64 {
+    (next(mut state) >> 11).to_f64() / 4503599627370496.0 - 1.0
+}
+
+@derive(Copy)
+struct Body {
+    mass: f64,
+    vx: f64,
+    vy: f64,
+    vz: f64,
+    x: f64,
+    y: f64,
+    z: f64,
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
+    let args: Vec<str> = std.os.args()
+    let state: u64 = std.num.parse_u64(args[0])?
+    let count: u64 = std.num.parse_u64(args[1])?
+    let steps: u64 = std.num.parse_u64(args[2])?
+    let run: bool = args[3] != "gen"
+
+    let b = Vec.new<Body>()
+    for i in 0..count {
+        let mass: f64 = if i == 0 { 39.47841760435743 } else { (unit(mut state) + 1.5) * 0.01 }
+        let x: f64 = unit(mut state) * 10.0
+        let y: f64 = unit(mut state) * 10.0
+        let z: f64 = unit(mut state) * 10.0
+        let vx: f64 = unit(mut state)
+        let vy: f64 = unit(mut state)
+        let vz: f64 = unit(mut state)
+        b.push(Body { mass: mass, vx: vx, vy: vy, vz: vz, x: x, y: y, z: z })
+    }
+    if !run {
+        let len = b.len()
+        std.sys.Stdio.write_out("gen $len\n")?
+    } else {
+        let dt: f64 = 0.001
+        for _ in 0..steps {
+            for i in 0..b.len() {
+                for j in (i + 1)..b.len() {
+                    let dx: f64 = b[i].x - b[j].x
+                    let dy: f64 = b[i].y - b[j].y
+                    let dz: f64 = b[i].z - b[j].z
+                    let d2: f64 = dx * dx + dy * dy + dz * dz + 0.01
+                    let mag: f64 = dt / (d2 * d2.sqrt())
+                    let mi: f64 = b[i].mass
+                    let mj: f64 = b[j].mass
+                    b[i].vx -= dx * mj * mag
+                    b[i].vy -= dy * mj * mag
+                    b[i].vz -= dz * mj * mag
+                    b[j].vx += dx * mi * mag
+                    b[j].vy += dy * mi * mag
+                    b[j].vz += dz * mi * mag
+                }
+            }
+            for i in 0..b.len() {
+                b[i].x += dt * b[i].vx
+                b[i].y += dt * b[i].vy
+                b[i].z += dt * b[i].vz
+            }
+        }
+        let sum: f64 = 0.0
+        for i in 0..b.len() {
+            sum += b[i].x + 3.0 * b[i].y + 7.0 * b[i].z + b[i].vx
+        }
+        let shown: i64 = (sum * 1000000.0).to_i64()
+        std.sys.Stdio.write_out("$shown\n")?
+    }
+}

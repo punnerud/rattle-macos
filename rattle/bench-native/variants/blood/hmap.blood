@@ -1,0 +1,88 @@
+namespace bench
+
+fn next(mut state: u64) -> u64 {
+    state = state.wrapping_add(0x9e3779b97f4a7c15)
+    let z: u64 = state
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb)
+    z ^ (z >> 31)
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
+    let args: Vec<str> = std.os.args()
+    let state: u64 = std.num.parse_u64(args[0])?
+    let size: u64 = std.num.parse_u64(args[1])?
+    let hit: u64 = std.num.parse_u64(args[2])?
+    let run: bool = args[3] != "gen"
+
+    let keys = Vec.new<u64>()
+    for _ in 0..size {
+        keys.push(next(mut state))
+    }
+    let lookups: u64 = if 2 * size > 2000000 { 2 * size } else { 2000000 }
+    let asked = Vec.new<u64>()
+    for _ in 0..lookups {
+        if next(mut state) % 100 < hit {
+            let j: u64 = next(mut state) % size
+            asked.push(keys[j])
+        } else {
+            asked.push(next(mut state))
+        }
+    }
+    let pool = Vec.new<u64>()
+    for i in 0..size {
+        pool.push(keys[i])
+    }
+    for _ in 0..size {
+        pool.push(next(mut state))
+    }
+    let mixes: u64 = if size > 1000000 { size } else { 1000000 }
+    let ops = Vec.new<u64>()
+    let with_key = Vec.new<u64>()
+    for _ in 0..mixes {
+        ops.push(next(mut state) % 3)
+        let j: u64 = next(mut state) % (2 * size)
+        with_key.push(pool[j])
+    }
+    if !run {
+        let last: u64 = asked[asked.len() - 1] ^ with_key[with_key.len() - 1] ^ ops[ops.len() - 1]
+        std.sys.Stdio.write_out("gen $last\n")?
+    } else {
+        let map: Map<u64, u64> = Map.new()
+        for i in 0..keys.len() {
+            map.insert(keys[i], i)
+        }
+        let check: u64 = 0
+        for i in 0..asked.len() {
+            match map.lookup(asked[i]) {
+                .Some(v) => check = check.wrapping_add(v),
+                .None => check = check.wrapping_add(1),
+            }
+        }
+        for i in 0..ops.len() {
+            if ops[i] == 0 {
+                map.insert(with_key[i], i)
+            } else if ops[i] == 1 {
+                match map.remove(with_key[i]) {
+                    .Some(v) => check = check.wrapping_add(v),
+                    .None => check = check.wrapping_add(3),
+                }
+            } else {
+                match map.lookup(with_key[i]) {
+                    .Some(v) => check = check.wrapping_add(v),
+                    .None => check = check.wrapping_add(5),
+                }
+            }
+        }
+        let sum: u64 = 0
+        for _ in 0..4 {
+            let ks = map.keys_view()
+            let vs = map.values_view()
+            for i in 0..ks.len {
+                sum = sum.wrapping_add(ks[i].wrapping_mul(31) ^ vs[i])
+            }
+        }
+        let len = map.len()
+        std.sys.Stdio.write_out("$len $check $sum\n")?
+    }
+}

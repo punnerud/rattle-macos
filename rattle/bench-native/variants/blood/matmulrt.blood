@@ -1,0 +1,46 @@
+namespace bench
+
+fn next(mut state: u64) -> u64 {
+    state = state.wrapping_add(0x9e3779b97f4a7c15)
+    let z: u64 = state
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb)
+    z ^ (z >> 31)
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
+    let args: Vec<str> = std.os.args()
+    let state: u64 = std.num.parse_u64(args[0])?
+    let n: u64 = std.num.parse_u64(args[1])?
+    let times: u64 = std.num.parse_u64(args[2])?
+    let run: bool = args[3] != "gen"
+
+    let a = Vec.new<f64>()
+    let b = Vec.new<f64>()
+    let c = Vec.new<f64>()
+    for _ in 0..n * n {
+        a.push((next(mut state) % 1000).to_f64())
+        b.push((next(mut state) % 1000).to_f64())
+        c.push(0.0)
+    }
+    if !run {
+        let len = a.len()
+        std.sys.Stdio.write_out("gen $len\n")?
+    } else {
+        for _ in 0..times {
+            for i in 0..n {
+                for k in 0..n {
+                    let x: f64 = a[i * n + k]
+                    for j in 0..n {
+                        c[i * n + j] += x * b[k * n + j]
+                    }
+                }
+            }
+        }
+        let check: u64 = 0
+        for i in 0..c.len() {
+            check = check.wrapping_mul(31).wrapping_add(c[i].to_u64())
+        }
+        std.sys.Stdio.write_out("$check\n")?
+    }
+}

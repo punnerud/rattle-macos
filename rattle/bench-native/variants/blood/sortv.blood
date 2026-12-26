@@ -1,0 +1,66 @@
+namespace bench
+
+fn next(mut state: u64) -> u64 {
+    state = state.wrapping_add(0x9e3779b97f4a7c15)
+    let z: u64 = state
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb)
+    z ^ (z >> 31)
+}
+
+@derive(Copy)
+struct Item {
+    key: u64,
+    at: u64,
+    weight: u64,
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
+    let args: Vec<str> = std.os.args()
+    let state: u64 = std.num.parse_u64(args[0])?
+    let size: u64 = std.num.parse_u64(args[1])?
+    let kind: str = args[2]
+    let run: bool = args[3] != "gen"
+    let rounds: u64 = if size >= 1000000 { 1 } else { 2000000 / size }
+
+    let input = Vec.new<u64>()
+    let last: u64 = 0
+    for _ in 0..size {
+        if kind == "sorted" {
+            last += next(mut state) % 1000
+            input.push(last)
+        } else if kind == "few" || kind == "struct" {
+            input.push(next(mut state) % 16 * 1000003)
+        } else {
+            input.push(next(mut state))
+        }
+    }
+    if !run {
+        let tail: u64 = input[input.len() - 1]
+        std.sys.Stdio.write_out("gen $tail\n")?
+    } else {
+        let check: u64 = 0
+        for _ in 0..rounds {
+            if kind == "struct" {
+                let v = Vec.new<Item>()
+                for i in 0..input.len() {
+                    v.push(Item { key: input[i], at: i, weight: input[i] ^ i })
+                }
+                v.sort_by_key(|item| item.key)
+                for i in 0..v.len() {
+                    check = check.wrapping_mul(31).wrapping_add(v[i].at ^ v[i].weight)
+                }
+            } else {
+                let v = Vec.new<u64>()
+                for i in 0..input.len() {
+                    v.push(input[i])
+                }
+                v.sort()
+                for i in 0..v.len() {
+                    check = check.wrapping_mul(31).wrapping_add(v[i])
+                }
+            }
+        }
+        std.sys.Stdio.write_out("$check\n")?
+    }
+}

@@ -1,0 +1,80 @@
+namespace bench
+
+fn next(mut state: u64) -> u64 {
+    state = state.wrapping_add(0x9e3779b97f4a7c15)
+    let z: u64 = state
+    z = (z ^ (z >> 30)).wrapping_mul(0xbf58476d1ce4e5b9)
+    z = (z ^ (z >> 27)).wrapping_mul(0x94d049bb133111eb)
+    z ^ (z >> 31)
+}
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, std.Malformed, std.Overflow, std.NotFound } {
+    let args: Vec<str> = std.os.args()
+    let state: u64 = std.num.parse_u64(args[0])?
+    let size: u64 = std.num.parse_u64(args[1])?
+    let kind: str = args[2]
+    let run: bool = args[3] != "gen"
+    let steps: u64 = 1 << 23
+
+    let data = Vec.new<u64>()
+    let index = Vec.new<u64>()
+    if kind == "chase" {
+        for i in 0..size {
+            data.push(i)
+        }
+        let i: u64 = size - 1
+        while i > 0 {
+            let j: u64 = next(mut state) % i
+            let a: u64 = data[i]
+            let b: u64 = data[j]
+            data[i] = b
+            data[j] = a
+            i -= 1
+        }
+    } else {
+        for _ in 0..size {
+            data.push(next(mut state) >> 8)
+        }
+        for _ in 0..steps {
+            index.push(next(mut state) % size)
+        }
+    }
+    if !run {
+        let last: u64 = data[size - 1]
+        std.sys.Stdio.write_out("gen $last\n")?
+    } else {
+        let check: u64 = 0
+        if kind == "chase" {
+            let at: u64 = 0
+            for _ in 0..steps {
+                at = data[at]
+                check = check.wrapping_mul(31).wrapping_add(at)
+            }
+        } else if kind == "gather" {
+            for round in 0u64..2u64 {
+                for i in 0..index.len() {
+                    check = check.wrapping_add(data[index[i]])
+                }
+                for i in 0..index.len() {
+                    let j: u64 = index[i]
+                    data[j] = i + round
+                }
+            }
+        } else {
+            let count = Vec.new<u64>()
+            for _ in 0..size {
+                count.push(0)
+            }
+            for _ in 0..2 {
+                for i in 0..index.len() {
+                    let bucket: u64 = data[index[i]] % size
+                    count[bucket] += 1
+                }
+            }
+            for i in 0..count.len() {
+                check = check.wrapping_mul(31).wrapping_add(count[i])
+            }
+        }
+        std.sys.Stdio.write_out("$check\n")?
+    }
+}

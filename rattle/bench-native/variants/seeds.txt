@@ -1,0 +1,11 @@
+# Ten seeds, chosen before the first measurement of the variants and the same for every language.
+11
+2026
+12648430
+3735928559
+271828182845
+314159265358
+1618033988749
+4294967291
+9223372036854775783
+17
