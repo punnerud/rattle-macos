@@ -2,6 +2,16 @@
   <img src="rattle/docs/assets/rattle-mpe.webp" width="390" alt="Rattle MPE">
 </p>
 
+<p align="center">
+  <b>AnTT 82.1%</b> · <b>Rust 8.5%</b> · <b>Rattle 6.9%</b> · Python 1.1% · Lean 0.7% · Shell 0.2% · Starlark 0.2% · C 0.1% · Assembly 0.1% · Agda 0.05% · JavaScript 0.02%<br>
+  <sub>Also a little HTML, Perl, Awk, SMT and Java. Bytes of code in this repository, with the parts from upstream and third parties, on 26 December 2026. GitHub's own bar leaves out AnTT and Rattle.</sub>
+</p>
+
+<p align="center">
+  <a href="https://punnerud.github.io/rattle-mpe/"><b>Try Rattle programs in your browser</b></a><br>
+  <sub>(WebAssembly: experimental, not verified)</sub>
+</p>
+
 # Rattle MPE
 
 **Rattle MPE is an independent project that builds on [Anthropic’s Rattle](https://github.com/anthropics/rattle)**. It runs natively on macOS
@@ -47,15 +57,22 @@ demo runs in a separate host. AnTT checks the [migration model](hotswap/README.m
 **[Trace a running program back to its code](rattle/tools/trace-back/README.md)** · Mark something on a program's page, get the
 code behind it, change it and swap it in. An experimental development tool, for programs written with its `traceable` crate.
 The Homebrew package has both tools as [`rattle-live` and `rattle-trace`](rattle/tools/trace-back/README.md#write-your-own-program).
+[`show-asm`](rattle/tools/show-asm/README.md) prints a function's source, MIR and ARM64 assembly. It's a viewing aid that checks nothing.
 
 **[Call Rattle from Python](rattle/tools/python/README.md)** · Build a Rattle file and call it with typed
 arguments. A panic becomes a Python exception. Risky calls can run in a separate process, or twice with
 the answers compared. The package `rattle-native` is experimental, and proves nothing unless you ask for it.
 
+**[Build for WebAssembly](rattle/tools/rattle-wasm/README.md)** · `rattle-wasm` builds a Rattle program as a module that runs
+under Node or in a browser page. Experimental, not verified. No threads or sockets. The generator comes from
+[RattleForge](https://github.com/raysaeed/RattleForge). [Try it in your browser](https://punnerud.github.io/rattle-mpe/).
+
 **[Notice flipped bits](rattle/library/redundant/README.md)** · Run a computation two or three times with the
 [`redundant`](rattle/library/redundant/README.md) library and compare the answers. The page lists what it can't catch.
 
 [Compare Apple Silicon ports](rattle/docs/MACOS-PORTS.md#apple-silicon-comparison) · Side-by-side table of installation, code generation, libraries and proof coverage.
+
+**Contributions are welcome**, as an [issue](https://github.com/punnerud/rattle-mpe/issues) or a pull request. Best of all is finished code with a test.
 
 ## Status
 

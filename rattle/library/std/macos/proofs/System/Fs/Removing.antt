@@ -13,6 +13,7 @@ from Rattle.core.specs.Lemmas.Steps.Listed {𝓁} use implementing_listed, may_m
 from Rattle.core.specs.Lemmas.Unsafe.Slices {𝓁} use
     decoded_length, slice_facts, slice_parts, slices_used
 use Rattle.core.specs.Lemmas.Written
+from RattleSpecs.SystemCalls use footprint_of, is_defined
 from Rattle.core.specs.Lemmas.Written use
     asked_possible, fact_among, from_io_asked, io_asked_possible
 use Rattle.core.types {𝓁} as core_types
@@ -82,32 +83,38 @@ from RattleTypes.Slice.Buffers {𝓁} use open_bytes
 from RattleTypes.Slice.References {𝓁} use ref_slice_out
 from RattleTyping.Givens {𝓁} use use_among
 from native.List use length
-from std.Bool use true
+from std.Bool use Bool, true
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none
+from std.Option use none, some
 from std.Path use ap, refl, subst, sym, ◌≡◌
 
--- `mkdirat` has the same one.
-abbrev on_a_path : Signature.CallSignature
-on_a_path = Signatures.named "unlinkat"
+-- The signatures of `unlinkat` and `mkdirat`, which differ only in the test of their arguments: `mkdirat`'s
+-- mode is a `mode_t`.
+abbrev testing : ((ℕ → ℕ) → Bool) → Signature.CallSignature
+testing may_pass =
+    Signature.returns_number
+      [ Signature.Parameter.takes_u32, Signature.Parameter.sends_string, Signature.Parameter.takes_u32 ]
+      may_pass (some 1)
 
 abbrev passed : Pointer → (path : List ℕ) (number : ℕ) → List Signature.Argument
 passed p path number = [ with_u32 0xfffffffe, sending_string p (length path), with_u32 number ]
 
-its_answer :
-    (call : Exchange) (answer : ℤ) → Signature.IsAnswer on_a_path call answer → IsAnswer answer
-its_answer _ (pos _) _ = tt
-its_answer _ (negsuc _) it = it
+its_answer : (may_pass : (ℕ → ℕ) → Bool)
+    (call : Exchange) (answer : ℤ) → Signature.IsAnswer (testing may_pass) call answer → IsAnswer answer
+its_answer _ _ (pos _) _ = tt
+its_answer _ _ (negsuc _) it = it
 
 mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
   path_rule {κ} : {c : Claim} (name : String) (number : ℕ) (why : Right {κ})
-      → CanCall name on_a_path
+      {may_pass : (ℕ → ℕ) → Bool}
+      → CanCall name (testing may_pass)
       → (F : Assertion) → F ⊢ rests_in_call c
       → (p : Pointer) (path : Sent)
         ⦃allowed : Allows c.fold
           (system_call name (operands_of S.declarations.target (passed p path.numbers number)))⦄
       → IsString path.numbers
       → Spells path.numbers path.bytes
+      → is_defined (testing may_pass) (footprint_of (passed p path.numbers number)) ≡ true
       → ((received : List (List ℕ)) (answer : ℤ)
           → why.MayHear (by_one_path name number path.numbers received answer))
       → Triple c
@@ -120,8 +127,8 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
                 bytes_at path.share p (length path.numbers) path.bytes
                 ∗ why.after (by_one_path name number path.numbers z.0 answer))
             ∗ F
-  path_rule {c} name number why can F rests p path is_string spelled may =
-      let it = called_with can (passed p path.numbers number) refl (is_not_empty is_string, tt) refl in
+  path_rule {c} name number why {may_pass} can F rests p path is_string spelled defined may =
+      let it = called_with can (passed p path.numbers number) refl (is_not_empty is_string, tt) defined in
       let sent : ℕ → Sent = λ _. path in
       let records =
         by_right it sent c.thread why can.stops λ _ received answer _. may received answer in
@@ -132,7 +139,7 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           λ answer. for_each λ z.
             let call = by_one_path name number path.numbers z.0 answer in
             choosing _ (z.0, ((z.2).1,
-                its_answer call answer (can.answers z.1 call (z.2).2)))
+                its_answer may_pass call answer (can.answers z.1 call (z.2).2)))
               (mono (first _ ⨾ first _) (first _))).beside
         F λ _. second _ ⨾ rests
 
@@ -194,10 +201,12 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
           have [] [ "token" ] itself
           have [ "bytes", "token" ] [ "ready" ] itself
           answer ← performing [ "ready", "thread" ] "after" refl (by_intrinsic refl) (
-              path_rule "unlinkat" flags why (fact (makes_system_call "unlinkat" on_a_path) refl)
+              path_rule "unlinkat" flags why
+                {may_pass = Signatures.test_of "unlinkat"}
+                (fact (makes_system_call "unlinkat" (Signatures.named "unlinkat")) refl)
                 (on_thread t) (may_rest B t suits (z.1).1) path_start
                 (record { share = xs.0; bytes = xs.1; numbers = path })
-                ⦃allowed = may_make_call B.wanted permitted "unlinkat" _ refl⦄ asked xs.2 λ _ _. tt)
+                ⦃allowed = may_make_call B.wanted permitted "unlinkat" _ refl⦄ asked xs.2 refl λ _ _. tt)
           have [ "after" ] [ "after", "thread" ] itself
           r ← obtain "after" itself
           let is_word = (r.1).0
@@ -281,10 +290,12 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
               (mono itself (from_io_asked λ _ h. h.0.0.io.1) ⨾ same why.before)
           have [ "bytes", "token" ] [ "ready" ] itself
           answer ← performing [ "ready", "thread" ] "after" refl (by_intrinsic refl) (
-              path_rule "unlinkat" flags why (fact (makes_system_call "unlinkat" on_a_path) refl)
+              path_rule "unlinkat" flags why
+                {may_pass = Signatures.test_of "unlinkat"}
+                (fact (makes_system_call "unlinkat" (Signatures.named "unlinkat")) refl)
                 (on_thread t) (may_rest B t suits (z.1).1) path_start
                 (record { share = xs.0; bytes = xs.1; numbers = path })
-                ⦃allowed = may_make_call B.wanted permitted "unlinkat" _ refl⦄ asked xs.2
+                ⦃allowed = may_make_call B.wanted permitted "unlinkat" _ refl⦄ asked xs.2 refl
                 λ received answer. (refl,
                   may_call ghost so_far Is (by_one_path "unlinkat" flags path received answer) refl refl))
           have [ "after" ] [ "after", "thread" ] itself
@@ -383,10 +394,12 @@ mod _ ⦃R : Resources⦄ ⦃S : Setting⦄ where
               (mono itself (from_io_asked λ _ h. h.0.0.io.1) ⨾ same why.before)
           have [ "bytes", "token" ] [ "ready" ] itself
           answer ← performing [ "ready", "thread" ] "after" refl (by_intrinsic refl) (
-              path_rule "mkdirat" 0x1ff why (fact (makes_system_call "mkdirat" on_a_path) refl)
+              path_rule "mkdirat" 0x1ff why
+                {may_pass = Signatures.test_of "mkdirat"}
+                (fact (makes_system_call "mkdirat" (Signatures.named "mkdirat")) refl)
                 (on_thread t) (may_rest B t suits (z.1).1) path_start
                 (record { share = xs.0; bytes = xs.1; numbers = path })
-                ⦃allowed = (z.1).2 (system_call "mkdirat" _) tt⦄ asked xs.2
+                ⦃allowed = (z.1).2 (system_call "mkdirat" _) tt⦄ asked xs.2 refl
                 λ received answer. (refl,
                   may_call ghost so_far Is (by_one_path "mkdirat" 0x1ff path received answer) refl refl))
           have [ "after" ] [ "after", "thread" ] itself

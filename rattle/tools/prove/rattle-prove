@@ -754,8 +754,7 @@ compile_runtime() {
 # With --objects or --no-link it only writes that MIR, and the sources are compiled after it.
 verdict_output=$output
 if [ "$target" = aarch64-macos ] && ! contains --mir "${verdict_options[*]-}"; then
-  # A verdict's own program has the runtime that names no calls of macOS, so such a program is linked from the MIR.
-  if [ -n "$objects_list" ] || [ $no_link = 1 ] || [ ${#system_words[@]} != 0 ]; then
+  if [ -n "$objects_list" ] || [ $no_link = 1 ]; then
     verdict_output=$output.mir
     verdict_options+=(--mir)
   else
@@ -771,6 +770,8 @@ run "$program" verdict --crate-name "$program" ${libraries[@]+"${libraries[@]}"}
   ${system_words[@]+"${system_words[@]}"} "${theorems[@]}"
 if [ "$verdict_output" = "$output" ]; then
   say "$program: the verdict holds; wrote $output"
+  [ "$target" != aarch64-macos ] || [ "$output" = /dev/null ] || contains --mir "${verdict_options[*]-}" ||
+    say "$program: the linker that wrote this file isn't covered by a theorem yet (rattle/docs/STATUS.md, 7.5)"
   [ "$target" != aarch64-macos ] || [ "$output" = /dev/null ] || contains --mir "${verdict_options[*]-}" || {
     if contains -O3 "${verdict_options[*]-}"; then say "$program: O3, Quick and the baseline generator made this program"
     else say "$program: the baseline generator made this program"; fi
@@ -842,6 +843,7 @@ if "$rattle" --help 2> /dev/null | grep -q -- '--executable'; then
   run "$program" link --unproved --crate-name "$program" --output "$output" --threads "$threads" "${target_words[@]}" \
     --executable --native-object "$c_dir/shim.o" --native-object "$c_dir/threads.o" ${link_options[@]+"${link_options[@]}"} \
     ${link_system[@]+"${link_system[@]}"} "${objects[@]}"
+  say "$program: the linker that wrote this file isn't covered by a theorem yet (rattle/docs/STATUS.md, 7.5)"
 else
   # An older rattle writes the program's Mach-O object, and Apple's linker makes the executable (P3.9).
   run "$program" link --unproved --crate-name "$program" --output "$work/$program.o" --threads "$threads" "${target_words[@]}" \

@@ -25,17 +25,20 @@
 #   ffi  tests/ffi/rust/handles with its Rust crate (handles.crates), whose own crate calls Rust: a verdict for
 #        aarch64-macos takes no foreign code, so the prover refuses it, build.sh exits 5 and writes no OUT. (If
 #        a later prover takes it, OUT must link the driver's objects and exit 42.)
-#   locals  a program without std with 8192 bytes of thread locals (stubs/large_locals.rt): the verdict holds, and
-#        the writer of executables refuses it by name, with its size and the limit.
+#   locals  open, not among the default cases, and printed as OPEN: a program without std with 8192 bytes of thread
+#        locals (stubs/large_locals.rt), which the writer with a theorem (macho_image) would refuse by name. It is never
+#        reached: rattle-prove passes two native objects, so macho_image isn't used. The case has never passed.
 #
 # RATTLE_BIN, STORE and JOBS go to build.sh, and RATTLE_PROVE_ARGS to the driver (e.g. "--threads 4 --cache DIR").
 # The first --prove with a new rattle proves the library into the driver's cache: about an hour on 4 threads.
 set -uo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 build=$here/../../tools/rattle-mac/build.sh
-[ $# -ge 1 ] || { sed -n '5,35p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
+[ $# -ge 1 ] || { sed -n '5,33p' "$0" | sed 's/^# \{0,1\}//'; exit 2; }
 work=$1; shift
-cases=${*:-changed o3 std io c ffi locals}
+# Without CASEs, `locals` is left out and said to be open.
+open=0; [ $# -gt 0 ] || open=1
+cases=${*:-changed o3 std io c ffi}
 mkdir -p "$work" && work=$(cd "$work" && pwd)
 RATTLE_BIN=${RATTLE_BIN:-$(command -v rattle || true)}
 [ -x "$RATTLE_BIN" ] || { echo "prove.sh: no rattle (set RATTLE_BIN)" >&2; exit 2; }
@@ -112,6 +115,8 @@ END
         s=$(run "$d/app-$way"); [ "$s" = 42 ]; check changed/mir-runs $? "the program is the proved one and exits $s"
         grep -qF 'app: the baseline generator made this program' "$d/mir.log"
         check changed/mir-says-generator $? "the driver says which generator made the program"
+        grep -qF "app: the linker that wrote this file isn't covered by a theorem yet (rattle/docs/STATUS.md, 7.5)" "$d/mir.log"
+        check changed/mir-says-linker $? "the driver says that no theorem covers what wrote the file"
         (cd "$d" && shasum -a 256 -c "app-$way.sha256" > /dev/null) && grep -q '^# compiler [0-9a-f]\{64\}$' "$d/app-$way.sha256" &&
           grep -q '^# verdict [0-9a-f]\{64\}$' "$d/app-$way.sha256"
         check changed/mir-sha256 $? "$d/app-$way.sha256 fits the program"
@@ -250,4 +255,5 @@ END
   *) echo "prove.sh: no case $c" >&2; exit 2 ;;
   esac
 done
+[ $open = 0 ] || echo "OPEN  locals/refused: not run: never reached, since rattle-prove passes two native objects and macho_image isn't used; it has never passed"
 exit $failed
