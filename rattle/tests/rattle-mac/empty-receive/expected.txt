@@ -9,6 +9,12 @@ then: 5
 read: 0
 read_vectored: 0
 then: 4
+folder: IsADirectory
+folder, vectored: IsADirectory
+write-only: Uncategorized
+file: 0
+folder, shared: IsADirectory
+write-only, shared: Uncategorized
 stream, none there: 0
 stream: 0
 stream

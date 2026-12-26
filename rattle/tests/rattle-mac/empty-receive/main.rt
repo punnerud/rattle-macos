@@ -54,6 +54,17 @@ fn main() -> io::Result<()> {
     show("read_vectored", file.read_vectored(&mut [IoSliceMut::new(&mut []), IoSliceMut::new(&mut [])]));
     show("then", receiver.recv(&mut room));
 
+    // An empty read still says what is wrong with a file.
+    let mut folder = File::open(".")?;
+    show("folder", folder.read(&mut []));
+    show("folder, vectored", folder.read_vectored(&mut [IoSliceMut::new(&mut [])]));
+    let mut written = File::create("empty-read.txt")?;
+    written.write_all(b"text")?;
+    show("write-only", written.read(&mut []));
+    show("file", File::open("empty-read.txt")?.read(&mut []));
+    show("folder, shared", (&folder).read(&mut []));
+    show("write-only, shared", (&written).read(&mut []));
+
     let listener = TcpListener::bind("127.0.0.1:0")?;
     let mut writer = TcpStream::connect(listener.local_addr()?)?;
     let (mut reader, _) = listener.accept()?;

@@ -218,9 +218,8 @@ A module that isn't proved yet is named in `macos/unproved` and is empty in the 
 The Mac offers at most 0x7fff_f000 bytes to one read or write: std's own limit, since macOS refuses a count above
 `INT_MAX`.
 
-On the Mac, a `File`'s `read` or `read_vectored` into no room gives `Ok(0)` without asking the system, so it gives no
-error, such as `EISDIR` for a folder or `EBADF` for a file that is only open for writing. macOS would throw a waiting
-datagram away there if the file is a socket, and asking what the file is would be a call that reading doesn't allow.
+On the Mac, a `File`'s `read` or `read_vectored` into no room asks `fstat` what the file is, since macOS would throw a
+socket's waiting datagram away, and gives `Ok(0)` for a socket. A `&File` and an `Arc<File>` do the same.
 
 On the Mac, the raw `std::os::macos::{fchmod, fchmodat, mkdirat}` ask for a mode of at most 16 bits, the width of
 `mode_t`; the functions of `std::fs` cut a larger one off, as Rust's std does.
