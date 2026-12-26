@@ -44,6 +44,7 @@ pub mod Strings
 pub mod Tying
 pub mod Pointing
 pub mod Joining
+pub mod LinkerFacts
 pub mod Composed
 pub mod Piecing
 pub mod WordCheck

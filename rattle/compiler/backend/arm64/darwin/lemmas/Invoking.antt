@@ -121,18 +121,18 @@ mod _ (image : Image) (at : Placement) (has_code : HasCode image at.image)
               has_ram = done.1;
             }))
 
--- `calls_main`'s words: `SUB X4, X4, #8`, `ADR X9` to the word after them, `SWPAL X9, X10, [X4]`, `BR X0`.
+-- `calls_main`'s words: `SUB X4, X4, #24`, `ADR X9` to the word after them, `SWPAL X9, X10, [X4]`, `BR X0`.
 abbrev pub calls_words : List ℕ
-calls_words = [ 0xD1002084, 0x10000069, 0xF8E9808A, 0xD61F0000 ]
+calls_words = [ 0xD1006084, 0x10000069, 0xF8E9808A, 0xD61F0000 ]
 
--- The eight bytes below a region's end are in it.
+-- Eight bytes within a region are in it.
 pub top_in_region : (end size a address : ℕ)
     → in_range (range a 8) address ≡ true
-    → (a + 8 ≡ end) × (8 ≤ size) × (size ≤ end)
+    → (a + 8 ≤ end) × (end ≤ a + size) × (size ≤ end)
     → in_range (range (end - size) size) address ≡ true
 unfolding in_range end_of
-top_in_region end size a address inside (is_top, room, fits) =
-    grind_qf only (inside, is_top, room, fits)
+top_in_region end size a address inside (is_below, room, fits) =
+    grind_qf only (inside, is_below, room, fits)
 
 -- The chip's store and the small machine's are the same.
 same_stored : (count address word : ℕ) (bytes : ℕ → ℕ) (a : ℕ)

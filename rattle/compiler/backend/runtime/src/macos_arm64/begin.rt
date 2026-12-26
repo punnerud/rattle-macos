@@ -373,13 +373,14 @@ pub fn fills_pointers() -> Words
 }
 
 /// `main`, whose address is in x0, entered with where it returns at the top of its stack (x4), by a `SWPAL`, so
-/// that no store of the start's is still waiting then.
+/// that no store of the start's is still waiting then. `main`'s stack ends 16 bytes below the copy of the
+/// arguments: the byte at its end counts as `main`'s, so nothing else may begin there.
 pub fn calls_main() -> Words
     ensures { IsWhole result × (view result ≡ spec.calls_main) }
 {
     let mut w = Words::new();
     let back = w.label();
-    w.put(runtime_words::sub_imm(4, 4, 8));
+    w.put(runtime_words::sub_imm(4, 4, 24));
     w.jump(Jump::Adr(9), back);
     w.put(runtime_words::swpal(9, 10, 4));
     w.put(runtime_words::br(0));
