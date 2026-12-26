@@ -211,7 +211,7 @@ unknown _ Flag.sf = tt
 unknown _ Flag.of = tt
 
 pub half_registers : (sets : Bool) (m : Reg)
-    → Sound sets (plain_op (Op.Wide WideOp.Div Size.S32 (Rm.Reg m))) (all_wide_words WideOp.Div Size.S32 (Rm.Reg m))
+    → Sound sets (plain_op (Op.Wide WideOp.Div Size.S32 (Rm.Reg m))) (all_wide_words sets WideOp.Div Size.S32 (Rm.Reg m))
 half_registers sets m = record {
   does = λ host image here next code same site readable writable low core cpu after well shown ran.
       let (is_ours, is) = guarded (is_ours m.n) _ code same in

@@ -8,7 +8,7 @@ from Rattle.arm64_performs.specs.Forms.Products use multiply_wide_words
 from Rattle.assembler.specs.Encoding use three_registers
 from Rattle.x64.types use Rm, WideOp
 from Rattle.machine.types use Size
-from std.Bool use cond
+from std.Bool use Bool, cond
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 
@@ -26,7 +26,7 @@ long_divide_words m =
       three_registers 0xAA000000 17 31 m, 0xD2800810, 0xBA000000, 0xBA020042, 0xFA513042, 0x54000043, 0xCB110042,
       0xD1000610, 0xB5FFFF50, 0xBA000000 ]
 
-abbrev pub all_wide_words : WideOp → Size → Rm → Option (List ℕ)
-all_wide_words WideOp.Div Size.S32 (Rm.Reg m) = cond (is_ours m.n) (some (half_divide_words m.n)) none
-all_wide_words WideOp.Div Size.S64 (Rm.Reg m) = cond (is_ours m.n) (some (long_divide_words m.n)) none
-all_wide_words op s src = multiply_wide_words op s src
+abbrev pub all_wide_words : (sets : Bool) → WideOp → Size → Rm → Option (List ℕ)
+all_wide_words _ WideOp.Div Size.S32 (Rm.Reg m) = cond (is_ours m.n) (some (half_divide_words m.n)) none
+all_wide_words _ WideOp.Div Size.S64 (Rm.Reg m) = cond (is_ours m.n) (some (long_divide_words m.n)) none
+all_wide_words sets op s src = multiply_wide_words sets op s src

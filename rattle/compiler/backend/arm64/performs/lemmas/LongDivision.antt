@@ -200,7 +200,7 @@ long_is_sound sets m = record {
 }
 
 pub all_wide_are_sound : (sets : Bool) (op : WideOp) (s : Size) (src : Rm)
-    → Sound sets (plain_op (Op.Wide op s src)) (all_wide_words op s src)
+    → Sound sets (plain_op (Op.Wide op s src)) (all_wide_words sets op s src)
 all_wide_are_sound sets WideOp.Div Size.S32 (Rm.Reg m) = half_registers sets m
 all_wide_are_sound sets WideOp.Div Size.S32 (Rm.Mem place) = wide_products_are_sound sets WideOp.Div Size.S32 (Rm.Mem place)
 all_wide_are_sound sets WideOp.Div Size.S64 (Rm.Reg m) = long_is_sound sets m

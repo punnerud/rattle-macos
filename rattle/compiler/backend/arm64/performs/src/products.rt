@@ -7,7 +7,8 @@ ghost { from Rattle.arm64_performs.specs.Forms.Integers use with_constant };
 ghost { from Rattle.arm64_performs.specs.Forms.Memory use size_log };
 ghost {
     from Rattle.arm64_performs.specs.Forms.Products use
-        held_words, multiply_by_words, multiply_wide_words, multiply_words, signed_words, wide_words
+        held_product_words, held_words, low_words, multiply_by_words, multiply_wide_words, multiply_words, product_words,
+        signed_words, wide_product_words
 };
 ghost { from Rattle.arm64_performs.specs.Spelled use AreAll, AreListed, Listed };
 ghost { from Rattle.machine.specs.Sizes use size };
@@ -22,6 +23,9 @@ use machine::{Reg, Size};
 use x64::{Rm, WideOp};
 
 const ROOM: u32 = 0xFA5F03E1;
+/// `MUL`, and `MOV Xd, Xm`.
+const MUL: u32 = 0x9B007C00;
+const MOV: u32 = 0xAA000000;
 
 fn signed(s: Size, d: u32, h: u32, n: u32, m: u32) -> Words
     requires { (d < 32) × (h < 32) × (n < 32) × (m < 32) }
@@ -45,6 +49,25 @@ fn signed(s: Size, d: u32, h: u32, n: u32, m: u32) -> Words
     }
 }
 
+/// The product alone, for where no flag is read after it.
+fn low(s: Size, d: u32, h: u32, n: u32, m: u32) -> Words
+    requires { (d < 32) × (h < 32) × (n < 32) × (m < 32) }
+    ensures { Listed (Option.some result) (Option.some (low_words s d h n m)) }
+{
+    match s {
+        Size::S64 => Words { count: 1, a: registers(MUL, d, n, m), b: 0, c: 0, d: 0 },
+        Size::S32 => Words { count: 2, a: registers(MUL, h, n, m), b: registers(0xD3407C00, d, h, 0), c: 0, d: 0 },
+    }
+}
+
+/// With `sets`, CF and OF are read later.
+fn product(sets: bool, s: Size, d: u32, h: u32, n: u32, m: u32) -> Words
+    requires { (d < 32) × (h < 32) × (n < 32) × (m < 32) }
+    ensures { Listed (Option.some result) (Option.some (product_words sets s d h n m)) }
+{
+    if sets { signed(s, d, h, n, m) } else { low(s, d, h, n, m) }
+}
+
 fn log(s: Size) -> u32
     ensures { result ≡ size_log s }
 {
@@ -54,12 +77,12 @@ fn log(s: Size) -> u32
     }
 }
 
-pub(crate) fn multiply(s: Size, dst: Reg, src: &Rm) -> Option<Long>
-    ensures { AreListed result (multiply_words s dst src.now) }
+pub(crate) fn multiply(sets: bool, s: Size, dst: Reg, src: &Rm) -> Option<Long>
+    ensures { AreListed result (multiply_words sets s dst src.now) }
 {
     match src {
-        Rm::Reg { reg } => alone(if dst.n < 16 && reg.n < 16 { Some(signed(s, dst.n, 16, dst.n, reg.n)) } else { None }),
-        Rm::Mem { mem } => after(log(s), mem, if dst.n < 16 { Some(signed(s, dst.n, 16, dst.n, 17)) } else { None }),
+        Rm::Reg { reg } => alone(if dst.n < 16 && reg.n < 16 { Some(product(sets, s, dst.n, 16, dst.n, reg.n)) } else { None }),
+        Rm::Mem { mem } => after(log(s), mem, if dst.n < 16 { Some(product(sets, s, dst.n, 16, dst.n, 17)) } else { None }),
     }
 }
 
@@ -80,6 +103,14 @@ fn held(s: Size, d: u32) -> Words
     }
 }
 
+/// The product of X17 and X16, with flags only if `sets`.
+fn held_product(sets: bool, s: Size, d: u32) -> Words
+    requires { d < 16 }
+    ensures { Listed (Option.some result) (Option.some (held_product_words sets s d)) }
+{
+    if sets { held(s, d) } else { low(s, d, 17, 17, 16) }
+}
+
 /// What multiplies by the constant, whose words come first.
 fn by_constant(value: u64, own: Words) -> Option<Long>
     requires { (1 ≤ own.count) × (own.count ≤ 4) }
@@ -94,45 +125,45 @@ fn factor(s: Size, imm: i32) -> u64
     if let Size::S64 = s { pattern(imm) } else { imm.cast_unsigned() as u64 }
 }
 
-fn from_register(s: Size, d: Reg, n: Reg, value: u64) -> Option<Long>
+fn from_register(sets: bool, s: Size, d: Reg, n: Reg, value: u64) -> Option<Long>
     requires { ltb value (2 ^ bits (size s)) ≡ true }
     ensures {
         AreListed result (cond (is_ours d.n && is_ours n.n && ltb value (2 ^ bits (size s)))
-          (with_constant value (Option.some (signed_words s d.n 17 n.n 16))) Option.none)
+          (with_constant value (Option.some (product_words sets s d.n 17 n.n 16))) Option.none)
     }
 {
     if d.n >= 16 || n.n >= 16 {
         return None;
     }
-    by_constant(value, signed(s, d.n, 17, n.n, 16))
+    by_constant(value, product(sets, s, d.n, 17, n.n, 16))
 }
 
-fn from_memory(s: Size, d: Reg, value: u64) -> Option<Long>
+fn from_memory(sets: bool, s: Size, d: Reg, value: u64) -> Option<Long>
     requires { ltb value (2 ^ bits (size s)) ≡ true }
     ensures {
         AreListed result (cond (is_ours d.n && ltb value (2 ^ bits (size s)))
-          (with_constant value (Option.some (held_words s d.n))) Option.none)
+          (with_constant value (Option.some (held_product_words sets s d.n))) Option.none)
     }
 {
     if d.n >= 16 {
         return None;
     }
-    by_constant(value, held(s, d.n))
+    by_constant(value, held_product(sets, s, d.n))
 }
 
-pub(crate) fn multiply_by(s: Size, dst: Reg, src: &Rm, imm: i32) -> Option<Twice>
-    ensures { AreAll result (multiply_by_words s dst src.now imm) }
+pub(crate) fn multiply_by(sets: bool, s: Size, dst: Reg, src: &Rm, imm: i32) -> Option<Twice>
+    ensures { AreAll result (multiply_by_words sets s dst src.now imm) }
 {
     let value = factor(s, imm);
     match src {
-        Rm::Reg { reg } => once(from_register(s, dst, *reg, value)),
-        Rm::Mem { mem } => after_long(log(s), mem, from_memory(s, dst, value)),
+        Rm::Reg { reg } => once(from_register(sets, s, dst, *reg, value)),
+        Rm::Mem { mem } => after_long(log(s), mem, from_memory(sets, s, dst, value)),
     }
 }
 
 fn wide(m: u32) -> Words
     requires { m < 32 }
-    ensures { Listed (Option.some result) (Option.some (wide_words m)) }
+    ensures { Listed (Option.some result) (Option.some (wide_product_words true m)) }
 {
     Words {
         count: 4,
@@ -143,14 +174,35 @@ fn wide(m: u32) -> Words
     }
 }
 
-pub(crate) fn multiply_wide(op: WideOp, s: Size, src: &Rm) -> Option<Long>
-    ensures { AreListed result (multiply_wide_words op s src.now) }
+/// The same without flags.
+fn wide_low(m: u32) -> Words
+    requires { m < 32 }
+    ensures { Listed (Option.some result) (Option.some (wide_product_words false m)) }
+{
+    Words {
+        count: 3,
+        a: registers(0x9BC07C00, 16, 0, m),
+        b: registers(MUL, 0, 0, m),
+        c: registers(MOV, 2, 31, 16),
+        d: 0,
+    }
+}
+
+fn wide_product(sets: bool, m: u32) -> Words
+    requires { m < 32 }
+    ensures { Listed (Option.some result) (Option.some (wide_product_words sets m)) }
+{
+    if sets { wide(m) } else { wide_low(m) }
+}
+
+pub(crate) fn multiply_wide(sets: bool, op: WideOp, s: Size, src: &Rm) -> Option<Long>
+    ensures { AreListed result (multiply_wide_words sets op s src.now) }
 {
     let (WideOp::Mul, Size::S64) = (op, s) else {
         return None;
     };
     match src {
-        Rm::Reg { reg } => alone(if reg.n < 16 { Some(wide(reg.n)) } else { None }),
-        Rm::Mem { mem } => after(3, mem, Some(wide(17))),
+        Rm::Reg { reg } => alone(if reg.n < 16 { Some(wide_product(sets, reg.n)) } else { None }),
+        Rm::Mem { mem } => after(3, mem, Some(wide_product(sets, 17))),
     }
 }

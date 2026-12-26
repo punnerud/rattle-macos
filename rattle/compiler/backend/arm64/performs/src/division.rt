@@ -11,8 +11,8 @@ use machine::Size;
 use x64::{Rm, WideOp};
 
 /// Every operation of two registers' width, products too.
-pub(crate) fn wide(op: WideOp, s: Size, src: &Rm) -> Option<Twice>
-    ensures { AreAll result (all_wide_words op s src.now) }
+pub(crate) fn wide(sets: bool, op: WideOp, s: Size, src: &Rm) -> Option<Twice>
+    ensures { AreAll result (all_wide_words sets op s src.now) }
 {
     match (op, s, src) {
         (WideOp::Div, Size::S32, Rm::Reg { reg }) => {
@@ -47,6 +47,6 @@ pub(crate) fn wide(op: WideOp, s: Size, src: &Rm) -> Option<Twice>
                 },
             })
         }
-        _ => once(multiply_wide(op, s, src)),
+        _ => once(multiply_wide(sets, op, s, src)),
     }
 }

@@ -10,7 +10,7 @@ ghost {
 ghost { from Rattle.arm64_performs.specs.Flowing use consults };
 ghost { from Rattle.x64.specs.Flags use tested as tests };
 
-use x64::{AluOp, BitsOp, Cond, Inst, Op, Rm, ShiftOp, SyncOp, ThreeOp, UnaryOp};
+use x64::{AluOp, BitsOp, Cond, Inst, Op, Rm, ShiftOp, SyncOp, ThreeOp, UnaryOp, WideOp};
 
 /// Some of the flags.
 #[derive(Clone, Copy)]
@@ -97,11 +97,9 @@ fn after_operation(sets: bool, op: &Op) -> After
         Op::Alu { op, .. } | Op::AluTo { op, .. } | Op::AluImm { op, .. } => {
             set_if(sets || matches!(op, AluOp::Cmp), INTEGERS)
         }
-        Op::Test { .. }
-        | Op::TestImm { .. }
-        | Op::Imul { .. }
-        | Op::ImulImm { .. }
-        | Op::Wide { .. } => set_if(true, INTEGERS),
+        // A product has words without flags, which are shorter.
+        Op::Imul { .. } | Op::ImulImm { .. } | Op::Wide { op: WideOp::Mul, .. } => set_if(sets, INTEGERS),
+        Op::Test { .. } | Op::TestImm { .. } | Op::Wide { .. } => set_if(true, INTEGERS),
         Op::Unary { op, .. } => match op {
             UnaryOp::Neg => set_if(sets, INTEGERS),
             UnaryOp::Not | UnaryOp::Swap => KEPT,

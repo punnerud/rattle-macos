@@ -6,6 +6,13 @@ mod Words {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌^◌
 from Rattle.assembler.specs.Lemmas.Words use length-words
 use Rattle.flat.crate.needs {𝓁} as goal
+from Rattle.arm64_performs.specs.Forms.Common use after_integers
+from Rattle.arm64_performs.specs.Words use operation_origin
+from Rattle.flat.specs.Internal.Writing.Forms use wide_of
+from Rattle.machine.types use Size
+from RattleGenerated.Prelude use true
+from Rattle.x64.types use Op-Type as Op, Rm, WideOp
+from package.X86.State.Control use Flag
 from Rattle.flat.specs.Lemmas.Writing.Encoding.Putting use
     adds_formed, adds_line, adds_refused, as_word, puts_words
 from Rattle.flat.specs.Lemmas.Writing.Encoding.Forms.Rights use count_right, extension_right, shift_by_right, shift_right, sync_right
@@ -76,10 +83,17 @@ encode-words-swap_bytes-returns known = λ _.
     adds_formed (rw (known.width.ensures.value, known.reg.ensures.value) at known.plain.ensures.value)
       (keeps_flags _ (λ _. refl) refl)
 
+-- With `sets` true a wide operation leaves the flags of an integer operation, whichever it is.
+wide_sets : (op : WideOp) (s : Size) (src : Rm) (f : Flag) → operation_origin true (Op.Wide op s src) f ≡ after_integers f
+wide_sets WideOp.Mul _ _ _ = refl
+wide_sets WideOp.Div _ _ _ = refl
+wide_sets WideOp.Idiv _ _ _ = refl
+wide_sets WideOp.Imul _ _ _ = refl
+
 pub encode-words-wide-returns : goal.encode-words-wide-returns-goal
 encode-words-wide-returns known = λ _. 
     adds_formed (rw (known.wide.ensures.value, known.size.ensures.value, known.rm.ensures.value) at known.plain.ensures.value)
-      (sets_flags _ (λ _. refl) refl)
+      (sets_flags _ (wide_sets (wide_of known.args.operator) _ _) refl)
 
 pub encode-words-release-returns : goal.encode-words-release-returns-goal
 encode-words-release-returns known = λ _. 

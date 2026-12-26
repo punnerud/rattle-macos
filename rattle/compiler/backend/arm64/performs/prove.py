@@ -1229,6 +1229,35 @@ WRONG = [
          "          rw (left, right)",
          "(0 + reg now.registers 16 * reg now.registers 16) ≡ a * b % 2 ^ 64 =\n"
          "          rw right")], None, "arm64_performs contracts"),
+    ("a product is written without flags that are read", PRODUCT_CODE,
+        "if sets { signed(s, d, h, n, m) } else { low(s, d, h, n, m) }", "low(s, d, h, n, m)", "arm64_performs theorem"),
+    ("the short words of a product are said to set the flags", WORDS_FOR, [
+        (WORDS_FOR, "operation_origin sets (Op.Imul _ _ _) f = cond sets (after_integers f) Origin.lost",
+         "operation_origin _ (Op.Imul _ _ _) f = after_integers f"),
+        (lemma("Products"), "origin sets it f ≡ cond sets (after_integers f) Origin.lost)", "origin sets it f ≡ after_integers f)"),
+        (lemma("Products"), "is_set {host = host} {sets = sets} {loud = sets}", "is_set {host = host} {sets = sets} {loud = true}")],
+        None, "arm64_performs contracts"),
+    ("a wide product writes RAX before the upper half is made", PRODUCTS, [
+        (form("Products"), "[ three_registers 0x9BC07C00 16 0 m, three_registers 0x9B007C00 0 other_factor m, three_registers 0xAA000000 2 31 16 ]",
+         "[ three_registers 0x9B007C00 0 other_factor m, three_registers 0x9BC07C00 16 0 m, three_registers 0xAA000000 2 31 16 ]"),
+        (lemma("Products"), """        high_unsigned_goes now pc is_at is_aligned 16 0 m (omega only small) first λ one wrote.
+        let high_is : reg one.registers 16 ≡ high =
+          wrote_here wrote (omega only [], rw (left, right) small_high) ∙ rw (left, right) refl in
+        let one_at : one.registers.pc ≡ pc + 4 = omega only (wrote.goes_on.0, is_at, ends_at, is_low) in
+        on (low_goes one (pc + 4) one_at (omega only is_aligned) 0 other_factor m (omega only small) second λ two writes.
+        let product : wrap (0 + reg one.registers 0 * reg one.registers m) ≡ first_factor * b % 2 ^ 64 =
+          rw (wrote_apart 0 wrote omega refl, wrote_apart m wrote small.0 small.1, left, right) (ap (◌% 2 ^ 64) (zero-add _)) in
+        let high_still : reg two.registers 16 ≡ high = wrote_apart 16 writes omega refl ∙ high_is in""",
+         """        low_goes now pc is_at is_aligned 0 other_factor m (omega only small) first λ one wrote.
+        let one_at : one.registers.pc ≡ pc + 4 = omega only (wrote.goes_on.0, is_at, ends_at, is_low) in
+        on (high_unsigned_goes one (pc + 4) one_at (omega only is_aligned) 16 0 m (omega only small) second λ two writes.
+        let high_is : reg two.registers 16 ≡ high =
+          wrote_here writes (omega only [], high_small (reg one.registers 0) (reg one.registers m) (reg_fits one.registers 0, reg_fits one.registers m)) in
+        let product : wrap (0 + reg now.registers 0 * reg now.registers m) ≡ first_factor * b % 2 ^ 64 =
+          rw (left, right) (ap (◌% 2 ^ 64) (zero-add _)) in
+        let high_still : reg two.registers 16 ≡ high = high_is in""")], None, "arm64_performs contracts"),
+    ("the constant of the flagless multiply is written another way (control)", PRODUCT_CODE,
+        "const MOV: u32 = 0xAA000000;", "const MOV: u32 = 0xAA00_0000;", None),
     ("the encoder multiplies the wrong register", PRODUCT_CODE, "registers(0x9B007C00, d, n, m)", "registers(0x9B007C00, d, n, n)", "arm64_performs theorem"),
     ("the encoder writes JB for JAE", BRANCH_CODE, "Cond::Ae => 2,", "Cond::Ae => 3,", "arm64_performs theorem"),
     ("the encoder jumps a word too far", BRANCH_CODE, "(to + 0x10000000 - at) / 4", "(to + 0x10000004 - at) / 4", "arm64_performs theorem"),

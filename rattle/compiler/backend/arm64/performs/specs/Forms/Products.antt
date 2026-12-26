@@ -2,6 +2,10 @@
 
 -- Multiplication. After it CF and OF say whether the product had room, which A64 has no single instruction for: the words
 -- compare the upper half with what it is if there was room, and set the flags from that. ZF and SF are undefined on x86.
+-- Where `sets` is false, the product alone is written, and nothing says what CF and OF are then: `operation_origin` has them
+-- as lost. No line may read them after it: the pass that writes the words chooses `sets` with `flags::passes`, whose
+-- result is `Passing`, which lets the next line read a flag only if the words set it, or keep it. `PassesFlags` says the
+-- same of the bytes.
 
 from Prim.Native.Nat use ℕ, ◌^◌
 from Rattle.arm64_performs.specs.Forms.Common use is_ours
@@ -15,7 +19,7 @@ from Rattle.x64.types use Rm, WideOp
 from RattleIntegers.Integer use ℤ
 from RattleLemmas.Widths use bits, of_ℤ
 from native.Bool use ltb
-from std.Bool use cond, ◌&&◌
+from std.Bool use Bool, cond, false, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Option use Option, none, some
 
@@ -42,9 +46,20 @@ signed_words Size.S64 d h n m =
 signed_words Size.S32 d h n m =
     [ three_registers 0x9B207C00 h n m, three_registers 0xEB20C000 31 h h, room_word, low_word d h ]
 
-abbrev pub multiply_words : Size → Reg → Rm → Option (List ℕ)
-multiply_words s d (Rm.Reg n) = cond (is_ours d.n && is_ours n.n) (some (signed_words s d.n 16 d.n n.n)) none
-multiply_words s d (Rm.Mem place) = fetched (size_log s) place (cond (is_ours d.n) (some (signed_words s d.n 16 d.n 17)) none)
+-- `MUL Xd, Xn, Xm`. For 32 bits `MUL Xh, Xn, Xm` and `UXTW Xd, Wh`, which clears the upper half.
+abbrev pub low_words : Size → (d h n m : ℕ) → List ℕ
+low_words Size.S64 d _ n m = [ three_registers 0x9B007C00 d n m ]
+low_words Size.S32 d h n m = [ three_registers 0x9B007C00 h n m, low_word d h ]
+
+-- Where `sets`, CF and OF are read later.
+abbrev pub product_words : (sets : Bool) → Size → (d h n m : ℕ) → List ℕ
+product_words true s d h n m = signed_words s d h n m
+product_words false s d h n m = low_words s d h n m
+
+abbrev pub multiply_words : (sets : Bool) → Size → Reg → Rm → Option (List ℕ)
+multiply_words sets s d (Rm.Reg n) = cond (is_ours d.n && is_ours n.n) (some (product_words sets s d.n 16 d.n n.n)) none
+multiply_words sets s d (Rm.Mem place) =
+    fetched (size_log s) place (cond (is_ours d.n) (some (product_words sets s d.n 16 d.n 17)) none)
 
 -- The product of X17 and X16, where the upper half of 128 bits goes in X17. So the lower half comes first.
 abbrev pub held_words : Size → (d : ℕ) → List ℕ
@@ -52,16 +67,20 @@ held_words Size.S64 d =
     [ three_registers 0x9B007C00 d 17 16, signed_high_word 17 17 16, sign_word 17 d, room_word ]
 held_words Size.S32 d = signed_words Size.S32 d 17 17 16
 
+abbrev pub held_product_words : (sets : Bool) → Size → (d : ℕ) → List ℕ
+held_product_words true s d = held_words s d
+held_product_words false s d = low_words s d 17 17 16
+
 -- The constant is in X16, and has no more bits than the operation. An operand in memory is loaded into X17 before it.
-abbrev pub multiply_by_words : Size → Reg → Rm → ℤ → Option (List ℕ)
-multiply_by_words s d (Rm.Reg n) z =
+abbrev pub multiply_by_words : (sets : Bool) → Size → Reg → Rm → ℤ → Option (List ℕ)
+multiply_by_words sets s d (Rm.Reg n) z =
     let value = of_ℤ (size s) z in
     cond (is_ours d.n && is_ours n.n && ltb value (2 ^ bits (size s)))
-      (with_constant value (some (signed_words s d.n 17 n.n 16))) none
-multiply_by_words s d (Rm.Mem place) z =
+      (with_constant value (some (product_words sets s d.n 17 n.n 16))) none
+multiply_by_words sets s d (Rm.Mem place) z =
     let value = of_ℤ (size s) z in
     fetched (size_log s) place
-      (cond (is_ours d.n && ltb value (2 ^ bits (size s))) (with_constant value (some (held_words s d.n))) none)
+      (cond (is_ours d.n && ltb value (2 ^ bits (size s))) (with_constant value (some (held_product_words sets s d.n))) none)
 
 -- The register with the other factor, which is RAX. The second product reads it too.
 abbrev pub other_factor : ℕ
@@ -72,8 +91,17 @@ abbrev pub wide_words : (m : ℕ) → List ℕ
 wide_words m =
     [ three_registers 0x9BC07C00 16 0 m, three_registers 0x9B007C00 0 other_factor m, three_registers 0xEB000000 2 16 31, room_word ]
 
+-- The same without flags: `UMULH X16, X0, Xm`, `MUL X0, X0, Xm` and `MOV X2, X16`.
+abbrev pub wide_low_words : (m : ℕ) → List ℕ
+wide_low_words m =
+    [ three_registers 0x9BC07C00 16 0 m, three_registers 0x9B007C00 0 other_factor m, three_registers 0xAA000000 2 31 16 ]
+
+abbrev pub wide_product_words : (sets : Bool) → (m : ℕ) → List ℕ
+wide_product_words true m = wide_words m
+wide_product_words false m = wide_low_words m
+
 -- Only the product of two unsigned numbers of 64 bits has words.
-abbrev pub multiply_wide_words : WideOp → Size → Rm → Option (List ℕ)
-multiply_wide_words WideOp.Mul Size.S64 (Rm.Reg m) = cond (is_ours m.n) (some (wide_words m.n)) none
-multiply_wide_words WideOp.Mul Size.S64 (Rm.Mem place) = fetched 3 place (some (wide_words 17))
-multiply_wide_words _ _ _ = none
+abbrev pub multiply_wide_words : (sets : Bool) → WideOp → Size → Rm → Option (List ℕ)
+multiply_wide_words sets WideOp.Mul Size.S64 (Rm.Reg m) = cond (is_ours m.n) (some (wide_product_words sets m.n)) none
+multiply_wide_words sets WideOp.Mul Size.S64 (Rm.Mem place) = fetched 3 place (some (wide_product_words sets 17))
+multiply_wide_words _ _ _ _ = none
