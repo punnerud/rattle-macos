@@ -57,6 +57,9 @@ default release build (lower is better).
 | geometric mean of the ratios to Rust | 1.00x | 1.00x | 0.91x | 43.57x | 3.48x | 3.45x |
 <!-- end:cycles -->
 
+<!-- begin:total -->
+<!-- end:total -->
+
 **Instructions retired, millions**
 
 <!-- begin:instructions -->
@@ -201,6 +204,15 @@ Median seconds of Rust's build on each machine, for scale (not to be averaged ac
 | queue | 0.051 |
 | files | 0.613 |
 <!-- end:wall -->
+
+## Variants: input from a seed
+
+The programs above use fixed patterns, and a fixed pattern can favour a language. These cases make their input
+from a seed read at run time. What each one tests, and whom we expected it to favour, was written in
+[`bench-native/README.md`](../bench-native/README.md#variants) before they were measured.
+
+<!-- begin:variants -->
+<!-- end:variants -->
 
 ## Safety
 

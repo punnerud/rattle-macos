@@ -99,7 +99,7 @@ def build_one(program, config):
                "--work", str(OUT / "rattle-work" / f"{program}-{config}"), "--jobs", JOBS, *CONFIGS[config]]
         cwd = OUT
     done = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True, text=True)
-    return done.returncode == 0 and target.exists(), done.stdout + done.stderr
+    return done.returncode == 0 and target.exists(), f"exit {done.returncode}\n" + done.stdout + done.stderr
 
 
 # --- counting ---------------------------------------------------------------------------------------

@@ -150,6 +150,46 @@ def wall_tables(files):
     return "\n".join(out)
 
 
+def variant_ratios(v, case, config):
+    """Cycles without the generator's, against Rust's with the same seed."""
+    base = {r["seed"]: r["cycles"] - r["gen_cycles"] for r in v["cases"][case]["rust"]}
+    return [(r["cycles"] - r["gen_cycles"]) / base[r["seed"]] for r in v["cases"][case][config]]
+
+
+def variants_table(v):
+    configs = [c for c in NAMES if c in v["meta"]["configs"] and c != "rust"]
+    lines = [f"Counted on an {v['meta']['chip']}, {len(v['meta']['seeds'])} seeds. Rust's column is the median "
+             "of its cycles without the generator, in millions; the others are the median ratio to Rust with the "
+             "same seed, and in brackets the smallest and the largest.", "",
+             "| Case | Rust | " + " | ".join(NAMES[c] for c in configs) + " |",
+             "|---|---:|" + "---:|" * len(configs)]
+    for case in v["cases"]:
+        own = [r["cycles"] - r["gen_cycles"] for r in v["cases"][case]["rust"]]
+        cells = []
+        for c in configs:
+            ratios = variant_ratios(v, case, c)
+            cells.append(f"{statistics.median(ratios):.2f} ({min(ratios):.2f}-{max(ratios):.2f})")
+        lines.append(f"| {case} | {number(statistics.median(own) / 1e6)} | " + " | ".join(cells) + " |")
+    return "\n".join(lines)
+
+
+def total_with_random(data, v):
+    """The geometric mean of the cycle table with the random hashmap case in place of the program `hashmap`."""
+    configs = [c for c in NAMES if c in v["meta"]["configs"] and c in next(iter(data["programs"].values()))]
+    old, new = [], []
+    for c in configs:
+        ratios = {p: median(data, p, c, "cycles") / median(data, p, "rust", "cycles") for p in data["programs"]}
+        old.append(f"{geomean(list(ratios.values())):.2f}x")
+        ratios["hashmap"] = statistics.median(variant_ratios(v, "hmap-large-50", c))
+        new.append(f"{geomean(list(ratios.values())):.2f}x")
+    return "\n".join(["The total with the random hashmap case `hmap-large-50` in place of `hashmap` (lookups in "
+                      "insertion order), and the old total:", "",
+                      "| Geometric mean of cycle ratios | " + " | ".join(NAMES[c] for c in configs) + " |",
+                      "|---|" + "---:|" * len(configs),
+                      "| with the random hashmap case | " + " | ".join(new) + " |",
+                      "| with `hashmap` in insertion order | " + " | ".join(old) + " |"])
+
+
 def chart(data):
     """Cycles as a ratio to Rust, per program, on a logarithmic axis."""
     series = [("rattle-o3", "#257de0"), ("blood", "#f47230")]
@@ -249,6 +289,11 @@ def main():
         text = put(text, name, body)
     text = put(text, "wall", wall_tables(sorted((HERE / "results").glob("wall-*.json"))))
     text = put(text, "safety", safety_table())
+    found = sorted((HERE / "results").glob("variants-*.json"))
+    if found:
+        v = json.loads(found[-1].read_text())
+        text = put(text, "variants", variants_table(v))
+        text = put(text, "total", total_with_random(data, v))
     CHART.write_text(chart(data))
     PAGE.write_text(text)
 
