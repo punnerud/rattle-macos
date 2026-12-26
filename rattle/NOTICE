@@ -47,6 +47,13 @@ Apache-2.0. Copyright 2026 Anthropic PBC, as its files say.
 - MachO.antt, Dyld.antt and System.antt in compiler/backend/arm64/darwin/specs are based on its model of macOS
   in compiler/backend/refinement/darwin.
 
+RattleForge (https://github.com/raysaeed/RattleForge), commit c0fd74f, tools/rattle-wasm
+Apache-2.0. Copyright 2026 the rattle-wasm authors (https://github.com/mikamika06/rattle-wasm) and RattleForge
+contributors. The reuse of freed memory is by midagedev, from pull request 38 of mikamika06/rattle-wasm. See
+third_party/rattle-wasm, its NOTICE and its list of changes. Each file that we changed says so.
+- third_party/rattle-wasm is the generator of WebAssembly, and the files that run a module under Node. The page that
+  tools/rattle-wasm writes has those files inside it.
+
 roscopeco/rattle (https://github.com/roscopeco/rattle), commit da0d20e22
 Apache-2.0. Copyright 2026 Anthropic PBC, as its files say.
 - lemmas/Image.antt in compiler/backend/arm64/darwin is adapted from its lemmas about loaded programs, in
@@ -61,6 +68,8 @@ roscopeco/rattle (https://github.com/roscopeco/rattle), commit eaa70674358f
 Apache-2.0. Its files have an SPDX line, and some keep our header. Each that we changed says so.
 - logic/macos/{calls,signatures,host,system,descriptors} and logic/macos/generate.py are its folders and file of those
   names: the table of the functions of macOS's library that a program may call, and what each call means for MIR.
+- library/std/macos is its rattle/compiler/backend/arm64/over/library/std: std's files for arm64 macOS, which reach the
+  system through that table.
 
 The Unicode Character Database 17.0.0
 Unicode License v3. Copyright © 1991-2024 Unicode, Inc. See library/core/src/third_party/unicode.

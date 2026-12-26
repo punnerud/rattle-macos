@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! Greets the names given as arguments, then counts the lines and words of its input.
+
+#![dialect(Rust)]
+
+use std::io::{self, BufRead};
+
+fn main() {
+    let names: Vec<String> = std::env::args().skip(1).collect();
+    if names.is_empty() {
+        println!("Hello, stranger.");
+    } else {
+        println!("Hello, {}.", names.join(" and "));
+    }
+
+    let mut lines = 0;
+    let mut words = 0;
+    let mut longest = String::new();
+    for line in io::stdin().lock().lines() {
+        let line = line.expect("the input should be UTF-8 text");
+        lines += 1;
+        for word in line.split_whitespace() {
+            words += 1;
+            if word.chars().count() > longest.chars().count() {
+                longest = word.to_string();
+            }
+        }
+    }
+    println!("Lines: {lines}");
+    println!("Words: {words}");
+    if words > 0 {
+        println!("Longest word: {longest}");
+    }
+}

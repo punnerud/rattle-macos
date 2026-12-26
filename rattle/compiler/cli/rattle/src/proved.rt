@@ -108,9 +108,9 @@ pub fn write_mir(arguments: &Arguments<'_>, verdict: Verdict, ids: Ids) -> Resul
 /// For arm64 macOS. It compiles the MIR that the verdict verified, and no source. With --baseline, `mac_objects`: the objects
 /// that it hands to the writer hold the verified crates, and the baseline generator writes the code. With -O3,
 /// `optimized_mac_objects`: the passes over MIR run first, and each function gets O3's, Quick's or the baseline's code, in that
-/// order. A failure is tried again with less, as `Config::give_up` says, like a build for Linux. That the file has
-/// the objects, and that the process does as the MIR says, is trusted: the runtime's routines call C (runtime/darwin), and
-/// no theorem covers the writer.
+/// order. A failure is tried again with less, as `Config::give_up` says, like a build for Linux. With no `--native-object`
+/// the writer is `macho_image`, which proves what the file holds; no theorem says yet that the process does as the MIR says,
+/// so that is trusted.
 #[never_panics]
 #[unconfined]
 pub fn write_mach_program(
@@ -132,7 +132,7 @@ pub fn write_mach_program(
         mac_objects::mac_objects(verdict.crates(), verdict.main(), verdict.limits(), sizes, &mut none, pool)
     };
     ids.with_own()?;
-    steps::write_mach_program(arguments, worded(arguments, objects)?, pool)
+    steps::write_mach_program(arguments, worded(arguments, objects)?, true, pool)
 }
 
 /// The objects of an -O3 build, after as many tries as it takes. The notes are of the last try.
