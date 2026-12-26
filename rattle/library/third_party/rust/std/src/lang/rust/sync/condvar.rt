@@ -17,6 +17,18 @@ pub struct Condvar {
     /// half counts the notices that no waiter has taken. The high half is the round, and a waiter whose round has
     /// ended counts as notified.
     untaken: AtomicU64,
+
+    /// How many threads are about to sleep on `notices`, or asleep, or not yet done waking. A notice that finds
+    /// none skips the wake, which is a system call.
+    ///
+    /// No wake-up is lost by that. A waiter raises this before it reads `seen`, unlocks and sleeps, and lowers it
+    /// only after its sleep has ended. A notice changes `notices` and then reads this. These four are `SeqCst`, so
+    /// they have one order. If the notice reads 0, a waiter that isn't counted yet raises this later in that order,
+    /// so it reads `seen` after `notices` had changed: nobody was waiting when the notice was made. A waiter that
+    /// read the old `seen` was counted before the change, so the notice doesn't read 0 while it may sleep. None of
+    /// this needs the mutex, so it holds also where `notify_one` is called without it, or the condition is an
+    /// atomic changed outside it.
+    sleepers: AtomicU32,
 }
 
 const ROUND: u64 = 1 << 32;
@@ -27,7 +39,7 @@ fn next_round(untaken: u64) -> u64 {
 
 impl Condvar {
     pub const fn new() -> Condvar {
-        Condvar { notices: AtomicU32::new(0), untaken: AtomicU64::new(0) }
+        Condvar { notices: AtomicU32::new(0), untaken: AtomicU64::new(0), sleepers: AtomicU32::new(0) }
     }
 
     /// Returns a new waiter's round. Notices that are left are for earlier waiters, so it ends theirs.
@@ -54,10 +66,12 @@ impl Condvar {
     /// Unlocks the mutex until the next notice. It may return sooner, so call it in a loop.
     #[partial]
     pub fn wait<'a, T>(&self, guard: MutexGuard<'a, T>) -> LockResult<MutexGuard<'a, T>> {
-        let seen = self.notices.load(Ordering::Acquire);
+        self.sleepers.fetch_add(1, Ordering::SeqCst);
+        let seen = self.notices.load(Ordering::SeqCst);
         let round = self.enter();
         let mutex = MutexGuard::release(guard);
         futex::wait(&self.notices, seen);
+        self.sleepers.fetch_sub(1, Ordering::SeqCst);
         self.leave(round);
         Ok(mutex.relock())
     }
@@ -80,11 +94,13 @@ impl Condvar {
         guard: MutexGuard<'a, T>,
         timeout: Duration,
     ) -> LockResult<(MutexGuard<'a, T>, WaitTimeoutResult)> {
-        let seen = self.notices.load(Ordering::Acquire);
+        self.sleepers.fetch_add(1, Ordering::SeqCst);
+        let seen = self.notices.load(Ordering::SeqCst);
         let round = self.enter();
         let mutex = MutexGuard::release(guard);
         let start = Instant::now();
         let has_notice = futex::wait_timeout(&self.notices, seen, timeout);
+        self.sleepers.fetch_sub(1, Ordering::SeqCst);
         let timed_out = !self.leave(round) && (!has_notice || start.elapsed() >= timeout);
         Ok((mutex.relock(), WaitTimeoutResult(timed_out)))
     }
@@ -112,14 +128,18 @@ impl Condvar {
 
     pub fn notify_one(&self) {
         self.untaken.fetch_add(1, Ordering::AcqRel);
-        self.notices.fetch_add(1, Ordering::AcqRel);
-        futex::wake_one(&self.notices);
+        self.notices.fetch_add(1, Ordering::SeqCst);
+        if self.sleepers.load(Ordering::SeqCst) != 0 {
+            futex::wake_one(&self.notices);
+        }
     }
 
     pub fn notify_all(&self) {
         self.untaken.fetch_add(ROUND, Ordering::AcqRel);
-        self.notices.fetch_add(1, Ordering::AcqRel);
-        futex::wake_all(&self.notices);
+        self.notices.fetch_add(1, Ordering::SeqCst);
+        if self.sleepers.load(Ordering::SeqCst) != 0 {
+            futex::wake_all(&self.notices);
+        }
     }
 }
 
