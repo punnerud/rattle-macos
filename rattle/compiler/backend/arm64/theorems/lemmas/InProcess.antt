@@ -65,7 +65,6 @@ from RattleThreads.Buffers use
 from RattleThreads.Machine use
     Host, Label, MayRetire, Process, ProcessStep, Task, advancing, answered, by_user, copying, executing, in_kernel, ready, retires, with_action, with_task, working
 from RattleThreads.Kernel use Service, closes, maps, starts_thread, unmaps, whole_pages
-from RattleThreads.Mixing use MayMix
 from RattleThreads.Races use HasNoRace, NeverRaces, place_of
 use RattleThreads.Runs
 from RattleInstances.Behavior use Source
@@ -385,6 +384,14 @@ touches_place (Processor.reads _) _ = grind_qf only tt
 touches_place (Processor.writes _) _ = refl
 touches_place (Processor.updates _) _ = grind_qf only tt
 
+-- What doesn't load a byte has no right to read it, since its atomic rights are just what it does.
+reads_none : (access : Option Access) (part : Processor.Access) → Allows (atomic part) (wanted access) → (a : ℕ)
+    → loads_there access a ≡ false → lets_read (atomic part) a ≡ false
+reads_none none _ never _ _ = absurd never
+reads_none (some (reads _ _)) _ allowed a it = subst (λ part. lets_read (atomic part) a ≡ false) allowed.0 (grind_qf only (it))
+reads_none (some (writes _ _)) _ allowed a _ = subst (λ part. lets_read (atomic part) a ≡ false) allowed.0 refl
+reads_none (some (updates _ _)) _ allowed a it = subst (λ part. lets_read (atomic part) a ≡ false) allowed.0 (grind_qf only (it))
+
 -- Two instructions whose rights keep apart as the original says don't race as `order` says.
 settle : (i k : Instr) (s u : Registers) (a : ℕ) (one two : Rights) → MayAccess one i s → MayAccess two k u
     → puts_there (access_of i s) a ≡ true
@@ -395,10 +402,14 @@ settle : (i k : Instr) (s u : Registers) (a : ℕ) (one two : Rights) → MayAcc
     → (is_updating (access_of i s) ≡ true → IsPlain two → lets_read two a ≡ true → ⊥)
     → ((does_order (in_kind (chip i) (access_of i s)) ≡ false)
       ⊎ (does_order (in_kind (chip k) (access_of k u)) ≡ false)
-      ⊎ ((b : ℕ) × (does_order (in_kind (chip i) (access_of i s)) ≡ true → does_order (in_kind (chip k) (access_of k u)) ≡ true
-          → ¬ (has_byte (access_of i s) b ≡ has_byte (access_of k u) b))))
+      ⊎ (((b : ℕ) × (does_order (in_kind (chip i) (access_of i s)) ≡ true → does_order (in_kind (chip k) (access_of k u)) ≡ true
+          → ¬ (has_byte (access_of i s) b ≡ has_byte (access_of k u) b)))
+        -- One of the two reads nothing.
+        × ((does_order (in_kind (chip i) (access_of i s)) ≡ true → (c : ℕ) → loads_there (access_of i s) c ≡ false)
+          ⊎ (does_order (in_kind (chip k) (access_of k u)) ≡ true → (c : ℕ) → loads_there (access_of k u) c ≡ false))))
     → ((part other : Processor.Access) → one ≡ atomic part → two ≡ atomic other
       → lets_write (atomic part) a ≡ true → lets_read (atomic other) a || lets_write (atomic other) a ≡ true
+      → (lets_read (atomic part) a ≡ false) ⊎ (lets_read (atomic other) a ≡ false)
       → (b : ℕ) → lets_read (atomic part) b || lets_write (atomic part) b ≡ lets_read (atomic other) b || lets_write (atomic other) b)
     → ⊥
 settle i k s u a (plain readable writable) two may its puts_it touches_it writes_alone _ _ _ _ _ =
@@ -419,13 +430,17 @@ settle i k s u a (atomic part) (plain readable writable) may its puts_it touches
 settle i k s u a (atomic part) (atomic other) may its puts_it touches_it _ _ _ _ loose match = elim loose [
   | inl isnt ↦ not_orders i s isnt may.0
   | inr (inl isnt) ↦ not_orders k u isnt its.0
-  | inr (inr (b, differ)) ↦
+  | inr (inr ((b, differ), nothing)) ↦
       differ (it_orders i s may.0) (it_orders k u its.0) (
         sym (atomic_covers (access_of i s) part may.1 b)
         ∙ match part other refl refl (lets_store (access_of i s) (atomic part) may.1 a puts_it)
             (elim touches_it [
               | inl loads_it ↦ rw (lets_load (access_of k u) (atomic other) its.1 a loads_it) refl
               | inr stores_it ↦ or_true (lets_read (atomic other) a) (lets_store (access_of k u) (atomic other) its.1 a stores_it)
+            ])
+            (elim nothing [
+              | inl silent ↦ inl (reads_none (access_of i s) part may.1 a (silent (it_orders i s may.0) a))
+              | inr silent ↦ inr (reads_none (access_of k u) other its.1 a (silent (it_orders k u its.0) a))
             ]) b
         ∙ atomic_covers (access_of k u) other its.1 b)
 ]
@@ -5121,11 +5136,13 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
 
     -- ### No race
 
-    -- **What is still missing.** The source has no two atomics on common bytes that are of different sizes, in the two cases that MIR lets
-    -- through (`MayMix`): two `SeqCst` updates, and a compare-exchange as the only one that may write. The rest follows from `IsSafe source`.
-    -- Our order's proof counts both as races (`Loose` in `order/lemmas/Paired.antt`). The rules of the processor do speak of them: the graph's
-    -- events are bytes, joined by `sca-class` (`in_one` in `order/specs/Graph.antt`). What is missing is the proof.
-    mod _ (never_mixes : ¬ MayMix source) where
+    -- **Two atomics of different sizes** may meet in a safe source, in the two cases that MIR lets through (`MayMix`), and both of them then
+    -- read. `order` counts that as no race (`Loose` in `order/lemmas/Paired.antt`), so nothing is asked of the source. A pair of which one
+    -- reads nothing does count, and `atomics_match` of `HasNoRace` refutes it: **an instruction runs only under the rights that are what it
+    -- does**. `Executes` (`refinement/function`, `Simulation.antt`) asks `MayRun` of every instruction before its step, which is what the
+    -- proofs of the code show for each word, and for atomic rights `MayRun` asks `Allows`, which is equality: an `STLR` runs under
+    -- `writes` rights alone. So an `STLR` reads nothing by its rights too. A `SeqCst` store, whose rights are `updates`, is an exchange.
+    mod _ where
       word_writes : {s : State} {now : The} → IsAt s now → (t : ThreadId) → turns_code.can t (s.slot t) (s.gave t) ≡ true
           → IsInside (now.tasks t) t (s.slot t) (s.gave t) → (a v : ℕ) → next_writes turns_code ram_first t s a ≡ some v
           → IsShut now a → ⊥
@@ -5242,6 +5259,36 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
           next_2 : IsNext host.image S2 its.i
           next_2 = (is_next now same.from_origin same.landed two its.is_at its.is_here).0
 
+          nothing_1 : ((c : ℕ) → turns_code.reads one (s.slot one) (s.gave one) c ≡ false)
+              → does_order D1 ≡ true → (c : ℕ) → loads_there (access_of it.i S1) c ≡ false
+          nothing_1 silent orders c = go (loads_there (access_of it.i S1) c) refl
+            where
+              go : (b : Bool) → loads_there (access_of it.i S1) c ≡ b → loads_there (access_of it.i S1) c ≡ false
+              go false isnt = isnt
+              go true here = absurd (false≢true (
+                sym (silent c)
+                ∙ reads_is now same.from_origin same.landed same.bytes one (s.slot one) (s.gave one) can it c
+                ∙ rw (loads_too it.i (access_of it.i S1) c here,
+                    sym (has_is now same.from_origin same.landed same.bytes one (s.slot one) (s.gave one)
+                      can it ((step turns_code ram_first one s).gave one)
+                      (gave_below turns_code ram_first one s one (s.slot one) omega) given_1 orders c)
+                    ∙ loading_has (access_of it.i S1) c here) refl))
+
+          nothing_2 : ((c : ℕ) → turns_code.reads two (s.slot two) (s.gave two) c ≡ false)
+              → does_order D2 ≡ true → (c : ℕ) → loads_there (access_of its.i S2) c ≡ false
+          nothing_2 silent orders c = go (loads_there (access_of its.i S2) c) refl
+            where
+              go : (b : Bool) → loads_there (access_of its.i S2) c ≡ b → loads_there (access_of its.i S2) c ≡ false
+              go false isnt = isnt
+              go true here = absurd (false≢true (
+                sym (silent c)
+                ∙ reads_is now same.from_origin same.landed same.bytes two (s.slot two) (s.gave two) other_can its c
+                ∙ rw (loads_too its.i (access_of its.i S2) c here,
+                    sym (has_is now same.from_origin same.landed same.bytes two (s.slot two) (s.gave two)
+                      other_can its ((step turns_code ram_first two s).gave two)
+                      (gave_below turns_code ram_first two s two (s.slot two) omega) given_2 orders c)
+                    ∙ loading_has (access_of its.i S2) c here) refl))
+
           judged : (now_races : HasNoRace host now source)
               → (is_updating (access_of it.i S1) ≡ true
                 → IsPlain (now_races.reach two S2 log_2 its.is_at).rights
@@ -5264,13 +5311,17 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
                 (elim loose [
                   | inl plain_1 ↦ inl (sym order_1 ∙ plain_1)
                   | inr (inl plain_2) ↦ inr (inl (sym order_2 ∙ plain_2))
-                  | inr (inr (b, others)) ↦ inr (inr (b, λ orders_1 orders_2 is_same.
-                      others (covers_1 orders_1 b ∙ is_same ∙ sym (covers_2 orders_2 b))))
+                  | inr (inr ((b, others), nothing)) ↦ inr (inr ((b, λ orders_1 orders_2 is_same.
+                        others (covers_1 orders_1 b ∙ is_same ∙ sym (covers_2 orders_2 b))),
+                      elim nothing [
+                        | inl silent ↦ inl (nothing_1 silent)
+                        | inr silent ↦ inr (nothing_2 silent)
+                      ]))
                 ])
-                (λ part other is_1 is_2 writes_a touches_a b.
+                (λ part other is_1 is_2 writes_a touches_a one_stores b.
                   let same_place =
-                    now_races.atomics_match never_mixes one two differs S1 S2 log_1 log_2 it.is_at its.is_at part other is_1 is_2 a
-                      writes_a touches_a in
+                    now_races.atomics_match one two differs S1 S2 log_1 log_2 it.is_at its.is_at part other is_1 is_2 a
+                      writes_a touches_a (inr one_stores) in
                   touches_place part b ∙ ap (λ place. in_range place b) same_place ∙ sym (touches_place other b))
 
           by_update : (b : Bool) → is_updating (access_of it.i S1) ≡ b → ⊥
@@ -5434,7 +5485,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
       two_systems same one two _ a _ _ (in_the_table _ orders covers_1) (in_the_table _ orders_too covers_2) loose = elim loose [
         | inl plain_1 ↦ not_both orders plain_1
         | inr (inl plain_2) ↦ not_both orders_too plain_2
-        | inr (inr (b, others)) ↦ others (covers_1 b ∙ sym (covers_2 b))
+        | inr (inr ((b, others), _)) ↦ others (covers_1 b ∙ sym (covers_2 b))
       ]
 
       clash_too : {s : State} {now : The} → (same : IsAt s now) → (one two : ThreadId) → ¬ (one ≡ two)
@@ -5564,12 +5615,12 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
           let run_to = same_run turns allowed in
           barrier_at t run_to.at_now (stands_of run_to t can) can (fits_asked turns allowed t can)
 
-      mod _ (never_mixes : ¬ MayMix source) where
+      mod _ where
         -- **No run in turns has a race**, which `order` asks for.
         pub no_races : NoRaces turns_code ram_first
         no_races turns allowed race =
             let run_to = same_run turns allowed in
-            no_race_at never_mixes run_to.at_now race (stands_of run_to race.one race.one_can) (stands_of run_to race.other race.other_can)
+            no_race_at run_to.at_now race (stands_of run_to race.one race.one_can) (stands_of run_to race.other race.other_can)
               (fits_asked turns allowed race.one race.one_can) (fits_asked turns allowed race.other race.other_can)
 
 

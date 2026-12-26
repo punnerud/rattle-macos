@@ -556,7 +556,7 @@ It also lets `grind` look for a contradiction in the premises, and in one case w
 macOS, while Linux's claims one (`IsStartWith`, `threads_are_correct_with`). `starts_inside` in `Kept.antt` shows it of the process
 that `program_follows` is about.
 It also has 18 changes to what `threads_never_race` says: that a step leaves the other threads' pictures as they are, that no two
-threads race along a run, and that two atomics on a common byte are on the same bytes unless the source mixes sizes.
+threads race along a run, and that two atomics on a common byte are on the same bytes unless the source mixes sizes and both of them read.
 
 The changes to `runtime/theory`, `runtime/specs` and `refinement/threads` are in files that x86 uses too. They were checked
 for x86-64 on an M1 on 24 December 2026, with everything else that has changed since `main`: contracts, theorem and typing of all 77

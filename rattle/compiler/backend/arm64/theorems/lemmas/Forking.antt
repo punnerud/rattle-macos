@@ -30,7 +30,6 @@ from RattleInstances.Behavior use Source
 from RattleMemory.Memory use ThreadId
 from RattleThreads.Kernel use Service
 from RattleThreads.Machine use Host, Process, ready
-from RattleThreads.Mixing use MayMix
 from RattleThreads.Races use NeverRaces
 from Rattle.arm64_order.specs.Lemmas.Paired use Races
 from RattleThreads.Runs use IsSound
@@ -965,11 +964,11 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
         fenced_alike base (under π) π (words_looked (arm64 word_at) start parts π) ram (run base ram turns) u before.alike it.i t it.is_t fenced
 
     -- **No two threads that are started race in a run in turns.**
-    pub no_races_started : ¬ MayMix source → (turns : List ℕ) → Allowed base ram turns → Starts word_at start parts bound ram turns
+    pub no_races_started : (turns : List ℕ) → Allowed base ram turns → Starts word_at start parts bound ram turns
         → (race : Races base ram (run base ram turns))
         → (race.one ≡ 0) ⊎ IsStarted word_at start parts bound ram turns race.one
         → (race.other ≡ 0) ⊎ IsStarted word_at start parts bound ram turns race.other → ⊥
-    no_races_started never_mixes turns allowed in_order race one_which other_which =
+    no_races_started turns allowed in_order race one_which other_which =
         let before = follows turns allowed in_order in
         let one = arrived turns allowed before race.one one_which race.one_can in
         let other = arrived turns allowed before race.other other_which race.other_can in
@@ -997,5 +996,5 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
             → FitsAt more abi host word_at Asks AsksMapping start (state (arm64 word_at) (λ x'. start (π x')) (parts_under π parts) x n (before.seen.gave x)))
             who.1 other.fits in
         no_race_at more abi host word_at is_image none_outside asks calls (λ x. start (π x)) (parts_under π parts) is_wide origin source
-          never_races sound apart shut_at_origin writable_is_loaded Asks AsksMapping to_system start unborn ram never_mixes before.at_now there one_there other_there
+          never_races sound apart shut_at_origin writable_is_loaded Asks AsksMapping to_system start unborn ram before.at_now there one_there other_there
           one_fits other_fits

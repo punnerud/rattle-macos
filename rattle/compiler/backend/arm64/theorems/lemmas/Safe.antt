@@ -5,8 +5,6 @@
 -- The original's theorem takes `IsLinked`, `IsStartWith` and `IsSafe source`. These are asked here too. Beyond them, two premises are GAPS, not
 -- assumptions that we may keep, so M7.4 isn't done while they stand:
 --
--- - `never_mixes`: the source has no two threads about to make atomic accesses to common bytes in different sizes, in the two cases that MIR
---   allows (`MayMix`): two `SeqCst` updates, or a compare-exchange with a load or another compare-exchange.
 -- - `to_system`: from a call of `munmap` or `mmap` in the program, the import's words go on to the function itself with the same request. This is about our own
 --   words and `dyld`, and is to be proved.
 -- - `answers_fit`: the answers that a thread takes from the system are ones that the kernel may give. It is asked at each call that a
@@ -48,7 +46,6 @@ from RattleMemory.Memory use ThreadId
 from RattleThreads.Kernel use Service
 from RattleThreads.Buffers use Log
 from RattleThreads.Machine use Host, Label, Process, Task, executing
-from RattleThreads.Mixing use MayMix
 from RattleThreads.Proofs.Theorem use threads_are_correct_with, threads_never_race
 from RattleThreads.Races use NeverRaces
 from RattleThreads.Runs use IsSound, ProcessSteps
@@ -67,7 +64,6 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     (layouts : Layouts host source) (given : Option Range) (first : Process (processor_of (wider more) abi))
     (linked : (place : layouts.Place) → IsLinked (layouts.build place)) (starts : IsStartWith host layouts given first) (safe : IsSafe source)
     -- The two gaps.
-    (never_mixes : ¬ MayMix source)
     (word_at : (address : ℕ) → ℕ)
     -- The words that run are the image's, but for the imports that stand for a call. No word of the model asks the system.
     (is_image : (address word : ℕ) → HasWord host.image address word
@@ -153,7 +149,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
     pub never_race_in_turns : NoRaces (code (arm64 word_at) start parts) ram
     never_race_in_turns =
         no_races more abi host word_at is_image none_outside asks calls start parts is_wide origin source never_races sound apart shut_at_origin starts.writable_is_loaded Asks AsksMapping to_system start unborn
-          ram as_origin answers_fit refl never_mixes
+          ram as_origin answers_fit refl
 
     pub keeps_barriers_in_turns : KeepsBarriers (code (arm64 word_at) start parts) ram
     keeps_barriers_in_turns =
@@ -191,7 +187,7 @@ mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider m
          → (race.other ≡ 0) ⊎ IsStarted word_at start parts bound ram turns race.other → ⊥
      no_races_in_started_turns =
          no_races_started more abi host word_at is_image none_outside asks calls start parts is_wide origin source never_races sound apart shut_at_origin
-           starts.writable_is_loaded Asks AsksMapping to_system unborn bound ram as_origin answers_fit never_mixes
+           starts.writable_is_loaded Asks AsksMapping to_system unborn bound ram as_origin answers_fit
 
      pub keeps_barriers_in_started_turns : (turns : List ℕ) → Allowed (code (arm64 word_at) start parts) ram turns
          → Starts word_at start parts bound ram turns → (t : ℕ) → (t ≡ 0) ⊎ IsStarted word_at start parts bound ram turns t

@@ -48,7 +48,6 @@ from RattleThreads.Kernel use
     unmaps, waits, wakes, yields
 from RattleThreads.Machine use Host, Label, Process
 from RattleThreads.Kernel use Transfer
-from RattleThreads.Mixing use MayMix
 from RattleThreads.Runs use ProcessSteps
 from RattleThreads.Start use IsStartWith, Layouts
 from RattleThreads.Theorem use IsLinked
@@ -233,7 +232,6 @@ mod _ (address_of : Name → ℕ) (more : More) (abi : Abi (wider more)) (own : 
     (layouts : Layouts (looser own (HasForm address_of own.image)) source) (given : Option Range) (first : Process (processor_of (wider more) abi))
     (linked : (place : layouts.Place) → IsLinked (layouts.build place)) (starts : IsStartWith (looser own (HasForm address_of own.image)) layouts given first) (safe : IsSafe source)
     -- The two gaps.
-    (never_mixes : ¬ MayMix source)
     (word_at : (address : ℕ) → ℕ)
     -- The words that run are the image's, but for the imports that stand for a call. No word of the model asks the system.
     (is_image : (address word : ℕ) → HasWord own.image address word
@@ -252,21 +250,21 @@ mod _ (address_of : Name → ℕ) (more : More) (abi : Abi (wider more)) (own : 
     (start : (thread : ℕ) → Registers) (parts : Parts) (is_wide : table_at macos + table_size macos ≤ parts.limit) where
   mod _ (ram : (address : ℕ) → ℕ)
       (as_origin : IsSame more abi (looser own (HasForm address_of own.image)) word_at is_image none_outside asks calls start parts is_wide origin source
-        (never_races more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe never_mixes word_at is_image none_outside asks calls
+        (never_races more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe word_at is_image none_outside asks calls
           has_stack origin before (runs_there own (HasForm address_of own.image) (λ _ _. ⊥) path) (AtCall address_of own.image) (λ _ _. ⊥) to_system start parts is_wide)
-        (sound more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe never_mixes word_at is_image none_outside asks calls
+        (sound more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe word_at is_image none_outside asks calls
           has_stack origin before (runs_there own (HasForm address_of own.image) (λ _ _. ⊥) path) (AtCall address_of own.image) (λ _ _. ⊥) to_system start parts is_wide)
-        (apart more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe never_mixes word_at is_image none_outside asks calls
+        (apart more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe word_at is_image none_outside asks calls
           has_stack origin before (runs_there own (HasForm address_of own.image) (λ _ _. ⊥) path) (AtCall address_of own.image) (λ _ _. ⊥) to_system start parts is_wide)
-        (shut_at_origin more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe never_mixes word_at is_image none_outside asks calls
+        (shut_at_origin more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe word_at is_image none_outside asks calls
           has_stack origin before (runs_there own (HasForm address_of own.image) (λ _ _. ⊥) path) (AtCall address_of own.image) (λ _ _. ⊥) to_system start parts is_wide)
         starts.writable_is_loaded (AtCall address_of own.image) (λ _ _. ⊥) to_system start
-        (unborn more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe never_mixes word_at is_image none_outside asks calls
+        (unborn more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe word_at is_image none_outside asks calls
           has_stack origin before (runs_there own (HasForm address_of own.image) (λ _ _. ⊥) path) (AtCall address_of own.image) (λ _ _. ⊥) to_system start parts is_wide)
         (begins (code (arm64 word_at) start parts) ram) origin)
       (rows : HasMoveRows word_at own.system_calls) (keeps : ClosesKeep word_at start parts ram) where
     pub never_race_on_macos : NoRaces (code (arm64 word_at) start parts) ram
     never_race_on_macos =
-        never_race_in_turns more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe never_mixes word_at is_image none_outside asks calls
+        never_race_in_turns more abi (looser own (HasForm address_of own.image)) source layouts given first linked starts safe word_at is_image none_outside asks calls
           has_stack origin before (runs_there own (HasForm address_of own.image) (λ _ _. ⊥) path) (AtCall address_of own.image) (λ _ _. ⊥) to_system start parts is_wide
           ram as_origin (fits address_of own.image more abi own word_at start parts ram rows keeps)

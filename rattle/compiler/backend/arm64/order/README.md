@@ -80,15 +80,16 @@ no two threads' next accesses then race, all along a run of its process. `never_
 the words that run. `runs_in_turns` there has the whole way from a safe source to turns, with all that it takes in its statement. A stricter
 wording was needed for it: a byte that one thread is about to read plainly may only be written by another's update, not by its STLR.
 
-**Two gaps are left in that theorem, and they are premises there, not assumptions that we keep:**
-- **`never_mixes`: atomics of different sizes on common bytes.** They count as a race in `order`, whoever writes. MIR's `conflict` in
-  `logic/semantics/machine/src/History.antt` agrees but for two cases (`MayMix` in `refinement/threads/src/Mixing.antt`): two `SeqCst` updates, and a
-  compare-exchange as the only one that may write. The theorem says nothing of a source that does either. All other pairs are
-  proved to be on the same bytes, the runtime's own words among them: tables, slots and spare pages (`atomics_match`).
-- **`to_system`: the way from the program's call to libSystem itself.** The theorem takes a program that maps pages, gives them back, waits, wakes or yields.
-  It asks that the import's words reach the function with the same request, and that is still to be proved. One half is done:
-  [`Moving.antt`](../theorems/lemmas/Moving.antt) takes what the processor does alone (`Runs`) to steps of the process. For `munmap`, the call also has to lie between two `DMB ISH`, which only
-  `unmap_pages` does so far: a thread's end and a start that fails have the first alone.
+**Atomics of different sizes on common bytes** need no premise. MIR's `conflict` in `logic/semantics/machine/src/History.antt` lets two of
+them pass in two cases (`MayMix` in `refinement/threads/src/Mixing.antt`): two `SeqCst` updates, and a compare-exchange as the only one that
+may write. Both of them read in these cases, and `order` counts a pair of different sizes as a race only where one of the two reads nothing
+(`Loose` in `lemmas/Paired.antt`), as an `STLR` does. `atomics_match` refutes that one: an `STLR` runs only under rights to write and not to
+read, and a `SeqCst` store is an exchange (`SWPAL`). So the theorem says of x86's sources what the original's says.
+
+**One gap is left in that theorem, and it is a premise there, not an assumption that we keep: `to_system`, the way from the program's call to libSystem itself.** The theorem takes a program that maps pages, gives them back, waits, wakes or yields.
+It asks that the import's words reach the function with the same request, and that is still to be proved. One half is done:
+[`Moving.antt`](../theorems/lemmas/Moving.antt) takes what the processor does alone (`Runs`) to steps of the process. For `munmap`, the call also has to lie between two `DMB ISH`, which only
+`unmap_pages` does so far: a thread's end and a start that fails have the first alone.
 
 It also takes that the threads have started (`IsSame`): all that will ever make an access are there at one point, and none is started
 later. So that theorem, from a safe source, doesn't cover a program that starts a thread in the middle of its run. The next one does,
