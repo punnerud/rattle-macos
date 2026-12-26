@@ -1,5 +1,7 @@
 # rattle-wasm: Rattle programs as WebAssembly
 
+[Try it in your browser](https://punnerud.github.io/rattle-mpe/).
+
 **Experimental, not verified.** Nothing here says that a module does what its source says: not the generator, not the
 files that run it, and not the library's MIR, which is made without checking any contract. It is no part of
 [M7](../../docs/STATUS.md), and the command never runs `rattle verdict`.
