@@ -1097,7 +1097,7 @@ def hardware(prove, result):
         one_by_one(prove, "wrong_model", lambda: prove.wrong_model(False), ("WRONG_MODEL", "WRONG_RICHER"), done, bad, lambda: None)  # each lays a tree of its own
     if bad: raise prove.Surprise(f"wrong models that this Mac didn't show: {'; '.join(bad)}")
     own_checks.run_memory(result)
-    own_checks.run_four_alone(result)
+    own_checks.run_guarded_alone(result)
 
 
 def recheck(prove, result, part=""):

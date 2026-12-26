@@ -334,7 +334,7 @@ abbrev no_quiet : (address : ℕ) → Option ℕ
 no_quiet _ = none
 
 abbrev word_at : (address : ℕ) → ℕ
-word_at = chosen image_ nowhere nowhere nowhere nowhere nowhere nowhere no_quiet no_byte_high
+word_at = chosen image_ nowhere nowhere nowhere nowhere nowhere nowhere nowhere nowhere no_quiet no_byte_high
 
 -- Where libSystem is: at addresses that there are.
 silent_low : (which : Silent) → place_of quiet_ which < 2 ^ 64
@@ -353,7 +353,7 @@ computes_none _ never = absurd (false≢true never)
 
 pub words : HasMacWords (silent_steps quiet_) abi_ the_host word_at
 words =
-    words_on_macos image_ nowhere nowhere nowhere nowhere nowhere nowhere no_quiet no_byte_high process_.address_of any_call the_case.called
+    words_on_macos image_ nowhere nowhere nowhere nowhere nowhere nowhere nowhere nowhere no_quiet no_byte_high process_.address_of any_call the_case.called
       (Tabled.is_outside the_case linked loaded gives any_call)
       (λ call. omega only (loaded.has_library (symbol_for_call call)))
       silent_low
@@ -365,7 +365,7 @@ Asks _ _ = Unit
 
 abbrev to_system : CallsReach (silent_steps quiet_) abi_ the_host word_at Asks Asks first
 to_system =
-    reaches_system image_ nowhere nowhere nowhere nowhere nowhere nowhere no_quiet no_byte_high (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl)
+    reaches_system image_ nowhere nowhere nowhere nowhere nowhere nowhere nowhere nowhere no_quiet no_byte_high (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl)
       (silent_steps quiet_) abi_ the_host Asks Asks first
 
 -- Each thread's turn is one step, and no byte is past 2^70.
@@ -395,7 +395,7 @@ registers_at (suc _) = record start.registers { pc = 2 ^ 66 }
 pub no_word_there : is_known (op_of (word_at (2 ^ 66))) ≡ false
 no_word_there =
     let small : word_at (2 ^ 66) < 2 ^ 32 =
-      is_small image_ nowhere nowhere nowhere nowhere nowhere nowhere no_quiet no_byte_high (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (2 ^ 66) in
+      is_small image_ nowhere nowhere nowhere nowhere nowhere nowhere nowhere nowhere no_quiet no_byte_high (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (λ _. refl) (2 ^ 66) in
     let other : eqb (word_at (2 ^ 66)) call_of_others ≡ false = grind_qf only small in
     let pages : is_for_pages (word_at (2 ^ 66)) ≡ false = grind_qf only small in
     let creating : eqb (word_at (2 ^ 66)) to_create ≡ false = grind_qf only small in

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 """The test of the ARM64 model against a Mac's processor, for a check that is put together.
 
-It rests on the model, the test, AnTT, the logic that the model uses, and the names that four_alone.py asks
+It rests on the model, the test, AnTT, the logic that the model uses, and the names that guarded_alone.py asks
 about, and on nothing else of the compiler. If all of that is the same as at the
 commit of pin.json, whose run was from nothing and had a Mac, that run's result still holds. A run from nothing always runs the test.
 
@@ -13,8 +13,8 @@ import pin, tools
 REPO = tools.ROOT
 TEST = "rattle/compiler/backend/arm64/prove.py"
 MEMORY = "rattle/tools/ci-proofs/own_checks.py"  # it runs AnTT's own tests of its memory, which are in `antt`
-# That test also runs four_alone.py, which reads the names that it asks about from two files of the specs.
-ALONE = ("rattle/compiler/backend/arm64/darwin/tests/four_alone.py", "rattle/compiler/backend/arm64/darwin/lemmas/System.antt",
+# That test also runs guarded_alone.py, which reads the names that it asks about from two files of the specs.
+ALONE = ("rattle/compiler/backend/arm64/darwin/tests/guarded_alone.py", "rattle/compiler/backend/arm64/darwin/lemmas/System.antt",
          "rattle/compiler/backend/runtime/specs/NamedRows.antt")
 FOLDERS = ("antt", "rattle/logic", "rattle/compiler/backend/arm64/model")
 ROOTS = ("hardware", "wrong_model")

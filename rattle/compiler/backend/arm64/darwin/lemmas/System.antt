@@ -7,7 +7,6 @@
 
 from Rattle.arm64_darwin.specs.Behaves use symbol_of_row
 from Rattle.arm64_darwin.specs.Chip use mapped_place, mapping_place, created_place
-from Rattle.arm64_darwin.specs.Threads use close_symbol, create_symbol, map_symbol, unmap_symbol
 from Prim.Native.String use String
 from RattleLemmas.Text use codes
 from RattleMacos.Calls use every_row
@@ -41,7 +40,7 @@ from RattleTables.Table use IsIn
 from RattleThreads.Kernel use Kernel, Service, ends_process
 from native.Bool use eqb
 from std.Bool use Bool, cond, false, true, ◌&&◌
-from std.List use List, [], ◌∷◌
+from std.List use List, [], map, ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
 from std.Option use Option, none, none-ne-some, some, some-injective
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -328,25 +327,46 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (cal
       new_stack_has_room = λ _ _ never. absurd never;
     }
 
--- ## The four functions of a thread's start and end
+-- ## The functions that the proofs need to have alone
 --
--- **`dyld` gives `mmap`, `mprotect`, `munmap` and `pthread_create` addresses of their own, apart from those of the other
--- functions that the proofs ask about.** Assumed of macOS's `dyld` and libSystem, and not proved.
+-- **`dyld` gives each of the functions in `guarded` an address of its own, apart from those of the other functions that
+-- the proofs ask about.** Assumed of macOS's `dyld` and libSystem, and not proved.
 --
 -- `AreDistinct` above doesn't cover it: it keeps apart the functions of `IsDarwin` and those that show nothing, and
--- neither `mprotect` nor `pthread_create` is one of them. And it can't be said of every name: macOS exports
--- `__mprotect` at `mprotect`'s address, so no program meets that.
+-- neither `mprotect`, `pthread_create` nor the runtime's wait and wake are among them. And it can't be said of every
+-- name: macOS exports `__mprotect` at `mprotect`'s address, so no program meets that.
 --
 -- The names are those that our linker writes into a program, each looked up in libSystem (two-level namespace). A
 -- library put in front of libSystem (`DYLD_INSERT_LIBRARIES`) isn't covered.
 --
--- `../tests/four_alone.py` asks a real Mac's `dlsym` about these names and those of the runtime's table of functions.
--- It reads this list, so what it asks about is what is assumed here.
+-- `../tests/guarded_alone.py` asks a real Mac's `dlsym` about these names, those of `spoken_texts` and those of the
+-- runtime's table of functions. It reads the two lists, so what it asks about is what is assumed here.
+--
+-- Each name is here because the stricter kernel of `Strict.antt` answers a wrong call of it otherwise, and a proof of
+-- `Reached.antt` uses that answer's absence.
+abbrev pub guarded_texts : List String
+guarded_texts = [
+  -- GUARDED NAMES BEGIN
+  "mmap",  -- `Reached.reaches_map`
+  "mprotect",  -- `Reached.reaches_close`
+  "munmap",  -- `Reached.reaches_unmap`
+  "pthread_create",  -- `Reached.reaches_create`
+  "write",  -- `Reached.reaches_write`
+  "read",  -- `Reached.reaches_read`
+  "__ulock_wait2",  -- `Reached.reaches_wait`
+  "__ulock_wake",  -- `Reached.reaches_wake`
+  "sched_yield",  -- `Reached.reaches_yield`
+  -- GUARDED NAMES END
+]
+
+-- The same, as the linker writes them.
+abbrev pub guarded : List Name
+guarded = map (λ (text : String). 95 ∷ codes text) guarded_texts
 
 -- By C's name, which the file writes with `_` in front.
 abbrev pub spoken_texts : List String
 spoken_texts = [
-  -- FOUR-ALONE NAMES BEGIN
+  -- SPOKEN NAMES BEGIN
   -- `IsDarwin`'s calls: `Strict.still_darwin` (`serves`).
   "_exit", "mmap", "munmap", "read", "pread", "write", "os_sync_wait_on_address", "os_sync_wake_by_address_any",
   "os_sync_wake_by_address_all", "sched_yield", "sigaction",
@@ -358,7 +378,7 @@ spoken_texts = [
   "write$NOCANCEL",
   -- `IsStarted`: `Strict.still_started`.
   "getrlimit", "sysconf", "exit", "signal",
-  -- FOUR-ALONE NAMES END
+  -- SPOKEN NAMES END
 ]
 
 abbrev pub is_listed : String → Bool
@@ -373,8 +393,5 @@ pub data IsSpoken : Name → Type 0 where
   asking_map : IsSpoken mapping_place
   telling_map : IsSpoken mapped_place
 
-pub record FourAlone (address_of : Name → ℕ) : Type 0 where
-  pub map_alone : (name : Name) → IsSpoken name → address_of name ≡ address_of map_symbol → name ≡ map_symbol
-  pub close_alone : (name : Name) → IsSpoken name → address_of name ≡ address_of close_symbol → name ≡ close_symbol
-  pub unmap_alone : (name : Name) → IsSpoken name → address_of name ≡ address_of unmap_symbol → name ≡ unmap_symbol
-  pub create_alone : (name : Name) → IsSpoken name → address_of name ≡ address_of create_symbol → name ≡ create_symbol
+pub record GuardedAlone (address_of : Name → ℕ) : Type 0 where
+  pub alone : (name other : Name) → name ∈ guarded → IsSpoken other → address_of other ≡ address_of name → other ≡ name

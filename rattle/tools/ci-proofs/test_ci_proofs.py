@@ -200,7 +200,7 @@ def play(what, out):
                 sys.platform = "darwin"; os.uname = lambda: type("Mac", (), {"machine": "arm64"})
                 own = ci_proofs.own_checks  # it needs cargo and a real Mac
                 own.run_memory = lambda result: [result.step(name) for name in (own.NUMBERS, own.MEMORY)]
-                own.run_four_alone = lambda result: result.step(own.ALONE)
+                own.run_guarded_alone = lambda result: result.step(own.ALONE)
             ci_proofs.run(what, out)
     lines = [l for l in said.getvalue().splitlines() if re.match(r"accepted: control|refused |the model agrees", l)]
     print(json.dumps([seen, lines]))

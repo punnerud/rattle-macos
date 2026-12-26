@@ -19,6 +19,8 @@ use Rattle.arm64_darwin.specs.Lemmas.TwoSteps
 use RattleDarwin.MachVmMap
 from RattleDarwin.Words use int
 use RattleDarwin.Mprotect
+use RattleDarwin.UlockWait
+use RattleDarwin.UlockWake
 from Rattle.arm64_darwin.specs.Lemmas.TwoSteps use is_created, mapped_writer, writes_id_holds, writes_start_holds, writer
 from Rattle.arm64_darwin.specs.Lemmas.Within use WritesApart, is_writer
 from Rattle.arm64_darwin.specs.Chip use
@@ -31,7 +33,8 @@ from Rattle.arm64_darwin.specs.Starts use IsBegunAsAsked
 from Rattle.arm64_darwin.specs.System use
     Call, IsDarwin, Returns, argument, gives_way, is_kept, maps_pages, service_for, symbol_of, unmaps_pages
 from Rattle.arm64_darwin.specs.Threads use
-    Begins, ComesBack, Created, HasRoom, HasThreads, IsMapped, Mapped, close_symbol, create_symbol, from_close, from_map, from_unmap, from_wait, from_wake, from_yield
+    Begins, ComesBack, Created, HasRoom, HasThreads, IsMapped, Mapped, close_symbol, create_symbol, from_close, from_map, from_unmap, from_wait, from_wake, from_yield,
+    wait_symbol, wake_symbol
 from Rattle.arm64_order.specs.Lemmas.Calls use
     answer, is_for_call, macos, next_in_call, no_pages, not_mapped, size_asked, sized, table_at, table_size, to_create, wide_mask
 from Rattle.arm64_order.specs.Lemmas.Dropped use IsStarted, Starts
@@ -57,8 +60,8 @@ from RattleLanguage.Bytes use Range, range
 from RattleFunction.Processor use Rights, atomic, plain
 from RattleMemory.Memory use ThreadId
 from RattleThreads.Buffers use Permits, loads
-from RattleLanguage.Options use is_some
-from RattleThreads.Kernel use Kernel, Service, closes, finds_transfer, maps, starts_thread
+from RattleLanguage.Options use is_some, only_if
+from RattleThreads.Kernel use Kernel, Service, closes, finds_transfer, maps, starts_thread, waits, wakes
 from Rattle.arm64_theorems.specs.Lemmas.Others use OnlyReturns, may_wait, may_wake, may_yield
 from RattleThreads.Machine use Host, Label, Process, ready
 from RattleThreads.Runs use ProcessSteps
@@ -134,10 +137,36 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (ima
       (s.pc ≡ address_of close_symbol) × (Mprotect.asks (argument s 0) (argument s 1) (argument s 2) ≡ true)
         × (service ≡ closes (range (argument s 0) (argument s 1)))
 
-  -- A thread is at `pthread_create` or at `mprotect`.
+  -- A thread is at `__ulock_wait2` or `__ulock_wake`, where the runtime waits and wakes, with the arguments that
+  -- `HasThreads` serves there and the service that it serves (`serves_wait`, `serves_wake_one`, `serves_wake_all`).
+  abbrev pub AtUlock : Service → Registers → Type 0
+  AtUlock service s =
+      ((s.pc ≡ address_of wait_symbol) × (may_call wait_symbol s.sp ≡ true)
+          × (UlockWait.asks (argument s 0) (argument s 2) (argument s 4) ≡ true)
+          × (service ≡ waits (argument s 1) (argument s 2) (only_if (UlockWait.has_timeout (argument s 3)) (range 0 0))))
+        ⊎ ((s.pc ≡ address_of wake_symbol) × (may_call wake_symbol s.sp ≡ true)
+          × (((UlockWake.asks UlockWake.wakes_one (argument s 0) (argument s 2) ≡ true) × (service ≡ wakes (argument s 1) (some 1)))
+            ⊎ ((UlockWake.asks UlockWake.wakes_all (argument s 0) (argument s 2) ≡ true) × (service ≡ wakes (argument s 1) none))))
+
+  abbrev pub is_sleeping : Service → Bool
+  is_sleeping (waits _ _ _) = true
+  is_sleeping (wakes _ _) = true
+  is_sleeping _ = false
+
+  pub ulock_sleeps : (service : Service) (s : Registers) → AtUlock service s → is_sleeping service ≡ true
+  ulock_sleeps service s is_there = elim is_there [
+    | inl (_, _, _, is) ↦ ap is_sleeping is
+    | inr (_, _, how) ↦ elim how [
+      | inl (_, is) ↦ ap is_sleeping is
+      | inr (_, is) ↦ ap is_sleeping is
+    ]
+  ]
+
+  -- A thread is at `pthread_create`, at `mprotect`, or at the runtime's wait or wake.
   abbrev pub AtStart : Service → Registers → Type 0
   AtStart service s =
-      AtCall address_of image service s ⊎ (((service ≡ starts_thread) × (s.pc ≡ address_of create_symbol)) ⊎ AtClose service s)
+      AtCall address_of image service s
+        ⊎ (((service ≡ starts_thread) × (s.pc ≡ address_of create_symbol)) ⊎ (AtClose service s ⊎ AtUlock service s))
 
   -- A thread is in the mapping call, where it asks the kernel. `map_pages` makes that call for a large block.
   abbrev pub AtMap : Service → Registers → Type 0
@@ -152,7 +181,8 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (ima
       HasForm address_of image before result after
         ⊎ (((before.pc ≡ address_of create_symbol) × Created quiet before result after)
           ⊎ (((service : Service) × AtClose service before × Returns service before result after)
-            ⊎ ((before.pc ≡ quiet.asks_map) × Mapped quiet before result after)))
+            ⊎ (((before.pc ≡ quiet.asks_map) × Mapped quiet before result after)
+              ⊎ ((service : Service) × AtUlock service before × Returns service before result after))))
 
   -- Any new thread that begins as it was asked to.
   abbrev pub BeginsThere : (parent child : Registers) → Type 0
@@ -169,11 +199,24 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (ima
   never_closing _ may_wake _ is = cc only is
 
   followed : (service : Service) (s : Registers) → ¬ (service ≡ starts_thread) → ((part : Range) → ¬ (service ≡ closes part))
-      → AtStart service s → AtCall address_of image service s
-  followed _ _ isnt isnt_closing is_there = elim is_there [
+      → is_sleeping service ≡ false → AtStart service s → AtCall address_of image service s
+  followed service s isnt isnt_closing awake is_there = elim is_there [
     | inl it ↦ it
     | inr (inl (is, _)) ↦ absurd (isnt is)
-    | inr (inr (_, _, is)) ↦ absurd (isnt_closing _ is)
+    | inr (inr (inl (_, _, is))) ↦ absurd (isnt_closing _ is)
+    | inr (inr (inr it)) ↦ absurd (false≢true (sym awake ∙ ulock_sleeps service s it))
+  ]
+
+  -- At the runtime's wait and wake the kernel serves what `AtUlock` says.
+  ulock_served : {abi : Abi (darwin_chip quiet)} {kernel : Kernel (processor_of (darwin_chip quiet) abi)}
+      → HasThreads abi kernel address_of may_call → (before : Registers) (service : Service) → AtUlock service before
+      → kernel.service_at before ≡ some service
+  ulock_served threads before service is_there = elim is_there [
+    | inl (at, room, asks, is) ↦ threads.serves_wait before at room asks ∙ ap some (sym is)
+    | inr (at, room, how) ↦ elim how [
+      | inl (asks, is) ↦ threads.serves_wake_one before at room asks ∙ ap some (sym is)
+      | inr (asks, is) ↦ threads.serves_wake_all before at room asks ∙ ap some (sym is)
+    ]
   ]
 
   -- `dyld` finds `pthread_create` apart from the other functions that a thread is followed at, and from those that come back.
@@ -237,16 +280,21 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (ima
                 (some-injective _ _ (sym its_ask ∙ sym (ap (λ call. service_for image call (argument before)) same) ∙ asks)) returns_it
           | inr (inr (inl (at, _))) ↦ absurd (create_apart call (sym at ∙ is_at))
           | inr (inr (inr (inl (_, (at, _, _), _)))) ↦ absurd (threads_apart.no_call closes_pages call (sym at ∙ is_at))
-          | inr (inr (inr (inr (at, _)))) ↦
+          | inr (inr (inr (inr (inl (at, _))))) ↦
               let asks_at : quiet.asks_map ≡ address_of mapping_place = ap (λ (quiet : Quiet). quiet.asks_map) it.is_quiet in
               absurd (threads_apart.no_call maps_aligned call (sym asks_at ∙ sym at ∙ is_at))
+          | inr (inr (inr (inr (inr (_, is_there, _))))) ↦ elim is_there [
+              | inl (at, _, _, _) ↦ absurd (threads_apart.no_call sleeps_there call (sym at ∙ is_at))
+              | inr (at, _, _) ↦ absurd (threads_apart.no_call wakes_there call (sym at ∙ is_at))
+            ]
         ];
         keeps_stack = λ before after result answer. elim answer [
           | inl own ↦ it.keeps_stack before after result own
           | inr (inl (_, _, returns_it)) ↦ returns_it.keeps_stack
           | inr (inr (inl (_, created))) ↦ created.keeps_stack
           | inr (inr (inr (inl (_, _, returns_it)))) ↦ returns_it.keeps_stack
-          | inr (inr (inr (inr (_, mapped)))) ↦ mapped.keeps_stack
+          | inr (inr (inr (inr (inl (_, mapped))))) ↦ mapped.keeps_stack
+          | inr (inr (inr (inr (inr (_, _, returns_it))))) ↦ returns_it.keeps_stack
         ];
         new_stack_has_room = λ parent child forks. elim forks [
           | inl own ↦ it.new_stack_has_room parent child own
@@ -267,7 +315,11 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (ima
           | inr (inl (_, (call, _, is_there, _), _)) ↦ absurd (create_apart call (sym at ∙ is_there))
           | inr (inr (inl (_, created))) ↦ created
           | inr (inr (inr (inl (_, (is_there, _, _), _)))) ↦ absurd (cc only (threads_apart.among creates closes_pages (sym at ∙ is_there)))
-          | inr (inr (inr (inr (is_there, _)))) ↦ absurd (cc only (threads_apart.among creates maps_aligned (sym at ∙ is_there ∙ asks_at)))
+          | inr (inr (inr (inr (inl (is_there, _))))) ↦ absurd (cc only (threads_apart.among creates maps_aligned (sym at ∙ is_there ∙ asks_at)))
+          | inr (inr (inr (inr (inr (_, is_there, _))))) ↦ elim is_there [
+              | inl (there, _, _, _) ↦ absurd (cc only (threads_apart.among creates sleeps_there (sym at ∙ there)))
+              | inr (there, _, _) ↦ absurd (cc only (threads_apart.among creates wakes_there (sym at ∙ there)))
+            ]
         ];
         serves_mapping = it.serves_mapping;
         is_mapped = λ before after result at room serves answer. elim answer [
@@ -277,7 +329,11 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (ima
           | inr (inr (inl (is_there, _))) ↦ absurd (cc only (threads_apart.among creates maps_aligned (sym is_there ∙ at ∙ asks_at)))
           | inr (inr (inr (inl (_, (is_there, _, _), _)))) ↦
               absurd (cc only (threads_apart.among closes_pages maps_aligned (sym is_there ∙ at ∙ asks_at)))
-          | inr (inr (inr (inr (_, mapped)))) ↦ mapped
+          | inr (inr (inr (inr (inl (_, mapped))))) ↦ mapped
+          | inr (inr (inr (inr (inr (_, is_there, _))))) ↦ elim is_there [
+              | inl (there, _, _, _) ↦ absurd (cc only (threads_apart.among maps_aligned sleeps_there (sym asks_at ∙ sym at ∙ there)))
+              | inr (there, _, _) ↦ absurd (cc only (threads_apart.among maps_aligned wakes_there (sym asks_at ∙ sym at ∙ there)))
+            ]
         ];
         serves_map = it.serves_map;
         serves_close = it.serves_close;
@@ -292,7 +348,10 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (ima
               let served : host.kernel.service_at before ≡ some its = darwin.serves before other its is_there its_room its_ask in
               subst⁻¹ (λ service. Returns service before result after) (some-injective _ _ (sym serves ∙ served)) returns_it
           | inr (inr (inl (is_there, _))) ↦ absurd (comes_back_elsewhere comes (sym at ∙ is_there))
-          | inr (inr (inr (inr (is_there, _)))) ↦ absurd (comes_back_not_mapping comes (sym at ∙ is_there ∙ asks_at))
+          | inr (inr (inr (inr (inl (is_there, _))))) ↦ absurd (comes_back_not_mapping comes (sym at ∙ is_there ∙ asks_at))
+          | inr (inr (inr (inr (inr (its, is_there, returns_it))))) ↦
+              let served : host.kernel.service_at before ≡ some its = ulock_served it before its is_there in
+              subst⁻¹ (λ service. Returns service before result after) (some-injective _ _ (sym serves ∙ served)) returns_it
           | inr (inr (inr (inl (its, (is_there, its_ask, is_closing), returns_it)))) ↦
               let same : symbol ≡ close_symbol = closes_back comes (sym at ∙ is_there) in
               let its_room : may_call close_symbol before.sp ≡ true = subst (λ name. may_call name before.sp ≡ true) same room in
@@ -358,7 +417,7 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
       ] in
       record {
         writer = mapped_writer quiet (next_in_call word s);
-        resumes = inr (inr (inr (inr (at, mapping_is_answered quiet s asker same passes asked word may_be placed))));
+        resumes = inr (inr (inr (inr (inl (at, mapping_is_answered quiet s asker same passes asked word may_be placed)))));
         writes = writes_start_holds quiet abi
             (looser_forking own (HasStartForm address_of may_call own.image quiet) (BeginsThere address_of may_call own.image quiet))
             (next_in_call word s) apart_here outside_map is_word (unserved_map (next_in_call word s));
@@ -454,18 +513,22 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
     starting_fits rows closes_keep = (
       λ turns allowed t n can low. (
         λ is_call asker asks is_there same.
-          let its = followed address_of may_call own.image quiet _ asker (λ is. cc only is) (λ _ is. cc only is) is_there in
+          let its = followed address_of may_call own.image quiet _ asker (λ is. cc only is) (λ _ is. cc only is) refl is_there in
           inr (inl (_, its, may_answer _ _ asker same)),
         λ is_call asker asks is_there same word may_be.
-          let its = followed address_of may_call own.image quiet _ asker (λ is. cc only is) (λ _ is. cc only is) is_there in
+          let its = followed address_of may_call own.image quiet _ asker (λ is. cc only is) (λ _ is. cc only is) refl is_there in
           inr (inl (_, its, mapping_may_answer _ _ asker same word may_be)),
-        λ is_other asker service asks kind is_there same.
-          let its = followed address_of may_call own.image quiet service asker (never_only address_of may_call own.image quiet service kind)
-              (never_closing address_of may_call own.image quiet service kind) is_there in
-          inr (inl (service, its, others_may_answer service kind _ asker same)),
+        λ is_other asker service asks kind is_there same. elim is_there [
+          | inl its ↦ inr (inl (service, its, others_may_answer service kind _ asker same))
+          | inr (inl (is, _)) ↦ absurd (never_only address_of may_call own.image quiet service kind is)
+          | inr (inr (inl (_, _, is))) ↦ absurd (never_closing address_of may_call own.image quiet service kind _ is)
+          | inr (inr (inr its)) ↦ inr (inr (inr (inr (inr (service, its, others_may_answer service kind _ asker same)))))
+        ],
         λ is_create asker asks is_there keeps passes. elim is_there [
           | inl other ↦ absurd (never_starts address_of own.image asker other)
-          | inr (inr (_, _, is)) ↦ absurd (cc only is)
+          | inr (inr (inl (_, _, is))) ↦ absurd (cc only is)
+          | inr (inr (inr its)) ↦
+              absurd (false≢true (ulock_sleeps address_of may_call own.image quiet _ asker its))
           | inr (inl (_, at)) ↦
               let s = state (arm64 word_at) start parts t n ((run (code (arm64 word_at) start parts) ram turns).gave t) in
               record {
@@ -482,16 +545,18 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
         λ is_close asker asks is_there same. elim is_there [
           | inl other ↦ absurd (never_closes address_of own.image asker other)
           | inr (inl (is, _)) ↦ absurd (cc only is)
-          | inr (inr its) ↦ inr (inr (inr (inl (_, its, closes_may_answer _ _ asker same))))
+          | inr (inr (inl its)) ↦ inr (inr (inr (inl (_, its, closes_may_answer _ _ asker same))))
+          | inr (inr (inr its)) ↦
+              absurd (false≢true (ulock_sleeps address_of may_call own.image quiet _ asker its))
         ],
         λ is_map asker asks is_there same passes word may_be placed.
           starting_tells address_of may_call quiet abi own darwin _ asker is_there same passes word may_be placed,
         λ is_write asker find asks is_there same passes.
-          let its = followed address_of may_call own.image quiet _ asker (λ is. cc only is) (λ _ is. cc only is) is_there in
+          let its = followed address_of may_call own.image quiet _ asker (λ is. cc only is) (λ _ is. cc only is) refl is_there in
           may_write (silent_steps quiet) abi host _ asker same find (λ returns. inr (inl (finds_transfer find, its, returns)))
             (rows.0 _ is_write),
         λ is_read asker find asks is_there same passes.
-          let its = followed address_of may_call own.image quiet _ asker (λ is. cc only is) (λ _ is. cc only is) is_there in
+          let its = followed address_of may_call own.image quiet _ asker (λ is. cc only is) (λ _ is. cc only is) refl is_there in
           may_read (silent_steps quiet) abi host _ asker same find (λ returns. inr (inl (finds_transfer find, its, returns)))
             (rows.1 _ is_read)),
       closes_keep)

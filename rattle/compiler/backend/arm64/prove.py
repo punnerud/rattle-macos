@@ -1390,12 +1390,12 @@ WRONG_MACOS = [
     ("thread's calls: the stricter kernel answers a wrong call with an ordinary transfer", "darwin/lemmas/Strict.antt", [
         ("lent = some record { bytes = range 0 1; returns_to = 0 };", "lent = none;")], "Strict"),
     ("thread's calls: only a comment in `System`", "darwin/lemmas/System.antt", [
-        ("-- ## The four functions of a thread's start and end\n", "-- ## The four functions of a thread's start and end\n-- .\n")], None),
+        ("-- ## The functions that the proofs need to have alone\n", "-- ## The functions that the proofs need to have alone\n-- .\n")], None),
     ("thread's calls: only a comment in `BuiltStubs`", "darwin/lemmas/BuiltStubs.antt", [
         ("-- SPDX-License-Identifier: Apache-2.0\n", "-- SPDX-License-Identifier: Apache-2.0\n-- .\n")], None),
-    ("thread's calls: `FourAlone` doesn't speak of `sysconf`", "darwin/lemmas/System.antt", [
+    ("thread's calls: `GuardedAlone` doesn't speak of `sysconf`", "darwin/lemmas/System.antt", [
         ('"getrlimit", "sysconf", "exit", "signal",', '"getrlimit", "exit", "signal",')], "Strict"),
-    ("thread's calls: `FourAlone` doesn't speak of `__error`", "darwin/lemmas/System.antt", [
+    ("thread's calls: `GuardedAlone` doesn't speak of `__error`", "darwin/lemmas/System.antt", [
         ('"__error", "OSAtomicAdd32",', '"OSAtomicAdd32",')], "BuiltApart"),
     ("thread's calls: the creating call's stub where `mprotect`'s stands", "darwin/lemmas/BuiltStubs.antt", [
         ("(base + 4 * 142) (address_of create_symbol)", "(base + 4 * 135) (address_of create_symbol)")], "BuiltStubs"),

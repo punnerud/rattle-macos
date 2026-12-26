@@ -51,9 +51,8 @@ from Rattle.arm64_darwin.specs.Lemmas.Unmapping use freed_is_inside
 from Rattle.arm64_darwin.specs.Chip use Quiet, loose_chip
 from Rattle.arm64_darwin.specs.Lemmas.Carried use carried
 from Rattle.arm64_darwin.specs.Lemmas.BuiltApart use stand_apart
-from Rattle.arm64_darwin.specs.Lemmas.Strict use StandApart, is_ours
-from Rattle.arm64_darwin.specs.Lemmas.System use FourAlone
-from Rattle.arm64_darwin.specs.Threads use close_symbol, create_symbol, map_symbol, unmap_symbol
+from Rattle.arm64_darwin.specs.Lemmas.Strict use StandApart, is_ours, ours_any
+from Rattle.arm64_darwin.specs.Lemmas.System use GuardedAlone, guarded
 from Rattle.arm64_darwin.specs.Lemmas.NamedBuilt use IsMainStack
 use Rattle.arm64_darwin.specs.Lemmas.Placed
 from Rattle.arm64_darwin.specs.Lemmas.Placed use Fits
@@ -105,7 +104,7 @@ from RattleThreads.Build use Build, Region
 from RattleThreads.Kernel use Kernel
 from RattleThreads.Machine use Host
 from RattleThreads.Start use Layouts, no_pages, with_cache, with_pages
-from std.Bool use Bool, cond, false, true, ◌||◌, ◌&&◌
+from std.Bool use Bool, cond, false, false≢true, true, ◌||◌, ◌&&◌
 from std.Option use Option, none, some
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from RattleLemmas.Lists use flat_map
@@ -663,32 +662,29 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
               ∙ ap (λ (at : ℕ). (image_at base).bytes at) same
               ∙ no_byte name
 
-          -- The four functions of a thread's start and end are among what `dyld` puts outside, so no byte of the image
-          -- is at one.
-          pub four_outside : (place : Place) (pc : ℕ) → is_ours address_of may_call pc ≡ true
+          -- The guarded functions are among what `dyld` puts outside, so no byte of the image is at one.
+          pub guarded_outside : (place : Place) (pc : ℕ) → is_ours address_of may_call pc ≡ true
               → (image_at place).bytes pc ≡ none
-          four_outside place pc ours =
-              let either : (eqb pc (address_of map_symbol) ≡ true) ⊎ ((eqb pc (address_of close_symbol) ≡ true)
-                    ⊎ ((eqb pc (address_of unmap_symbol) ≡ true) ⊎ (eqb pc (address_of create_symbol) ≡ true))) =
-                grind_qf only ours in
-              elim either [
-                | inl at ↦ outside place pc map_symbol (grind_qf only at)
-                | inr (inl at) ↦ outside place pc close_symbol (grind_qf only at)
-                | inr (inr (inl at)) ↦ outside place pc unmap_symbol (grind_qf only at)
-                | inr (inr (inr at)) ↦ outside place pc create_symbol (grind_qf only at)
-              ]
+          guarded_outside place pc ours = among guarded ours
+            where
+              among : (names : List Name) → ours_any address_of may_call names pc ≡ true → (image_at place).bytes pc ≡ none
+              among [] never = absurd (false≢true never)
+              among (first ∷ rest) found =
+                  by_test (eqb pc (address_of first))
+                    (λ at. outside place pc first (grind_qf only at))
+                    λ elsewhere. among rest (sym (ap (λ (one : Bool). one || ours_any address_of may_call rest pc) elsewhere) ∙ found)
 
           -- A program that calls no C function has no function that computes, at the four or anywhere.
           pub nothing_computes : called ≡ [] → (pc : ℕ) → quiet_of.computes pc ≡ none
           nothing_computes same pc = ap (λ (them : List Called). computes_at address_of them pc) same
 
           -- **`StandApart` of the images of a built program**: the one of a place, and the one before `main`.
-          pub stands_apart : FourAlone address_of
+          pub stands_apart : GuardedAlone address_of
               → ((pc : ℕ) → is_ours address_of may_call pc ≡ true → quiet_of.computes pc ≡ none)
               → (place : Place) → StandApart address_of may_call {quiet = quiet_of} (image_at place)
           unfolding fits_at
           stands_apart alone computes_none place =
-              stand_apart address_of may_call quiet_of (image_at place) refl alone (four_outside place) computes_none
+              stand_apart address_of may_call quiet_of (image_at place) refl alone (guarded_outside place) computes_none
 
           -- The same word, in the image of a place and in the image before `main`.
           word_down : (place : Place) (address word : ℕ)
@@ -753,13 +749,13 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
                 (λ inside. rw inside gone)
                 λ other. rw other refl
 
-          pub stands_apart_first : FourAlone address_of
+          pub stands_apart_first : GuardedAlone address_of
               → ((pc : ℕ) → is_ours address_of may_call pc ≡ true → quiet_of.computes pc ≡ none)
               → Place → StandApart address_of may_call {quiet = quiet_of} start_image
           unfolding fits_at
           stands_apart_first alone computes_none place =
               stand_apart address_of may_call quiet_of start_image refl alone
-                (λ pc ours. none_down place pc (four_outside place pc ours)) computes_none
+                (λ pc ours. none_down place pc (guarded_outside place pc ours)) computes_none
 
           calls_named : (registers after : Registers)
               → Calls quiet_of registers after

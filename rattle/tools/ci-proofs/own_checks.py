@@ -22,9 +22,9 @@ MEANT = {"darwin": {"MAP": "MAP_PRIVATE | MAP_ANON | MAP_NORESERVE", "LARGE": No
          "linux": {"MAP": "MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE", "LARGE": "MADV_HUGEPAGE", "GIVE_BACK": "MADV_DONTNEED"}}
 NUMBERS = "antt's numbers for memory are those of this system's sys/mman.h"
 MEMORY = "antt's own tests of its memory pass on this Mac"
-# `FourAlone` of darwin/lemmas/System.antt. The script reads the names from the specs.
-FOUR = "compiler/backend/arm64/darwin/tests/four_alone.py"
-ALONE = "none of a thread's four functions shares its address with another that the proofs ask about, on this Mac"
+# `GuardedAlone` of darwin/lemmas/System.antt. The script reads the names from the specs.
+GUARDED = "compiler/backend/arm64/darwin/tests/guarded_alone.py"
+ALONE = "none of the guarded functions shares its address with another that the proofs ask about, on this Mac"
 # One at a time: each heap reserves many GB of addresses, and side by side they went past our `ulimit -v` of 900 GB.
 MEMORY_TESTS = ["env", "RUST_TEST_THREADS=1", "CARGO_INCREMENTAL=0", "cargo", "test", "--locked", "--package", "antt-proved-store", "--lib"]
 
@@ -180,7 +180,7 @@ def run_memory(result):
     run_antt(result, MEMORY, MEMORY_TESTS, os.path.realpath(RATTLE + "/../antt"), see)
 
 
-def run_four_alone(result): run_antt(result, ALONE, [sys.executable, "-B", f"{RATTLE}/{FOUR}"], RATTLE)
+def run_guarded_alone(result): run_antt(result, ALONE, [sys.executable, "-B", f"{RATTLE}/{GUARDED}"], RATTLE)
 
 
 def told(results):

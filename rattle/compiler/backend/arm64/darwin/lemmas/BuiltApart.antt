@@ -12,13 +12,13 @@
 
 from Arm64.State use Registers
 from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
-from Rattle.arm64_darwin.specs.Lemmas.System use FourAlone, IsSpoken
+from Rattle.arm64_darwin.specs.Lemmas.System use GuardedAlone, IsSpoken
 from Rattle.arm64_darwin.specs.Chip use
     Quiet, Silent, darwin_chip, mapping_place, place_of, quiet_of, silent_symbol
 from Rattle.arm64_darwin.specs.MachO use Name
 from Rattle.arm64_darwin.specs.Turning use starting_chip
 from Rattle.arm64_darwin.specs.Threads use close_symbol, create_symbol, map_symbol, unmap_symbol
-from Rattle.arm64_darwin.specs.Lemmas.Strict use StandApart, is_ours
+from Rattle.arm64_darwin.specs.Lemmas.Strict use StandApart, clear_other, is_guarded, is_ours
 from Rattle.arm64_theory.specs.Chip use HasWord
 from RattleFunction.Processor use Cpu, Image, Rights
 from RattleLanguage.Options use is_some
@@ -31,10 +31,10 @@ from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
 mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (quiet : Quiet) (image : Image)
     -- `IsDarwin.is_quiet`.
     (is_quiet : quiet ≡ record (quiet_of address_of may_call) { computes = quiet.computes; has_room = quiet.has_room })
-    (alone : FourAlone address_of)
+    (alone : GuardedAlone address_of)
     (outside : (pc : ℕ) → is_ours address_of may_call pc ≡ true → image.bytes pc ≡ none)
     (computes_none : (pc : ℕ) → is_ours address_of may_call pc ≡ true → quiet.computes pc ≡ none) where
-  -- What isn't code of the image and none of the four names is none of the four.
+  -- What isn't code of the image and none of the guarded names is none of the guarded.
   is_clear : (pc : ℕ) → (is_ours address_of may_call pc ≡ true → ⊥) → is_ours address_of may_call pc ≡ false
   is_clear pc never = by (is_ours address_of may_call pc) refl
     where
@@ -47,29 +47,12 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
       let at : pc + 0 ≡ pc = omega in
       none-ne-some _ (sym (ap image.bytes at ∙ outside pc ours) ∙ has.byte 0 omega)
 
-  -- A function with a name that is spoken of, and isn't one of the four, is at none of their addresses.
-  elsewhere : (name : Name) → IsSpoken name → (pc : ℕ) → pc ≡ address_of name
-      → ¬ (name ≡ map_symbol) → ¬ (name ≡ close_symbol) → ¬ (name ≡ unmap_symbol) → ¬ (name ≡ create_symbol)
-      → is_ours address_of may_call pc ≡ false
-  elsewhere name spoken pc is map close unmap create = is_clear pc λ ours.
-      let either : (eqb pc (address_of map_symbol) ≡ true) ⊎ ((eqb pc (address_of close_symbol) ≡ true)
-            ⊎ ((eqb pc (address_of unmap_symbol) ≡ true) ⊎ (eqb pc (address_of create_symbol) ≡ true))) =
-        grind_qf only ours in
-      elim either [
-        | inl at ↦ map (alone.map_alone name spoken (sym is ∙ grind_qf only at))
-        | inr (inl at) ↦ close (alone.close_alone name spoken (sym is ∙ grind_qf only at))
-        | inr (inr (inl at)) ↦ unmap (alone.unmap_alone name spoken (sym is ∙ grind_qf only at))
-        | inr (inr (inr at)) ↦ create (alone.create_alone name spoken (sym is ∙ grind_qf only at))
-      ]
-
   -- The places of the functions that show nothing.
   silent_is_clear : (which : Silent) (pc : ℕ) → pc ≡ place_of quiet which → is_ours address_of may_call pc ≡ false
   silent_is_clear which pc is =
       let named : place_of quiet which ≡ address_of (silent_symbol which) =
         ap (λ q. place_of q which) is_quiet ∙ of_quiet which in
-      elsewhere (silent_symbol which) (spoken which) pc (is ∙ named)
-        (λ it. absurd ((not_four which).0 it)) (λ it. absurd ((not_four which).1 it))
-        (λ it. absurd ((not_four which).2 it)) (λ it. absurd ((not_four which).3 it))
+      clear_other address_of may_call alone (silent_symbol which) (spoken which) pc (is ∙ named) (unguarded which)
     where
       spoken : (which : Silent) → IsSpoken (silent_symbol which)
       spoken Silent.asks_error = IsSpoken.listed "__error" refl
@@ -93,17 +76,15 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
       of_quiet Silent.opens_map = refl
       of_quiet Silent.closes_map = refl
 
-      not_four : (which : Silent)
-          → (¬ (silent_symbol which ≡ map_symbol)) × (¬ (silent_symbol which ≡ close_symbol))
-            × (¬ (silent_symbol which ≡ unmap_symbol)) × (¬ (silent_symbol which ≡ create_symbol))
-      not_four Silent.asks_error = (λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it)
-      not_four Silent.adds_zero = (λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it)
-      not_four Silent.tells_self = (λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it)
-      not_four Silent.detaches_itself = (λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it)
-      not_four Silent.tells_id = (λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it)
-      not_four Silent.tells_task = (λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it)
-      not_four Silent.opens_map = (λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it)
-      not_four Silent.closes_map = (λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it, λ it. grind_qf only it)
+      unguarded : (which : Silent) → is_guarded address_of may_call (silent_symbol which) ≡ false
+      unguarded Silent.asks_error = refl
+      unguarded Silent.adds_zero = refl
+      unguarded Silent.tells_self = refl
+      unguarded Silent.detaches_itself = refl
+      unguarded Silent.tells_id = refl
+      unguarded Silent.tells_task = refl
+      unguarded Silent.opens_map = refl
+      unguarded Silent.closes_map = refl
 
   computed_is_clear : (pc : ℕ) → is_some (quiet.computes pc) ≡ true → is_ours address_of may_call pc ≡ false
   computed_is_clear pc computes = is_clear pc λ ours.
@@ -118,10 +99,8 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
       | inr (i, may, _) ↦ is_clear cpu.registers.pc (has_no_word _ _ may.0.has_word)
     ];
     mapping_elsewhere =
-      elsewhere mapping_place IsSpoken.asking_map quiet.asks_map
-        (ap (λ q. q.asks_map) is_quiet)
-        (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it))
-        (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it));
+      clear_other address_of may_call alone mapping_place IsSpoken.asking_map quiet.asks_map
+        (ap (λ q. q.asks_map) is_quiet) refl;
   }
     where
       of_darwin : (rights : Rights) (cpu : Cpu Registers) → (darwin_chip quiet).MayRun image rights cpu
