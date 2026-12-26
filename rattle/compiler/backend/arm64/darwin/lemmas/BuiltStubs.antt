@@ -1,0 +1,179 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- **The stubs of `mmap`, `mprotect`, `munmap` and `pthread_create` in a linked program**, as `Reached.calls_reach` asks
+-- for them (`ImportStub`): the four stubs of the linked `spawn`, its words 128, 135, 142 and 149.
+--
+-- | Part | Who gives it |
+-- | --- | --- |
+-- | the routine where the linker placed it, and the table of imports (`has`, `placed`, `imports`) | the linker |
+-- | memory holds the image at `origin` (`holds`) | the program's loading |
+-- | code isn't writable (`code_is_fixed`), and nor are the image's constants (`constants_are_fixed`) | the host |
+
+from Arm64.Decode use bits64, decode, decode_more, ldr, richer, unscaled
+from Arm64.Richer use decode_richer
+from Arm64.State use Registers
+from Arm64.RicherRuns use extended
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.arm64_darwin.specs.Lemmas.Entering use word_of
+from Rattle.arm64_darwin.specs.Lemmas.Near use IsShort, IsStub, near_words
+use Rattle.arm64_darwin.specs.Lemmas.Routed
+from Rattle.arm64_darwin.specs.Lemmas.Routed use IsImported, IsPlaced, front_of, read_word, slot_is_held, slot_is_seen, words_are
+from Rattle.arm64_darwin.specs.Lemmas.Reached use ImportStub
+from Rattle.arm64_darwin.specs.Lemmas.SpawnCode use further, gap_at, is_linked, linked_fit, linked_words, spawn_code
+from Rattle.arm64_darwin.specs.Lemmas.SpawnLinked use HasImports
+from Rattle.arm64_darwin.specs.MachO use Name
+from Rattle.arm64_darwin.specs.Threads use close_symbol, create_symbol, map_symbol, unmap_symbol
+from Rattle.arm64_theory.specs.Lemmas.Steps use HasWords
+from Rattle.arm64_theorems.specs.Lemmas.Unmapped use IsFixed
+from Rattle.arm64_theorems.specs.Lemmas.Wider use More, wider
+from Rattle.assembler.specs.Encoding use code_bytes as code_bytes_of
+from Rattle.assembler.specs.Lemmas.Running use Abi, processor_of
+from Rattle.arm64_theory.specs.Chip use arm64_chip
+from Rattle.object.specs.Code use little_endian
+from Rattle.object.specs.Code use distance
+from Rattle.object.types use LocalsEnd, Marker, Runtime, Spawn, symbol-Symbol as Symbol
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
+    Mapped, address_of as address_in, image_end, image_of, in_an_item, is_present, item_is_inside, items, may_be_written,
+    which_item
+from Rattle.link.specs.Memory use rights_of
+from RattleLanguage.Bytes use in_range
+from RattleLists.Cases use by_test
+from Rattle.runtime_theory.specs.Lemmas.Memory.Space use IsSpace
+from Rattle.runtime_theory.specs.Lemmas.Start use Space
+from RattleFunction.Processor use Cpu, Image, Rights, Routine
+from RattleLanguage.Options use is_some
+from RattleThreads.Buffers use Holds
+from RattleThreads.Machine use Host, Process, code_bytes
+from std.Bool use true, false
+from std.Logic use inl
+from std.List use List, ◌++◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from native.List use drop, length
+
+moves_along : (base a b n : ℕ) → distance (a + n) b ≡ distance (base + a + n) (base + b)
+moves_along base a b n = grind_qf only tt
+
+mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
+    (has : Routed.HasRoutine (items mapped) (Runtime Spawn) spawn_code)
+    (placed : IsPlaced mapped (Runtime Spawn) 708)
+    (is_short : mapped.program.offset (Marker LocalsEnd) < 2 ^ 31)
+    {address_of : Name → ℕ} {knows_self detaches : ℕ}
+    (imports : HasImports mapped address_of knows_self detaches) where
+  abbrev the_image : Image
+  the_image = image_of mapped space symbol_for
+
+  abbrev pub base : ℕ
+  base = address_in mapped (Runtime Spawn)
+
+  abbrev at : ℕ
+  at = mapped.program.offset (Runtime Spawn)
+
+  is_long : length (code_bytes_of (linked_words mapped.program.offset at)) ≡ 4 * length (linked_words mapped.program.offset at)
+  unfolding code_bytes_of little_endian
+  is_long = refl
+
+  words : HasWords the_image base (linked_words mapped.program.offset at)
+  words =
+      words_are mapped space symbol_for spawn_code (linked_words mapped.program.offset at) has (is_linked mapped.program.offset at)
+        (linked_fit mapped.program.offset at) is_long
+
+  mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider more) abi))
+      (origin : Process (processor_of (wider more) abi))
+      (is_not_run : (rights : Rights) (cpu : Cpu Registers) → arm64_chip.MayRun host.image rights cpu → host.kernel.service_at cpu.registers ≡ none)
+      (image_is : host.image ≡ the_image)
+      (code_is_fixed : (address : ℕ) → is_some (code_bytes host.image address) ≡ true → IsFixed host address)
+      (constants_are_fixed : (address : ℕ) → in_range mapped.constants address ≡ true → IsFixed host address)
+      (holds : Holds origin.memory.ram the_image.bytes) where
+    stub : (n load_word slot destination : ℕ) → IsImported mapped slot destination → n ≤ 170
+        → decode load_word ≡ some (ldr bits64 unscaled 16 16 slot)
+        → HasWords the_image (base + 4 * n) (near_words (gap_at mapped.program.offset at (n + 4)) load_word)
+        → ImportStub more abi host origin is_not_run (base + 4 * n) destination
+    stub n load_word slot destination imported inside means stubbed =
+        let offset = mapped.program.offset in
+        let end = offset (Marker LocalsEnd) in
+        let table = image_end mapped in
+        let gap : distance (at + 4 * (n + 4) + 4) end ≡ distance (base + 4 * n + 20) table =
+          ap (λ from. distance from end) {y = at + (4 * (n + 4) + 4)} (omega only tt)
+          ∙ moves_along mapped.program.base at end (4 * (n + 4) + 4)
+          ∙ ap (λ from. distance from table) (omega only tt) in
+        let moved : HasWords the_image (base + 4 * n) (near_words (distance (base + 4 * n + 20) table) load_word) =
+          subst (λ gap. HasWords the_image (base + 4 * n) (near_words gap load_word)) gap stubbed in
+        let distance_word = word_of moved 4 (omega only) in
+        let near : IsStub the_image origin.memory.ram (base + 4 * n) destination = record {
+          stub_is_aligned = omega only placed.is_aligned;
+          stub_is_low = omega only (placed.is_below, placed.is_low, inside);
+          table = table;
+          is_close = (omega only (placed.is_below, inside), omega only (placed.is_near));
+          slot = slot;
+          form = inl (record {
+            load_word = load_word;
+            load_means = means;
+            slot_is_small = imported.is_small;
+            has_words = moved;
+          });
+          has_distance = read_word origin.memory.ram distance_word holds;
+          slot_is_low = omega only (placed.is_low, imported.is_small);
+          slot_is_fixed = λ i few. ap is_some (slot_is_seen mapped space symbol_for imported i few);
+          distance_is_fixed = λ i few. ap is_some (distance_word.byte i few);
+          holds = slot_is_held mapped space symbol_for origin.memory.ram imported holds;
+          destination_is_low = imported.is_address;
+        } in
+        record {
+          near = subst (λ image. IsStub image origin.memory.ram (base + 4 * n) destination) (sym image_is) near;
+          distance_is_kept = λ i few.
+              let found : is_some (code_bytes host.image (base + 4 * n + 16 + i)) ≡ true =
+                ap (λ (image : Image). is_some (code_bytes image (base + 4 * n + 16 + i))) image_is
+                ∙ rw (distance_word.is_code i few, distance_word.byte i few) refl in
+              code_is_fixed (base + 4 * n + 16 + i) found;
+          slot_is_kept = λ i few. constants_are_fixed (table + slot + i) (imported.is_constant i few);
+        }
+
+    stub_at : (n load_word : ℕ) (rest : List ℕ)
+        → HasWords the_image (base + 4 * n) (near_words (gap_at mapped.program.offset at (n + 4)) load_word ++ rest)
+        → HasWords the_image (base + 4 * n) (near_words (gap_at mapped.program.offset at (n + 4)) load_word)
+    stub_at n load_word rest = front_of (near_words (gap_at mapped.program.offset at (n + 4)) load_word) rest
+
+    pub maps_stub : ImportStub more abi host origin is_not_run (base + 4 * 128) (address_of map_symbol)
+    unfolding decode decode_more decode_richer
+    maps_stub =
+        stub 128 0xF8430210 48 (address_of map_symbol) imports.maps omega refl
+          (stub_at 128 0xF8430210 (drop 135 (linked_words mapped.program.offset at))
+            (further mapped.program.offset at 128 (linked_words mapped.program.offset at) words))
+
+    pub closes_stub : ImportStub more abi host origin is_not_run (base + 4 * 135) (address_of close_symbol)
+    unfolding decode decode_more decode_richer
+    closes_stub =
+        stub 135 0xF8438210 56 (address_of close_symbol) imports.closes omega refl
+          (stub_at 135 0xF8438210 (drop 142 (linked_words mapped.program.offset at))
+            (further mapped.program.offset at 135 (linked_words mapped.program.offset at) words))
+
+    pub creates_stub : ImportStub more abi host origin is_not_run (base + 4 * 142) (address_of create_symbol)
+    unfolding decode decode_more decode_richer
+    creates_stub =
+        stub 142 0xF8440210 64 (address_of create_symbol) imports.creates omega refl
+          (stub_at 142 0xF8440210 (drop 149 (linked_words mapped.program.offset at))
+            (further mapped.program.offset at 142 (linked_words mapped.program.offset at) words))
+
+    pub unmaps_stub : ImportStub more abi host origin is_not_run (base + 4 * 149) (address_of unmap_symbol)
+    unfolding decode decode_more decode_richer
+    unmaps_stub =
+        stub 149 0xF8448210 72 (address_of unmap_symbol) imports.unmaps omega refl
+          (stub_at 149 0xF8448210 (drop 156 (linked_words mapped.program.offset at))
+            (further mapped.program.offset at 149 (linked_words mapped.program.offset at) words))
+
+-- **The image's constants can't be written**, the table of imports among them, in a host whose loaded bytes are those of
+-- the program (`Hosted.host`).
+pub constants_are_fixed_of : (mapped : Mapped) (address : ℕ) → in_range mapped.constants address ≡ true
+    → (is_present mapped address ≡ true) × (may_be_written mapped address ≡ false)
+constants_are_fixed_of mapped address inside =
+    let present : is_present mapped address ≡ true = grind_qf only (inside, mapped.constants_are_beside address) in
+    let not_item : in_an_item mapped (λ it. (rights_of it).may_write) address ≡ false =
+      by_test (in_an_item mapped (λ it. (rights_of it).may_write) address)
+        (λ found.
+          let (it, owns, _) = which_item mapped (λ it. (rights_of it).may_write) address found in
+          absurd (grind_qf only (owns.is_inside, (item_is_inside mapped owns.is_item).1, mapped.constants_are_apart)))
+        λ isnt. isnt in
+    (present,
+      grind_qf only (inside, not_item, mapped.constants_are_apart, mapped.program.has_cache.is_in_range,
+        mapped.program.has_bounds.has_locals))

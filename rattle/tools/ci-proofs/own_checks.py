@@ -4,7 +4,8 @@
 
 `x86-original` runs reference/check.sh, lemmas_test and trusted_test, and checks each AnTT library that no logic step reads, as bazel/check_antt.sh
 does. `antt-tests` runs AnTT's own `cargo test` on Linux, where all of its tests can run. No step of the two is ever taken from an earlier run.
-`hardware` also has two steps from here: AnTT gets its memory from the system by numbers of its own, and those for macOS are used only on a Mac."""
+`hardware` also has three steps from here: AnTT gets its memory from the system by numbers of its own, and those for macOS are used only on a Mac; and what
+is assumed of the addresses of a thread's four functions can only be asked of a Mac's libSystem."""
 import json, os, re, shutil, sys, tempfile, time
 import lemmas, one_step, original, trusted
 
@@ -21,6 +22,9 @@ MEANT = {"darwin": {"MAP": "MAP_PRIVATE | MAP_ANON | MAP_NORESERVE", "LARGE": No
          "linux": {"MAP": "MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE", "LARGE": "MADV_HUGEPAGE", "GIVE_BACK": "MADV_DONTNEED"}}
 NUMBERS = "antt's numbers for memory are those of this system's sys/mman.h"
 MEMORY = "antt's own tests of its memory pass on this Mac"
+# `FourAlone` of darwin/lemmas/System.antt. The script reads the names from the specs.
+FOUR = "compiler/backend/arm64/darwin/tests/four_alone.py"
+ALONE = "none of a thread's four functions shares its address with another that the proofs ask about, on this Mac"
 # One at a time: each heap reserves many GB of addresses, and side by side they went past our `ulimit -v` of 900 GB.
 MEMORY_TESTS = ["env", "RUST_TEST_THREADS=1", "CARGO_INCREMENTAL=0", "cargo", "test", "--locked", "--package", "antt-proved-store", "--lib"]
 
@@ -174,6 +178,9 @@ def run_memory(result):
         (passed, failed, _), programs = counted(text)
         return programs == 1 and passed and not failed
     run_antt(result, MEMORY, MEMORY_TESTS, os.path.realpath(RATTLE + "/../antt"), see)
+
+
+def run_four_alone(result): run_antt(result, ALONE, [sys.executable, "-B", f"{RATTLE}/{FOUR}"], RATTLE)
 
 
 def told(results):

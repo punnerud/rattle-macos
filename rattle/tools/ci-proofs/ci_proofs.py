@@ -549,7 +549,7 @@ def steps_of(job):
         if ("single", "first_value") in its: found.append(f"arm64 control accepted: {SINGLE['first_value']}")
         return ["arm64 control accepted: only a comment"] * any(k == "word" for k, _ in its) + found
     if job == "arm64-model": return [f"arm64 wrong model refused by the proofs: {n}" for n, *_ in prove.WRONG_MODEL]
-    if job == "hardware": return ["hardware model agrees"] + [f"hardware wrong model refused: {n}" for n, *_ in prove.WRONG_MODEL + prove.WRONG_RICHER] + [own_checks.NUMBERS, own_checks.MEMORY]
+    if job == "hardware": return ["hardware model agrees"] + [f"hardware wrong model refused: {n}" for n, *_ in prove.WRONG_MODEL + prove.WRONG_RICHER] + [own_checks.NUMBERS, own_checks.MEMORY, own_checks.ALONE]
     if job == "recheck": return ["recheck statements", "recheck wrong ones refused"]
     raise SystemExit(f"no job {job}")
 
@@ -1097,6 +1097,7 @@ def hardware(prove, result):
         one_by_one(prove, "wrong_model", lambda: prove.wrong_model(False), ("WRONG_MODEL", "WRONG_RICHER"), done, bad, lambda: None)  # each lays a tree of its own
     if bad: raise prove.Surprise(f"wrong models that this Mac didn't show: {'; '.join(bad)}")
     own_checks.run_memory(result)
+    own_checks.run_four_alone(result)
 
 
 def recheck(prove, result, part=""):

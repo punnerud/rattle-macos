@@ -5,6 +5,16 @@
 --
 -- After `runtime/theory/lemmas/Linux.antt`, which does the same for the model of Linux.
 
+from Rattle.arm64_darwin.specs.Behaves use symbol_of_row
+from Rattle.arm64_darwin.specs.Chip use mapped_place, mapping_place, created_place
+from Rattle.arm64_darwin.specs.Threads use close_symbol, create_symbol, map_symbol, unmap_symbol
+from Prim.Native.String use String
+from RattleLemmas.Text use codes
+from RattleMacos.Calls use every_row
+use RattleMacos.Calls as Table
+from RattleMacos.SystemCalls use same_name
+from X86.Std.List use ◌∈◌
+from RattleLanguage.Options use any
 from Arm64.Decode use Instr, decode
 from Rattle.arm64_theory.specs.Chip use IsNext
 from Arm64.State use Registers
@@ -312,3 +322,54 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (cal
       keeps_stack = λ _ _ _ has. has.2.keeps_stack;
       new_stack_has_room = λ _ _ never. absurd never;
     }
+
+-- ## The four functions of a thread's start and end
+--
+-- **`dyld` gives `mmap`, `mprotect`, `munmap` and `pthread_create` addresses of their own, apart from those of the other
+-- functions that the proofs ask about.** Assumed of macOS's `dyld` and libSystem, and not proved.
+--
+-- `AreDistinct` above doesn't cover it: it keeps apart the functions of `IsDarwin` and those that show nothing, and
+-- neither `mprotect` nor `pthread_create` is one of them. And it can't be said of every name: macOS exports
+-- `__mprotect` at `mprotect`'s address, so no program meets that.
+--
+-- The names are those that our linker writes into a program, each looked up in libSystem (two-level namespace). A
+-- library put in front of libSystem (`DYLD_INSERT_LIBRARIES`) isn't covered.
+--
+-- `../tests/four_alone.py` asks a real Mac's `dlsym` about these names and those of the runtime's table of functions.
+-- It reads this list, so what it asks about is what is assumed here.
+
+-- By C's name, which the file writes with `_` in front.
+abbrev pub spoken_texts : List String
+spoken_texts = [
+  -- FOUR-ALONE NAMES BEGIN
+  -- `IsDarwin`'s calls: `Strict.still_darwin` (`serves`).
+  "_exit", "mmap", "munmap", "read", "pread", "write", "os_sync_wait_on_address", "os_sync_wake_by_address_any",
+  "os_sync_wake_by_address_all", "sched_yield", "sigaction",
+  -- The functions that show nothing: `BuiltApart.stand_apart` (`not_run`).
+  "__error", "OSAtomicAdd32", "pthread_self", "pthread_detach", "task_self_trap", "_kernelrpc_mach_vm_map_trap",
+  -- `HasThreads`: `Strict.still_has_threads`.
+  "__ulock_wait2", "__ulock_wake", "mprotect", "pthread_create", "pthread_exit",
+  -- `IsReporting`: `Strict.still_reports`, which `still_assumed` uses.
+  "write$NOCANCEL",
+  -- `IsStarted`: `Strict.still_started`.
+  "getrlimit", "sysconf", "exit", "signal",
+  -- FOUR-ALONE NAMES END
+]
+
+abbrev pub is_listed : String → Bool
+is_listed text = any (λ (it : String). same_name it text) spoken_texts
+
+pub data IsSpoken : Name → Type 0 where
+  listed : (text : String) → is_listed text ≡ true → IsSpoken (95 ∷ codes text)
+  -- A function that a program calls by name, `Behaves`'s: `Strict.still_behaves`.
+  of_row : (row : Table.Row) → row ∈ every_row → IsSpoken (symbol_of_row row)
+  -- The places inside functions that have a name of ours, which no file can import: `BuiltApart.stand_apart`.
+  telling_id : IsSpoken created_place
+  asking_map : IsSpoken mapping_place
+  telling_map : IsSpoken mapped_place
+
+pub record FourAlone (address_of : Name → ℕ) : Type 0 where
+  pub map_alone : (name : Name) → IsSpoken name → address_of name ≡ address_of map_symbol → name ≡ map_symbol
+  pub close_alone : (name : Name) → IsSpoken name → address_of name ≡ address_of close_symbol → name ≡ close_symbol
+  pub unmap_alone : (name : Name) → IsSpoken name → address_of name ≡ address_of unmap_symbol → name ≡ unmap_symbol
+  pub create_alone : (name : Name) → IsSpoken name → address_of name ≡ address_of create_symbol → name ≡ create_symbol

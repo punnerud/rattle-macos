@@ -165,6 +165,98 @@ mod _ (image : Image) (is_unmap is_map is_other is_create is_close is_mapping : 
         rw (below, no_barrier, one, two, three, none_created, none_closed, none_mapped, hasn't) refl in
       word ∙ ap quiet_word found ∙ ap silent_word same
 
+  -- **Where the word is one of a thread's four calls, the choice said so.** No word of the image is one of them, since
+  -- each is above 2^32, and no later step or function that shows nothing is.
+  skip : (b : Bool) (x y w : ℕ) → cond b x y ≡ w → (x ≡ w → ⊥) → y ≡ w
+  skip true x _ _ is never = absurd (never is)
+  skip false _ _ _ is _ = is
+
+  past : (b : Bool) → (x y w : ℕ) → b ≡ false → cond b x y ≡ w → y ≡ w
+  past b x y _ unlike is = sym (ap (λ (c : Bool). cond c x y) unlike) ∙ is
+
+  at_call : (a w : ℕ) → (w % 2 ≡ 0) × (0x100000001 < w) × (w < 0x100000023) → chosen a ≡ w → (a < 2 ^ 64) × (first_word a ≡ w)
+  at_call a w inside is = by_bool (ltb a (2 ^ 64))
+      (λ low. (grind_qf only low, sym (rw low refl) ∙ is))
+      (λ not_low. by_bool (ltb a (2 ^ 65))
+        (λ middle.
+          let second : second_word (first_word (a - 2 ^ 64)) ≡ w = sym (rw (not_low, middle) refl) ∙ is in
+          let one = skip _ _ _ w second (λ it. omega only (it, inside)) in
+          let two = skip _ _ _ w one (λ it. omega only (it, inside)) in
+          let three = skip _ _ _ w two (λ it. omega only (it, inside)) in
+          let four = skip _ _ _ w three (λ it. omega only (it, inside)) in
+          absurd (omega only (four, inside)))
+        (λ top.
+          let third : third_word (first_word (a - 2 ^ 65)) ≡ w = sym (rw (not_low, top) refl) ∙ is in
+          let one = skip _ _ _ w third (λ it. omega only (it, inside)) in
+          absurd (omega only (one, inside))))
+
+  not_quiet : (w : ℕ) → (0 < w) × (w < 0x100000023) → (found : Option ℕ) → quiet_word found ≡ w → ⊥
+  not_quiet w inside none is = omega only (is, inside)
+  not_quiet w inside (some gave) is = omega only (is, inside)
+
+  pub only_at : (a : ℕ) → (chosen a ≡ to_spoil → is_unmap a ≡ true) × (chosen a ≡ to_take → is_map a ≡ true)
+      × (chosen a ≡ to_create → is_create a ≡ true) × (chosen a ≡ to_close → is_close a ≡ true)
+  only_at a = (spoiled, taken, created, closed)
+    where
+      -- The last of the chain: the image's word, or that of a function that shows nothing.
+      last : (w y : ℕ) → (w % 2 ≡ 0) × (0x100000001 < w) × (w < 0x100000023)
+          → cond (has_code a) (y % 2 ^ 32) (quiet_word (gave_at a)) ≡ w → ⊥
+      last w y inside is =
+          let quiet = skip (has_code a) _ _ w is (λ it. omega only (it, inside)) in
+          not_quiet w (omega only inside, omega only inside) (gave_at a) quiet
+
+      spoiled : chosen a ≡ to_spoil → is_unmap a ≡ true
+      spoiled is = by_bool (is_unmap a) (λ yes. yes) (λ unlike.
+          let inside : (to_spoil % 2 ≡ 0) × (0x100000001 < to_spoil) × (to_spoil < 0x100000023) = (omega only, omega only, omega only) in
+          let (_, first) = at_call a to_spoil inside is in
+          let one = skip (is_barrier a) _ _ to_spoil first (λ it. omega only it) in
+          let two = past _ _ _ to_spoil unlike one in
+          let three = skip (is_map a) _ _ to_spoil two (λ it. omega only it) in
+          let four = skip (is_other a) _ _ to_spoil three (λ it. omega only it) in
+          let five = skip (is_create a) _ _ to_spoil four (λ it. omega only it) in
+          let six = skip (is_close a) _ _ to_spoil five (λ it. omega only it) in
+          let seven = skip (is_mapping a) _ _ to_spoil six (λ it. omega only it) in
+          absurd (last to_spoil _ inside seven))
+
+      taken : chosen a ≡ to_take → is_map a ≡ true
+      taken is = by_bool (is_map a) (λ yes. yes) (λ unlike.
+          let inside : (to_take % 2 ≡ 0) × (0x100000001 < to_take) × (to_take < 0x100000023) = (omega only, omega only, omega only) in
+          let (_, first) = at_call a to_take inside is in
+          let one = skip (is_barrier a) _ _ to_take first (λ it. omega only it) in
+          let two = skip (is_unmap a) _ _ to_take one (λ it. omega only it) in
+          let three = past _ _ _ to_take unlike two in
+          let four = skip (is_other a) _ _ to_take three (λ it. omega only it) in
+          let five = skip (is_create a) _ _ to_take four (λ it. omega only it) in
+          let six = skip (is_close a) _ _ to_take five (λ it. omega only it) in
+          let seven = skip (is_mapping a) _ _ to_take six (λ it. omega only it) in
+          absurd (last to_take _ inside seven))
+
+      created : chosen a ≡ to_create → is_create a ≡ true
+      created is = by_bool (is_create a) (λ yes. yes) (λ unlike.
+          let inside : (to_create % 2 ≡ 0) × (0x100000001 < to_create) × (to_create < 0x100000023) = (omega only, omega only, omega only) in
+          let (_, first) = at_call a to_create inside is in
+          let one = skip (is_barrier a) _ _ to_create first (λ it. omega only it) in
+          let two = skip (is_unmap a) _ _ to_create one (λ it. omega only it) in
+          let three = skip (is_map a) _ _ to_create two (λ it. omega only it) in
+          let four = skip (is_other a) _ _ to_create three (λ it. omega only it) in
+          let five = past _ _ _ to_create unlike four in
+          let six = skip (is_close a) _ _ to_create five (λ it. omega only it) in
+          let seven = skip (is_mapping a) _ _ to_create six (λ it. omega only it) in
+          absurd (last to_create _ inside seven))
+
+      closed : chosen a ≡ to_close → is_close a ≡ true
+      closed is = by_bool (is_close a) (λ yes. yes) (λ unlike.
+          let inside : (to_close % 2 ≡ 0) × (0x100000001 < to_close) × (to_close < 0x100000023) = (omega only, omega only, omega only) in
+          let (_, first) = at_call a to_close inside is in
+          let one = skip (is_barrier a) _ _ to_close first (λ it. omega only it) in
+          let two = skip (is_unmap a) _ _ to_close one (λ it. omega only it) in
+          let three = skip (is_map a) _ _ to_close two (λ it. omega only it) in
+          let four = skip (is_other a) _ _ to_close three (λ it. omega only it) in
+          let five = skip (is_create a) _ _ to_close four (λ it. omega only it) in
+          let six = past _ _ _ to_close unlike five in
+          let seven = skip (is_mapping a) _ _ to_close six (λ it. omega only it) in
+          absurd (last to_close _ inside seven))
+
   -- None of the stand-ins has the number of a word.
   isn't_call : {word a : ℕ} → is_for_call word ≡ true → chosen a ≡ word → is_for_call (chosen a) ≡ false → ⊥
   isn't_call call is isnt = false≢true (sym isnt ∙ ap is_for_call is ∙ call)

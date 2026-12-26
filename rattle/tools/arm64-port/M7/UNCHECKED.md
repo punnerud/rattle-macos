@@ -45,16 +45,24 @@ from each crate's own description. The work belongs to [M7.8](../../../docs/STAT
 
 ## The calls that a thread's start and end make (`CallsReach`)
 
-`arm64/darwin/lemmas/Reached.antt` gives `CallsReach` for `mmap`, `mprotect`, `munmap` and `pthread_create`, with their arguments and the room
-below SP (`Strict.antt`). No program meets its premises yet:
+`arm64/darwin/lemmas/Reached.antt` gives `CallsReach` for `mmap`, `mprotect`, `munmap` and `pthread_create`, with their
+arguments and the room below SP (`Strict.antt`). No program meets all of its premises yet:
 
-- `ImportStub` at the four words: that a linked program has the call's stub where the word stands, and what the stub reads loaded and
-  read-only.
-- `strict_is_sound`: the source's safety for a second kernel, which answers a wrong call of the four with something no sound thread gets.
-  `IsDarwin` and `HasThreads` are proved to hold of it. The other assumptions that `Stubs` and `IsStartWith` rest on aren't shown for it, only
-  read to speak of other functions.
-- `StandApart`: that no other name, no code and no mapping call stands at the four functions' addresses in a linked program.
+- **Assumed of macOS (`dyld` and libSystem), new: `FourAlone`** (`arm64/darwin/lemmas/System.antt`). `dyld` gives the four
+  functions addresses of their own, apart from those of the other functions that the proofs ask about. It can't be said of
+  every function: macOS exports `__mprotect` at `mprotect`'s address. `arm64/darwin/tests/four_alone.py` asks a Mac's
+  `dlsym` about the names, in the `hardware` job (macOS 15). Measured by hand on macOS 26.7.2; macOS 13 and 14 weren't
+  tried. A library put in front of libSystem (`DYLD_INSERT_LIBRARIES`) isn't covered. Three of the names of the
+  assumption are places of the model's own inside functions, which no Mac can be asked about.
+- `StandApart` follows from it (`BuiltApart.stand_apart`), if no byte of the image stands at the four and no function that
+  computes a number does. Neither is proved of a built program yet.
+- `ImportStub` at the four words: `BuiltStubs.antt` proves it of a linked program that has the stubs. No concrete host
+  with those words is put together yet.
+- `strict_is_sound`: the source's safety for a second kernel, which answers a wrong call of the four with something no
+  sound thread gets. `IsDarwin`, `HasThreads`, `IsReporting`, `IsAssumedBeyond`, `Behaves` and `IsStarted` are proved to
+  hold of it (`Strict.antt`). `IsStartWith` isn't shown for it.
 - `others`: the calls that aren't of a thread's start or end, as before.
+
 ## From `dyld` to the source on a Mac
 
 `arm64/darwin/lemmas/Composed.antt`. `start_runs`: every run of a process that has just loaded the file has got to `main`
