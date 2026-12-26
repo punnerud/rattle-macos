@@ -232,8 +232,8 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
         ]
       where
         -- The conversion and the choice both write the result's register.
-        twice : (same : Bool) {a a' b k k' : ℕ} → a ≡ a' → k ≡ k'
-            → cond same a (cond same b k) ≡ cond same a' k'
+        twice : (same : Bool) {a a' b k k' : ℕ} → a % 2 ^ 64 ≡ a' → k % 2 ^ 64 ≡ k'
+            → cond same a (cond same b k) % 2 ^ 64 ≡ cond same a' k'
         twice false _ kept = kept
         twice true chose _ = chose
 
