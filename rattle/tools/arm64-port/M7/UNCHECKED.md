@@ -62,17 +62,17 @@ source's `main` says. Both accepted with the proof store, not from nothing.
 | Premise | Who is to meet it | State |
 | --- | --- | --- |
 | `is_start` (the start's words) | the runtime crate, of what its Rust makes | not applied to a program |
-| `loaded_start`, `linking`, `pointers`, `image_is_there`, settings and bounds writable, `enters`, `code_is_fixed` | our linker | NOT met, to be proved |
-| `loaded`, `counts`, `counts_writable`, `writable_is_read`, `sizes_fit` | the loading of the file | NOT met, to be proved |
-| `somewhere`, `placement`, `statics`, `is_initial`, `prepares` | our compiler and linker | NOT met, to be proved |
-| `built`, `routines`, `traps`, `keeps`, `room`, `of_macos`, `safe` | as `NamedProgram.antt`'s table | as there |
-| `may`, `may_room` | how `may_call` is chosen, from the room that `dyld` gives | a choice |
+| the premises `loaded_start`, `linking`, `pointers`, `image_is_there`, settings and bounds writable, `enters`, `code_is_fixed` | our linker | NOT met, to be proved |
+| the premises `loaded`, `counts`, `counts_writable`, `writable_is_read`, `sizes_fit` | the loading of the file | NOT met, to be proved |
+| the premises `somewhere`, `placement`, `statics`, `is_initial`, `prepares` | our compiler and linker | NOT met, to be proved |
+| the premises `built`, `routines`, `traps`, `keeps`, `room`, `of_macos`, `safe` | as `NamedProgram.antt`'s table | as there |
+| the premises `may`, `may_room` | how `may_call` is chosen, from the room that `dyld` gives | a choice |
 | the first process (`IsFresh`) | `dyld` | assumed; that nothing is mapped is how a run is read |
-| `is_darwin`, `darwin` | macOS: libSystem's functions that the program calls take and give back what `specs/System.antt`'s rows say, keep SP and the saved registers, and no other word of the program enters the system | assumed |
-| `is_started` | macOS: `signal`, `getrlimit`, `sysconf` and `_exit` behave as `specs/StartCalls.antt` says | assumed |
-| `closes_pages` | macOS: `mprotect` with no rights closes the pages that it names | assumed |
-| `behaves` | macOS: each row's function does what `specs/Behaves.antt` says of it | assumed |
-| `assumed` | macOS: what `read`, `write` and a report answer is as `specs/Assumed.antt` says | assumed |
+| the premises `is_darwin`, `darwin` | macOS: libSystem's functions that the program calls take and give back what `specs/System.antt`'s rows say, keep SP and the saved registers, and no other word of the program enters the system | assumed |
+| the premise `is_started` | macOS: `signal`, `getrlimit`, `sysconf` and `_exit` behave as `specs/StartCalls.antt` says | assumed |
+| the premise `closes_pages` | macOS: `mprotect` with no rights closes the pages that it names | assumed |
+| the premise `behaves` | macOS: each row's function does what `specs/Behaves.antt` says of it | assumed |
+| the premise `assumed` | macOS: what `read`, `write` and a report answer is as `specs/Assumed.antt` says | assumed |
 
 ## The start of a Mac program
 
