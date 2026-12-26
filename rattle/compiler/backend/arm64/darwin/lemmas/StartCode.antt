@@ -171,9 +171,9 @@ mod _ (main : Symbol) (stack tables reserve : ℕ) where
     maps_stack_is =
         let words = (begin.maps_stack tables room 128).words in
         let later = drop 4 words in
-        let last = drop 4 (drop 69 later) in
+        let last = drop 4 (drop 76 later) in
         around words 0 9 (room + 16383) refl (omega only []) (omega only (room_fits)) refl
-          (around later 69 10 tables refl (omega only []) tables_fit refl
+          (around later 76 10 tables refl (omega only []) tables_fit refl
             (around last 3 9 (room + 16384) refl (omega only []) room_fits refl (checked (drop 4 (drop 3 last)) refl)));
     fills_pointers_is = checked begin.fills_pointers.words refl;
     calls_main_is = checked begin.calls_main.words refl;
