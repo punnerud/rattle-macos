@@ -270,10 +270,14 @@ fills_pointers = finish (fill_in_pointers fresh)
 -- `main`, whose address x0 has, is entered with where it returns at the top of its stack, x4. `swpal x9, x10, [x4]`
 -- (0xF8E9808A) stores that address and waits until this and every earlier store has reached memory, so `main` is entered
 -- with no store of the start's waiting. `br x0` follows.
+--
+-- `main`'s stack ends 16 bytes below where x4 pointed, which is where the copy of the arguments and the environment
+-- begins: in MIR the byte at the end of `main`'s stack counts as `main`'s, so no static may lie there. The 16 bytes
+-- are of the start's mapping; neither the start nor the program reads or writes them.
 abbrev pub calls_main : View
 calls_main =
     let made = make_label fresh in
-    let lowered = put (sub_imm 4 4 8) made in
+    let lowered = put (sub_imm 4 4 24) made in
     let named = jump (Adr 9) (last_label made) lowered in
     finish (bind (last_label made) (puts [ by_registers 0xF8E08000 10 4 9, 0xD61F0000 ] named))
 

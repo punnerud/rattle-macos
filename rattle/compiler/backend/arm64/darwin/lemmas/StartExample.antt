@@ -172,7 +172,7 @@ mod _ (abi : Running.Abi example_chip) (image : Image) (outside : AreOutside exa
       by_found (some service) same it =
           let back : Returns service before result after = rw same at it in back.keeps_stack
 
-  keeps_darwin :
+  pub keeps_darwin :
       IsDarwin abi started_kernel image example_address (on_stack example_stack)
   keeps_darwin =
       let base = hold_together.0 in
@@ -212,7 +212,7 @@ mod _ (abi : Running.Abi example_chip) (image : Image) (outside : AreOutside exa
         new_stack_has_room = base.new_stack_has_room;
       }
 
-  keeps_threads : HasThreads abi started_kernel example_address (on_stack example_stack)
+  pub keeps_threads : HasThreads abi started_kernel example_address (on_stack example_stack)
   keeps_threads =
       let base = hold_together.1 in
       let was = λ (r : Registers) (other : ℕ) (is : r.pc ≡ other) (apart : Apart other).
@@ -287,7 +287,7 @@ mod _ (abi : Running.Abi example_chip) (image : Image) (outside : AreOutside exa
       by_found (some other) same =
           let among : some other ≡ some service = rw same at serves in same ∙ among
 
-  keeps_started : IsStarted abi started_kernel example_address (on_stack example_stack)
+  pub keeps_started : IsStarted abi started_kernel example_address (on_stack example_stack)
   keeps_started = record {
     serves_limits = λ r is may. served r limits_at _ is refl;
     serves_count = λ r is may. served r count_at _ is refl;
