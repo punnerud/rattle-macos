@@ -447,17 +447,17 @@ mod _ (source : Behavior.Source) {objects : List Object} {called : List Called}
   -- and it's the end of the program.
   mod _ (floor : ℕ) (fits : Fits suits.can the_image its_inputs noted floor) where
     abbrev pub there : Mapped
-    there = Placed.there suits.can the_image its_inputs noted floor fits suits.has_tables copies
+    there = Placed.there suits.can the_image its_inputs noted floor 0 omega fits suits.has_tables copies
 
     abbrev pub memory : ℕ → ℕ
-    memory = Placed.told suits.can the_image its_inputs noted floor
+    memory = Placed.told suits.can the_image its_inputs noted floor 0 omega
 
     abbrev pub no_space : Space
-    no_space = Placed.space_with suits.can the_image its_inputs noted floor (range 4096 0)
+    no_space = Placed.space_with suits.can the_image its_inputs noted floor 0 omega (range 4096 0)
 
     pub no_space_is : IsSpace there no_space
     no_space_is =
-        Placed.no_stack_is_space suits.can the_image its_inputs noted floor fits suits.has_tables
+        Placed.no_stack_is_space suits.can the_image its_inputs noted floor 0 omega fits suits.has_tables
           copies
 
     -- The addresses of the C functions are in the image.
@@ -521,12 +521,12 @@ mod _ (source : Behavior.Source) {objects : List Object} {called : List Called}
       mod _ (place : Place) where
         abbrev pub space : Space
         space =
-            Placed.space suits.can the_image its_inputs noted floor fits suits.has_tables copies
+            Placed.space suits.can the_image its_inputs noted floor 0 omega fits suits.has_tables copies
               suits.size (place.1, place.2)
 
         pub is_space : IsSpace there space
         is_space =
-            Placed.is_space suits.can the_image its_inputs noted floor fits suits.has_tables copies
+            Placed.is_space suits.can the_image its_inputs noted floor 0 omega fits suits.has_tables copies
               suits.size (place.1, place.2)
 
         abbrev pub own_processor : Processor
@@ -679,7 +679,7 @@ mod _ (source : Behavior.Source) {objects : List Object} {called : List Called}
             Hosted.is_linked quiet source there (space place) (is_space place) compiled
               (own_kernel place) suits.uses.threads Good (λ _ good. good.0.quietly) covers_too
               (omega only (
-                  Placed.claims_none suits.can the_image its_inputs noted floor fits
+                  Placed.holds_size suits.can the_image its_inputs noted floor 0 omega fits
                     suits.has_tables copies),
                 suits.has_stack, omega only locals_are_small)
 
@@ -1207,7 +1207,7 @@ mod _ (source : Behavior.Source) {objects : List Object} {called : List Called}
               let present : is_present there address ≡ true = grind_qf only (inside, owned) in
               let no_stack : in_range stack_there address ≡ false =
                 grind_qf only (present, (is_space place).is_apart address) in
-              Placed.told_is_prepared suits.can the_image its_inputs noted floor fits
+              Placed.told_is_prepared suits.can the_image its_inputs noted floor 0 omega fits
                 suits.has_tables copies suits.size (place.1, place.2) address no_stack
               ∙ cache_starts_zeroed there here symbols (own_kernel place) source (is_space place)
                   address inside
@@ -1237,7 +1237,7 @@ mod _ (source : Behavior.Source) {objects : List Object} {called : List Called}
                   (own_kernel place) suits.uses.threads
                   (is_loaded_there there here symbols (own_kernel place) source (is_space place)
                     (omega only suits.size_fits, omega only place) statics cache.empty
-                    (Placed.is_finished suits.can the_image its_inputs noted floor fits
+                    (Placed.is_finished suits.can the_image its_inputs noted floor 0 omega fits
                       suits.has_tables copies suits.size (place.1, place.2))
                     holds_cache tt is_first) in
               let loaded_now =

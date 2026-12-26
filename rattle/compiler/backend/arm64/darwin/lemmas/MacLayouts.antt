@@ -75,7 +75,7 @@ from Rattle.runtime_theory.specs.Lemmas.Copying use copy_bytes, list_bytes, with
 from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
     Mapped, cache_range, final_ram, image_of, in_an_item, is_fixed, is_from_file, is_present,
     locals_range, pointers_range,
-    linked_of, may_be_written, settings_bytes, settings_range
+    linked_of, may_be_written, settings_are_not_code, settings_bytes, settings_range
 from Rattle.runtime_theory.specs.Lemmas.Memory.Loads use build_of, is_laid_out, writable_is_present
 from Rattle.runtime_theory.specs.Lemmas.Memory.Pointers use stored_is_pointwise
 from Rattle.runtime_theory.specs.Lemmas.Start use filled_in, told_bytes, with_settings
@@ -105,7 +105,7 @@ from std.Bool use Bool, cond, false, true, ◌||◌, ◌&&◌
 from std.Option use Option, none, some
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from RattleLemmas.Lists use flat_map
-from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
+from std.Path use ap, fun_ext, refl, subst⁻¹, sym, ◌∙◌, ◌≡◌
 from RattleLists.Cases use by_test
 from RattleLanguage.Options use any, is_some, only_if
 
@@ -120,19 +120,6 @@ given_at arguments variables floor = range floor (copy_of arguments variables)
 abbrev pub noted_at : (arguments variables : List (List ℕ)) (floor : ℕ) → Bounds
 noted_at arguments variables floor =
     bounds_from (floor + list_bytes arguments variables) floor arguments variables
-
--- The settings as the image shows them depend on nothing else of a space.
-pub with_settings_same : (at : ℕ) (one other : Space) (address : ℕ)
-    → one.start ≡ other.start
-    → one.table_size ≡ other.table_size
-    → one.stack_size ≡ other.stack_size
-    → one.told address ≡ other.told address
-    → with_settings at one (told_bytes one) address ≡ with_settings at other (told_bytes other) address
-with_settings_same at one other address start size stack told =
-    rw (start, size, stack)
-      (stored_is_pointwise 8 (at + 16) other.stack_size _ _ address
-        (stored_is_pointwise 8 (at + 8) other.table_size _ _ address
-          (stored_is_pointwise 8 at other.start _ _ address (ap (◌% 256) told))))
 
 abbrev entry_of : (place target : ℕ) → Entry
 entry_of place target = record { place = place; target = target }
@@ -179,7 +166,9 @@ abbrev pub settings_from : {objects : List Object} → Image objects → ℕ
 settings_from image = address_in image (Symbol.Runtime Settings)
 
 mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
-    (arguments variables : List (List ℕ)) where
+    (arguments variables : List (List ℕ))
+    -- What the source's configuration gives a thread's stack at least.
+    (most : ℕ) where
   abbrev pub end_of_program : ℕ
   end_of_program = address_in image (Marker LocalsEnd)
 
@@ -188,30 +177,40 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
     pub floor : ℕ
     pub size : ℕ
     pub is_stack : IsMainStack end_of_program (copy_of arguments variables) floor size
+    -- The size of a thread's stack that nothing else names, as the start has stored it in the settings.
+    pub threads : ℕ
+    pub is_small : threads ≤ 2 ^ 40
+    pub is_covered : threads ≤ most
+
+  abbrev pub size_ok : (place : Place) → place.threads ≤ 2 ^ 46
+  size_ok place = omega only place.is_small
 
   -- ## The image with what `main` is given
 
   -- The start copies the arguments and the environment to `floor`, into pages of zeros, so the image of a place has
-  -- them there, and the two symbols of the inputs with them. Nothing of the program is there.
+  -- them there, and the two symbols of the inputs with them. Of the zeros, those from 16 bytes below on count, which are
+  -- above `main`'s stack. Nothing of the program is there.
   abbrev pub cleared : (floor : ℕ) → ℕ → ℕ
   cleared floor address =
-      cond (in_range (range floor (copy_of arguments variables)) address) 0 (image.ram address)
+      cond (in_range (range (floor - 16) (16 + copy_of arguments variables)) address) 0
+        (image.ram address)
 
   abbrev pub given_ram : (floor : ℕ) → ℕ → ℕ
   given_ram floor = with_copy arguments variables floor (cleared floor)
 
   pub cleared_are : (floor address : ℕ) → cleared floor address < 256
   cleared_are floor address =
-      by_test (in_range (range floor (copy_of arguments variables)) address)
+      by_test (in_range (range (floor - 16) (16 + copy_of arguments variables)) address)
         (λ inside. rw inside omega)
         (λ outside. rw outside (image.are_bytes address))
 
-  pub given_keeps : (floor address : ℕ) → address < floor → given_ram floor address ≡ image.ram address
+  pub given_keeps : (floor address : ℕ) → address < floor - 16
+      → given_ram floor address ≡ image.ram address
   given_keeps floor address below =
-      copy_keeps (λ (at : ℕ). ltb at floor) image.ram (cleared floor) arguments variables floor
+      copy_keeps (λ (at : ℕ). ltb at (floor - 16)) image.ram (cleared floor) arguments variables floor
         (λ at is. inl (grind_qf only (is)))
         (λ at is.
-          let outside : in_range (range floor (copy_of arguments variables)) at ≡ false =
+          let outside : in_range (range (floor - 16) (16 + copy_of arguments variables)) at ≡ false =
             grind_qf only (is) in
           rw outside refl)
         address (grind_qf only (below))
@@ -360,7 +359,7 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
                       (targets_are_linked can.can_link is_item).1 is_in))
 
     -- Below `floor` the memory of a place's image, with its pointers filled in, is the image's own.
-    pub filled_as_before : (address : ℕ) → address < place.floor
+    pub filled_as_before : (address : ℕ) → address < place.floor - 16
         → filled_ram image_of_place address ≡ filled_ram image address
     filled_as_before address below =
         ap (λ (entries : List Entry).
@@ -379,13 +378,13 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
     there_at place =
         Placed.there can (given_image place choices.tables.copies)
           (given_at arguments variables place.floor) (noted_at arguments variables place.floor)
-          (main_end place) (fits_at place choices.tables.copies) has_tables choices.tables.copies
+          (main_end place) place.threads (size_ok place) (fits_at place choices.tables.copies) has_tables choices.tables.copies
 
     abbrev pub space_at : Place → Space
     space_at place =
         Placed.space can (given_image place choices.tables.copies)
           (given_at arguments variables place.floor) (noted_at arguments variables place.floor)
-          (main_end place) (fits_at place choices.tables.copies) has_tables choices.tables.copies
+          (main_end place) place.threads (size_ok place) (fits_at place choices.tables.copies) has_tables choices.tables.copies
           (place.size - 32)
           (omega only (place.is_stack.is_above, place.is_stack.has_room), omega only)
 
@@ -393,7 +392,7 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
     is_space_at place =
         Placed.is_space can (given_image place choices.tables.copies)
           (given_at arguments variables place.floor) (noted_at arguments variables place.floor)
-          (main_end place) (fits_at place choices.tables.copies) has_tables choices.tables.copies
+          (main_end place) place.threads (size_ok place) (fits_at place choices.tables.copies) has_tables choices.tables.copies
           (place.size - 32)
           (omega only (place.is_stack.is_above, place.is_stack.has_room), omega only)
 
@@ -531,7 +530,7 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
             → in_an_item (there_at other) is_fixed address
                 || in_range (range end_of_program 4096) address
               ≡ true
-            → address < place.floor
+            → address < place.floor - 16
         unfolding fits_at in_an_item
         fixed_is_below place other address found =
             by_test (in_range (range end_of_program 4096) address)
@@ -547,71 +546,31 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
                     items_stay other choices.tables.copies _ owns.is_item,
                     place.is_stack.is_above, place.is_stack.has_room)
 
-        -- The settings as the start's memory has them, below every floor, are those of the image.
-        settings_told : (place : Place) (address : ℕ)
-            → in_range (settings_range (there_at base)) address ≡ true
-            → Placed.told can (image_of_place place choices.tables.copies)
-                (given_at arguments variables place.floor) (noted_at arguments variables place.floor)
-                (main_end place) address
-              ≡ Placed.before can image (given_at arguments variables place.floor)
-                  (noted_at arguments variables place.floor) (main_end place)
-                  (record {
-                    is_above = (fits_at place choices.tables.copies).is_above;
-                    is_low = (fits_at place choices.tables.copies).is_low;
-                    has_table = (fits_at place choices.tables.copies).has_table;
-                    given_is_low = (fits_at place choices.tables.copies).given_is_low;
-                  }) has_tables choices.tables.copies address
+        -- The image is the same at every place, but for the settings, where the size of a thread's stack is its own,
+        -- and where the inputs' two symbols are.
+        pub page_is_apart : (address : ℕ) → in_range (range end_of_program 4096) address ≡ true
+            → in_range (settings_range (there_at base)) address ≡ false
         unfolding fits_at in_an_item
-        settings_told place address inside =
-            let chosen = image_of_place place choices.tables.copies in
-            let apart : (settings_from image ≤ address) × (address < settings_from image + 112) =
-              grind_qf only inside in
-            let owns = owns_settings (there_at base) address inside in
-            let low : address < place.floor =
-              omega only (owns.is_inside, (item_is_inside (there_at base) owns.is_item).1,
-                  items_stay base choices.tables.copies _ owns.is_item, place.is_stack.is_above,
-                  place.is_stack.has_room) in
-            Placed.told_as_before can chosen (given_at arguments variables place.floor)
-              (noted_at arguments variables place.floor) (main_end place)
-              (fits_at place choices.tables.copies) has_tables choices.tables.copies address
-              (Placed.settings_are_apart can chosen (given_at arguments variables place.floor)
-                (noted_at arguments variables place.floor) (main_end place)
-                (fits_at place choices.tables.copies) has_tables choices.tables.copies address apart)
-            ∙ stored_is_pointwise 8 (settings_from image + 8) (2 ^ 28) _ _ address
-              (stored_is_pointwise 8 (settings_from image) (settings_from image + 128) _ _ address
-                (filled_as_before place choices.tables.copies address low))
-
-        -- The image is the same at every place, but for where the inputs' two symbols are.
-        pub settings_same : (place : Place) (address : ℕ)
-            → only_if (in_range (settings_range (there_at base)) address)
-                (settings_bytes (there_at place) (space_at place) address)
-              ≡ only_if (in_range (settings_range (there_at base)) address)
-                (settings_bytes (there_at base) (space_at base) address)
-        unfolding fits_at
-        settings_same place address =
+        page_is_apart address page =
             by_test (in_range (settings_range (there_at base)) address)
               (λ inside.
-                let told_same =
-                  settings_told place address inside ∙ sym (settings_told base address inside) in
-                let claims_same =
-                  Placed.claims_none can (image_of_place place choices.tables.copies)
-                    (given_at arguments variables place.floor)
-                    (noted_at arguments variables place.floor) (main_end place)
-                    (fits_at place choices.tables.copies) has_tables choices.tables.copies
-                  ∙ sym (Placed.claims_none can (image_of_place base choices.tables.copies)
-                      (given_at arguments variables base.floor)
-                      (noted_at arguments variables base.floor) (main_end base)
-                      (fits_at base choices.tables.copies) has_tables choices.tables.copies) in
-                rw inside
-                  (ap (λ (byte : ℕ). some byte)
-                    (with_settings_same (settings_range (there_at base)).start (space_at place)
-                      (space_at base) address refl refl claims_same told_same)))
-              λ outside. rw outside refl
+                let owns = owns_settings (there_at base) address inside in
+                let within = item_is_inside (there_at base) owns.is_item in
+                let moved = items_stay base choices.tables.copies _ owns.is_item in
+                absurd (grind_qf only (page, within.0, within.1, owns.is_inside, moved)))
+              λ no. no
+
+        pub code_is_apart : (address : ℕ) → in_range (image_at base).code address ≡ true
+            → in_range (settings_range (there_at base)) address ≡ false
+        unfolding fits_at
+        code_is_apart address code =
+            grind_qf only (code, settings_are_not_code (there_at base) address)
 
         pub bytes_same : (place : Place) (address : ℕ)
+            → in_range (settings_range (there_at base)) address ≡ false
             → (image_at place).bytes address ≡ (image_at base).bytes address
         unfolding fits_at
-        bytes_same place address =
+        bytes_same place address apart =
             let items = in_items_same place is_fixed address in
             by_test (in_an_item (there_at base) is_fixed address
                   || in_range (range end_of_program 4096) address)
@@ -634,12 +593,26 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
                     ≡ false =
                   ap (λ (one : Bool). one || in_range (range end_of_program 4096) address) items
                   ∙ missing in
-                rw (gone, missing) (settings_same place address)
+                rw (gone, missing, apart) refl
 
         -- What `dyld` puts outside the program has no byte of the image.
         mod _ (library_is_past : (name : Name)
               → (address_of name < image.program.base + image.program.offset (Marker PointersEnd))
                 ⊎ (end_of_program + 4096 ≤ address_of name)) where
+          no_setting_at : (name : Name)
+              → in_range (settings_range (there_at base)) (address_of name) ≡ false
+          unfolding fits_at in_an_item
+          no_setting_at name =
+              let address = address_of name in
+              let past = library_is_past name in
+              by_test (in_range (settings_range (there_at base)) address)
+                (λ inside.
+                  let owns = owns_settings (there_at base) address inside in
+                  let within = item_is_inside (there_at base) owns.is_item in
+                  let moved = items_stay base choices.tables.copies _ owns.is_item in
+                  absurd (grind_qf only (past, within.0, within.1, owns.is_inside, moved)))
+                λ no. no
+
           no_byte : (name : Name) → (image_at base).bytes (address_of name) ≡ none
           unfolding fits_at in_an_item
           no_byte name =
@@ -656,21 +629,15 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
                     let moved = items_stay base choices.tables.copies _ owns.is_item in
                     absurd (grind_qf only (past, inside.0, inside.1, owns.is_inside, moved)))
                   λ no. no in
-              let no_setting : in_range (settings_range (there_at base)) address ≡ false =
-                by_test (in_range (settings_range (there_at base)) address)
-                  (λ inside.
-                    let owns = owns_settings (there_at base) address inside in
-                    let within = item_is_inside (there_at base) owns.is_item in
-                    let moved = items_stay base choices.tables.copies _ owns.is_item in
-                    absurd (grind_qf only (past, within.0, within.1, owns.is_inside, moved)))
-                  λ no. no in
-              rw (no_item, no_page, no_setting) refl
+              rw (no_item, no_page, no_setting_at name) refl
 
           outside : (place : Place) (address : ℕ) (name : Name)
               → address ≡ address_of name
               → (image_at place).bytes address ≡ none
           outside place address name same =
               bytes_same place address
+                (ap (λ (at : ℕ). in_range (settings_range (there_at base)) at) same
+                  ∙ no_setting_at name)
               ∙ ap (λ (at : ℕ). (image_at base).bytes at) same
               ∙ no_byte name
 
@@ -683,7 +650,9 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
             is_word = had.is_word;
             byte = λ i few.
                 let code : in_range (image_at base).code (address + i) ≡ true = had.is_code i few in
-                rw code (sym (bytes_same place (address + i)) ∙ had.byte i few);
+                rw code
+                  (sym (bytes_same place (address + i) (code_is_apart (address + i) code))
+                    ∙ had.byte i few);
             is_code = had.is_code;
           }
 
@@ -695,7 +664,7 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
             is_word = had.is_word;
             byte = λ i few.
                 let code : in_range (image_at base).code (address + i) ≡ true = had.is_code i few in
-                bytes_same place (address + i)
+                bytes_same place (address + i) (code_is_apart (address + i) code)
                 ∙ sym (rw code refl)
                 ∙ had.byte i few;
             is_code = had.is_code;
@@ -730,11 +699,14 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
               → (image_at place).bytes address ≡ none
               → start_image.bytes address ≡ none
           none_down place address missing =
-              let gone : (image_at base).bytes address ≡ none =
-                sym (bytes_same place address) ∙ missing in
               by_test (in_range (image_at base).code address
                     || in_range (range end_of_program 4096) address)
-                (λ inside. rw inside gone)
+                (λ inside.
+                  let apart : in_range (settings_range (there_at base)) address ≡ false =
+                    by_test (in_range (image_at base).code address)
+                      (λ code. code_is_apart address code)
+                      λ other. page_is_apart address (grind_qf only (inside, other)) in
+                  rw inside (sym (bytes_same place address apart) ∙ missing))
                 λ other. rw other refl
 
           calls_named : (registers after : Registers)
@@ -760,7 +732,7 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
           same_code place = record {
             bytes = fun_ext λ address.
                 by_test (in_range (image_at base).code address)
-                  (λ code. rw code (bytes_same place address))
+                  (λ code. rw code (bytes_same place address (code_is_apart address code)))
                   λ other. rw other refl;
             may_run = λ rights cpu may. elim may [
               | inl (i, keeps, (next, followed, access)) ↦
@@ -816,7 +788,9 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
                 + 4095) / 4096 * 4096 ≤ source.config.thread_overhead)
             (sizes_fit : (source.config.stack_size ≤ 2 ^ 46)
               × (locals_size (linked_of (there_at base)) + reserved_stack source.program + 16
-                ≤ 2 ^ 45)) where
+                ≤ 2 ^ 45))
+            -- A place's size for a thread's stack is at most what the configuration says.
+            (most_fits : most ≤ source.config.stack_size) where
           -- The bytes of the file are the same ones at every place.
           from_file_same : (place : Place) (address : ℕ)
               → is_from_file (there_at place) address ≡ is_from_file (there_at base) address
@@ -916,11 +890,13 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
                   (Hosted.region_is_allowed source.config (space_at place).stack_size
                     (locals_size (linked_of (there_at place)) + reserved_stack source.program + 16)
                     asked covers
-                    (omega only (Placed.claims_none can
-                          (image_of_place place choices.tables.copies)
+                    (subst⁻¹ (λ (n : ℕ). n ≤ source.config.stack_size)
+                        (Placed.holds_size can (image_of_place place choices.tables.copies)
                           (given_at arguments variables place.floor)
                           (noted_at arguments variables place.floor) (main_end place)
-                          (fits_at place choices.tables.copies) has_tables choices.tables.copies),
+                          place.threads (size_ok place) (fits_at place choices.tables.copies)
+                          has_tables choices.tables.copies)
+                        (omega only (place.is_covered, most_fits)),
                       sizes_fit.0, sizes_fit.1));
             is_x86 = (compiled_at place).is_for_x86;
             same_calls = λ _. rw fits.has_calls;
