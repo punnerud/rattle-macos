@@ -63,3 +63,6 @@ section was written before any of them was measured.
 | `sort` random, sorted, few distinct values, structs by key, and small inputs many times | the library's stable sort | random: Rust; sorted: level; structs: Rust. Blood behind on random |
 | `nbody7` | `f64` with 7 bodies, their count read at run time, fields in another order | Rust and Blood; Rattle far behind until its `-O3` takes floating point |
 | `matmul` 64 x 64 many times and 640 x 640 once, size read at run time | the same with a matrix | Rust and Blood, both by vector instructions |
+
+In the total of the page's cycle table the case `hmap-large-50` stands in for the program `hashmap`, which looks its
+keys up in the order of insertion. Both totals are shown.
