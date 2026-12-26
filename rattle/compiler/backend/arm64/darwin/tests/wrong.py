@@ -40,7 +40,8 @@ IM = "image/specs/Image.antt"  # `image/` is macho/image, whose specs are proved
 # file changed (or two, where a lemma repeats the word), old text, new text, a declaration that has to be refused.
 # Several texts change together if both are tuples. Each is then in at least one of the files.
 wrong = {
-    "a trap that is a NOP": (S, "break_word = 0xD4200020", "break_word = 0xD503201F", "traps"),
+    "a trap that is a NOP": (S, "break_word = 0xD4200000", "break_word = 0xD503201F", "traps"),
+    "a trap that no program holds": (S, "break_word = 0xD4200000", "break_word = 0xD4200020", "overflow_word"),
     "the wrong trap panics": (S, "HasWord image registers.pc 0\n", "HasWord image registers.pc break_word\n", "is_darwin"),
     "a kernel that ignores the fourth byte": (LS, "\n    && byte_is image address word 3", "", "one_word"),
     "a call that asks for anything": (f"{S} lemmas/System.antt lemmas/Transferring.antt lemmas/Begun.antt lemmas/Leaving.antt lemmas/Correct.antt lemmas/Witness.antt",
@@ -433,7 +434,7 @@ wrong |= {
         "[ (4, floor - 40), (14, 0), (15, floor - size + parts.reserved reserve) ]", "calling"),
     "a start that can't give up": ("lemmas/Composed.antt", "gave_up_starting : last.ended ≡ some overflowed", "gave_up_starting : last.ended ≡ none", "start_runs"),
 }
-controls = {"a comment in the writer": (C, "// Only the sixth", "// Just the sixth"), "a comment": (S, "-- `BRK #1`.", "-- `BRK #1`!"), "a comment in the program": (LH, "-- ## The programs", "-- ## The programs!")}
+controls = {"a comment in the writer": (C, "// Only the sixth", "// Just the sixth"), "a comment": (S, "-- `BRK #0`,", "-- `BRK #0`;"), "a comment in the program": (LH, "-- ## The programs", "-- ## The programs!")}
 # Where the proof only hands a premise on, a change in the premise is refused because the types differ, and that shows
 # nothing. Here the same step is given to the solver, which has to find numbers for which the claim is false.
 # "the steps that the solver is given" below makes the same changes to the proofs alone, and has to be accepted.
