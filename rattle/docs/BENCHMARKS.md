@@ -58,6 +58,12 @@ default release build (lower is better).
 <!-- end:cycles -->
 
 <!-- begin:total -->
+The total with the random hashmap case `hmap-large-50` in place of `hashmap` (lookups in insertion order), and the old total:
+
+| Geometric mean of cycle ratios | Rust | Rust, overflow checks | Blood |
+|---|---:|---:|---:|
+| with the random hashmap case | 1.00x | 1.00x | 1.01x |
+| with `hashmap` in insertion order | 1.00x | 1.00x | 0.91x |
 <!-- end:total -->
 
 **Instructions retired, millions**
@@ -212,6 +218,28 @@ from a seed read at run time. What each one tests, and whom we expected it to fa
 [`bench-native/README.md`](../bench-native/README.md#variants) before they were measured.
 
 <!-- begin:variants -->
+Counted on an Apple M3 Pro, 10 seeds. Rust's column is the median of its cycles without the generator, in millions; the others are the median ratio to Rust with the same seed, and in brackets the smallest and the largest.
+
+| Case | Rust | Rust, overflow checks | Blood |
+|---|---:|---:|---:|
+| hmap-small-10 | 159 | 0.93 (0.80-1.08) | 0.54 (0.41-0.76) |
+| hmap-small-50 | 192 | 1.01 (0.74-1.14) | 0.60 (0.47-0.74) |
+| hmap-small-90 | 161 | 1.04 (0.82-1.37) | 0.54 (0.39-0.73) |
+| hmap-large-10 | 1,291 | 1.02 (0.88-1.25) | 0.76 (0.69-0.88) |
+| hmap-large-50 | 1,632 | 1.06 (0.93-1.09) | 0.72 (0.61-0.81) |
+| hmap-large-90 | 1,778 | 0.97 (0.91-1.14) | 0.68 (0.54-0.72) |
+| gather | 609 | 1.00 (0.91-1.26) | 1.02 (0.88-1.13) |
+| chase | 2,838 | 1.00 (0.98-1.07) | 1.02 (1.00-1.07) |
+| hist-small | 92.0 | 1.09 (0.21-2.83) | 1.38 (0.68-2.35) |
+| hist-large | 680 | 1.13 (0.86-1.28) | 1.42 (1.36-1.55) |
+| sort-random | 387 | 0.97 (0.89-1.11) | 7.52 (6.80-8.29) |
+| sort-sorted | 49.3 | 1.00 (0.53-1.82) | 1.19 (0.89-2.08) |
+| sort-few | 114 | 1.04 (0.64-1.43) | 20.53 (16.17-25.52) |
+| sort-struct | 108 | 1.04 (0.83-1.23) | 1.96 (1.53-2.56) |
+| sort-small | 50.8 | 1.16 (0.77-1.22) | 2.23 (1.80-2.44) |
+| nbody7 | 207 | 1.06 (0.75-1.57) | 1.08 (0.95-1.64) |
+| matmul-small | 84.8 | 0.98 (0.79-1.19) | 1.07 (0.78-1.21) |
+| matmul-large | 134 | 1.04 (0.87-1.24) | 0.99 (0.82-1.24) |
 <!-- end:variants -->
 
 ## Safety
