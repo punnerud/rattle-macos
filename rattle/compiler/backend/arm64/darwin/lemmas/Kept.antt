@@ -50,7 +50,9 @@ from RattleThreads.Kernel use
 from RattleThreads.Loaded use IsLaidOut, IsLoaded
 from RattleThreads.Machine use
     Host, IsAnswer, Process, absent, code_bytes, ready, stack_above, with_bytes
-from RattleThreads.Proofs.Theorem use threads_are_correct_with
+from RattleThreads.Proofs.Endless.Explain use follows_source
+from RattleThreads.Proofs.Solo.Booting use HasBooted, MayBoot
+from RattleThreads.Proofs.Theorem use once_booted_at, threads_are_correct_with
 from RattleThreads.Runs use FollowsSource
 from RattleThreads.Start use
     AreWithin, HasAnswer, HasSameCode, IsNew, IsPreparedIn, IsStartWith, Layouts, Prepares,
@@ -818,6 +820,86 @@ mod _ {processor : Processor} (Good : processor.Registers → Type 0) (host : Ho
           loaded_inside Good build loaded,
           begins_inside Good build (layouts.main_region place)
             (record { memory = statics; tables = tables }) build.source.main cpu begins))
+
+    -- What the start has to have left when it is at `main`. The stack is mapped, the process is set up, and its memory
+    -- is prepared. No request is due, so this says nothing of one: `IsStartKept`'s `prepares` ends only in a request.
+    pub record IsBootedKept (pages : Range) (first : Process processor) : Type 0 where
+      pub registers : processor.Registers
+      pub is_good : Good registers
+      pub is_new : IsNew first
+      pub is_ready : first.tasks 0 ≡ ready registers
+      pub no_stores : first.memory.buffers 0 ≡ []
+      pub is_set_up : first.is_set_up ≡ true
+      pub has_stack : first.has_stack ≡ true
+      pub has_pages : (address : ℕ)
+          → (first.mapped address ≡ in_range pages address)
+            × (in_range first.main_stack address ≡ in_range pages address)
+      pub code_is_fixed : (address : ℕ)
+          → is_some (code_bytes host.image address) ≡ true
+          → (host.is_loaded address ≡ true) × (host.is_loaded_writable address ≡ false)
+      pub writable_is_loaded :
+          (address : ℕ) → host.is_loaded_writable address ≡ true → host.is_loaded address ≡ true
+      pub requests_are_not_run : (rights : Rights) (cpu : Cpu processor.Registers)
+          → processor.MayRun host.image rights cpu
+          → host.kernel.service_at cpu.registers ≡ none
+      pub prepared : IsPreparedWith pages (record { registers = registers; bytes = first.memory.ram })
+
+    mod _ (keeps : Keeps processor Good host) {pages : Range} {first : Process processor}
+        (start : IsBootedKept pages first) where
+      abbrev booted_view : ViewOf processor Good host keeps first
+      booted_view = record {
+        own_tasks =
+            λ id. elim id [ zero ↦ ready (start.registers, start.is_good) | suc _ ↦ absent ];
+        same_tasks = elim [ zero ↦ sym start.is_ready | suc n ↦ sym (start.is_new.no_others n) ];
+        has_asked = elim [ zero ↦ tt | suc _ ↦ tt ];
+      }
+
+      abbrev booted_seen : Process (kept processor Good)
+      booted_seen = viewed processor Good host keeps first booted_view
+
+      abbrev may_boot : MayBoot own_host
+      may_boot = record {
+        Then = IsPreparedIn own_host own_layouts;
+        ledger = booted_seen.ledger;
+        code_is_fixed = start.code_is_fixed;
+        writable_is_loaded = start.writable_is_loaded;
+        requests_are_not_run =
+            λ rights cpu may. start.requests_are_not_run rights (bare processor Good cpu) may;
+      }
+
+      has_booted_inside : HasBooted may_boot booted_seen
+      has_booted_inside = record {
+        given = some pages;
+        is_early = record {
+          one_task = start.is_new.one_task;
+          no_others = λ _. refl;
+          no_other_stores = start.is_new.no_other_stores;
+          has_stack = start.has_stack;
+          has_pages = λ address _. start.has_pages address;
+          no_trace = start.is_new.no_trace;
+          is_running = start.is_new.is_running;
+          asks_nothing = start.is_new.asks_nothing;
+          same_ledger = refl;
+        };
+        no_stores = start.no_stores;
+        is_set_up = (start.is_set_up, start.has_stack);
+        registers = (start.registers, start.is_good);
+        is_ready = refl;
+        holds =
+            prepared_inside pages
+              (record { registers = (start.registers, start.is_good); bytes = first.memory.ram })
+              start.prepared;
+      }
+
+      pub follows_from_main :
+          ((place : layouts.Place) → IsLinkedBut Good (layouts.build place))
+          → ((place : layouts.Place) → Stubs (own_build Good (layouts.build place)))
+          → IsSafe source
+          → FollowsSource host source first
+      follows_from_main linked stubs safe = lifted processor Good host keeps first booted_view (
+          follows_source
+            (once_booted_at {layouts = own_layouts} (λ place. linked_inside Good (layouts.build place) (linked place) (stubs place))
+              safe may_boot booted_seen has_booted_inside has_booted_inside.holds))
 
     -- `IsStartWith`, with that in it, and first registers that keep the promise.
     pub record IsStartKept (given : Option Range) (first : Process processor) : Type 0 where
