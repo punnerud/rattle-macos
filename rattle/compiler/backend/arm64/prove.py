@@ -1069,6 +1069,9 @@ WRONG_ROUTINES = [
     # Every routine that there should be is there, so only `IsMade` can refuse it.
     ("a routine too many, which isn't made of words", "runtime", MACOS, "        crate::settings(tables),\n    ];",
      '        crate::settings(tables),\n        crate::routine(Runtime::Copy, "_copy", crate::breakpoint()),\n    ];', "runtime/proofs/Answers/MacObject.antt"),
+    ("a program that calls `exit` and gets no routine for it", "runtime", MACOS,
+     "    if !wanted.has(id) {\n        return Vec::new();\n    }\n    let answer = syscalls::Answer::Int;",
+     "    if wanted.has(id) {\n        return Vec::new();\n    }\n    let answer = syscalls::Answer::Int;", "exit_if_wanted"),
     ("a start that ends in something else", "runtime", MACOS, "asm.append(&code_of(&begin::ends(), main));",
      "asm.append(&code_of(&begin::ends(), main));\n        asm.append(&crate::breakpoint());", "runtime/proofs/Answers/OwnStart.antt"),
     # The claim is about how many words the frame has. That they keep C's registers isn't said yet: M7.6.
