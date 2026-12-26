@@ -214,7 +214,8 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
                             (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
                             (arrives (rw is_after (ends_still (λ _. refl) site core (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f))))) cpu c8 refl shown
                               (omega only (shown.rip, site.is_low, end))
-                              (back cpu.registers.n cpu.registers.z cpu.registers.c cpu.registers.v)
+                              (back cpu.registers.n cpu.registers.z cpu.registers.c cpu.registers.v (eqb 17 d.n) _
+                                (grind_qf only small))
                               (record {
                                 gpr = λ n is_ours.
                                     let n16 : eqb n 16 ≡ false = grind_qf only is_ours in
@@ -230,26 +231,27 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
           ] ] ] ] ] ] ]
         ]
       where
-        -- `msr` reads back the four flags that `mrs` wrote into x17.
-        back : (n z c v : Bool)
-            → let w = cond n 1 0 * 2 ^ 31 + cond z 1 0 * 2 ^ 30 + cond c 1 0 * 2 ^ 29 + cond v 1 0 * 2 ^ 28 in
+        -- `msr` reads back the four flags that `mrs` wrote into x17, which the result's
+        -- register is not.
+        back : (n z c v other : Bool) (chose : ℕ) → other ≡ false
+            → let w = cond other chose (cond n 1 0 * 2 ^ 31 + cond z 1 0 * 2 ^ 30 + cond c 1 0 * 2 ^ 29 + cond v 1 0 * 2 ^ 28) in
               (eqb (w / 2 ^ 31 % 2) 1 ≡ n) × (eqb (w / 2 ^ 30 % 2) 1 ≡ z)
               × (eqb (w / 2 ^ 29 % 2) 1 ≡ c) × (eqb (w / 2 ^ 28 % 2) 1 ≡ v)
-        back false false false false = (refl, refl, refl, refl)
-        back false false false true = (refl, refl, refl, refl)
-        back false false true false = (refl, refl, refl, refl)
-        back false false true true = (refl, refl, refl, refl)
-        back false true false false = (refl, refl, refl, refl)
-        back false true false true = (refl, refl, refl, refl)
-        back false true true false = (refl, refl, refl, refl)
-        back false true true true = (refl, refl, refl, refl)
-        back true false false false = (refl, refl, refl, refl)
-        back true false false true = (refl, refl, refl, refl)
-        back true false true false = (refl, refl, refl, refl)
-        back true false true true = (refl, refl, refl, refl)
-        back true true false false = (refl, refl, refl, refl)
-        back true true false true = (refl, refl, refl, refl)
-        back true true true false = (refl, refl, refl, refl)
-        back true true true true = (refl, refl, refl, refl)
+        back false false false false _ _ refl = (refl, refl, refl, refl)
+        back false false false true _ _ refl = (refl, refl, refl, refl)
+        back false false true false _ _ refl = (refl, refl, refl, refl)
+        back false false true true _ _ refl = (refl, refl, refl, refl)
+        back false true false false _ _ refl = (refl, refl, refl, refl)
+        back false true false true _ _ refl = (refl, refl, refl, refl)
+        back false true true false _ _ refl = (refl, refl, refl, refl)
+        back false true true true _ _ refl = (refl, refl, refl, refl)
+        back true false false false _ _ refl = (refl, refl, refl, refl)
+        back true false false true _ _ refl = (refl, refl, refl, refl)
+        back true false true false _ _ refl = (refl, refl, refl, refl)
+        back true false true true _ _ refl = (refl, refl, refl, refl)
+        back true true false false _ _ refl = (refl, refl, refl, refl)
+        back true true false true _ _ refl = (refl, refl, refl, refl)
+        back true true true false _ _ refl = (refl, refl, refl, refl)
+        back true true true true _ _ refl = (refl, refl, refl, refl)
 
 
