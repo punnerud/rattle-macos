@@ -156,7 +156,7 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
   Now = Process (processor_of (wider (silent_steps quiet)) abi)
 
   abbrev unasked : (rights : Rights) (cpu : Cpu Registers) → arm64_chip.MayRun host.image rights cpu → host.kernel.service_at cpu.registers ≡ none
-  unasked rights cpu runs = darwin.is_not_run (λ _ _ _. false) rights cpu (inl runs)
+  unasked rights cpu runs = darwin.is_not_run (λ _ _ _. false) rights cpu (inl (inl runs))
 
   abbrev Here : Service → Registers → Type 0
   Here = AtStart address_of may_call host.image quiet

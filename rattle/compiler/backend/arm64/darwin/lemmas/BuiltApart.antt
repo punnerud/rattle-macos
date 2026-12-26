@@ -139,8 +139,8 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
         ]
         | inr (inr (inl (_, is, _))) ↦ silent_is_clear Silent.tells_id cpu.registers.pc is
         | inr (inr (inr (_, map))) ↦ elim map [
-          | inl (is, _) ↦ silent_is_clear Silent.tells_task cpu.registers.pc is
-          | inr (inl (is, _)) ↦ silent_is_clear Silent.opens_map cpu.registers.pc is
+          | inl (is, _, _) ↦ silent_is_clear Silent.tells_task cpu.registers.pc is
+          | inr (inl (is, _, _, _)) ↦ silent_is_clear Silent.opens_map cpu.registers.pc is
           | inr (inr (is, _)) ↦ silent_is_clear Silent.closes_map cpu.registers.pc is
         ]
       ]

@@ -545,12 +545,14 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
 
   -- No function that a program calls by name is one of the four.
   rows_apart : all every_row (λ (row : Table.Row). not (is_one_of_four (symbol_of_row row))) ≡ true
+  unfolding all
   rows_apart = refl
 
-  one_of : (test : Table.Row → Bool) (rows : List Table.Row) → all rows test ≡ true → (row : Table.Row) → row ∈ rows
+  one_of : (test : Table.Row → Bool) (row : Table.Row) (rows : List Table.Row) → all rows test ≡ true → row ∈ rows
       → test row ≡ true
-  one_of _ _ every _ ◌∈◌.head = grind_qf only every
-  one_of test (_ ∷ rest) every row (◌∈◌.tail member) = one_of test rest (grind_qf only every) row member
+  unfolding all
+  one_of _ _ _ every ◌∈◌.head = grind_qf only every
+  one_of test row (_ ∷ rest) every (◌∈◌.tail member) = one_of test row rest (grind_qf only every) member
 
   named_among : (name : String) (rows : List Table.Row) (row : Table.Row) → row_named name rows ≡ some row → row ∈ rows
   named_among _ [] _ found = absurd (cc only found)
@@ -597,7 +599,7 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
     still_behaves called it = record {
       serves = λ name row is_called found registers covered is room service asks.
           let member = named_among name every_row row found in
-          let ours : is_one_of_four (symbol_of_row row) ≡ false = grind_qf only (one_of _ every_row rows_apart row member) in
+          let ours : is_one_of_four (symbol_of_row row) ≡ false = grind_qf only (one_of _ row every_row rows_apart member) in
           agrees (symbol_of_row row) (IsSpoken.of_row row member) ours registers is
             ∙ it.serves name row is_called found registers covered is room service asks;
       resumes = it.resumes;

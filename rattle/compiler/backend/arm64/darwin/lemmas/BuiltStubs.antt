@@ -33,7 +33,7 @@ from Rattle.object.specs.Code use little_endian
 from Rattle.object.specs.Code use distance
 from Rattle.object.types use LocalsEnd, Marker, Runtime, Spawn, symbol-Symbol as Symbol
 from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
-    Mapped, address_of as address_in, image_end, image_of, in_an_item, is_present, item_is_inside, items, may_be_written,
+    Mapped, address_of as address_in, image_end, image_of, in_an_item, is_present, item_is_not_constant, items, may_be_written,
     which_item
 from Rattle.link.specs.Memory use rights_of
 from RattleLanguage.Bytes use in_range
@@ -172,7 +172,7 @@ constants_are_fixed_of mapped address inside =
       by_test (in_an_item mapped (λ it. (rights_of it).may_write) address)
         (λ found.
           let (it, owns, _) = which_item mapped (λ it. (rights_of it).may_write) address found in
-          absurd (grind_qf only (owns.is_inside, (item_is_inside mapped owns.is_item).1, mapped.constants_are_apart)))
+          absurd (grind_qf only (inside, item_is_not_constant mapped owns)))
         λ isnt. isnt in
     (present,
       grind_qf only (inside, not_item, mapped.constants_are_apart, mapped.program.has_cache.is_in_range,
