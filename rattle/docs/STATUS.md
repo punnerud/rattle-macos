@@ -471,7 +471,7 @@ Work in this order. Add a baseline comparison for each new Quick operation.
     Each call of macOS's table by name does what its MIR says, but for `pread`, the vectored calls and the messages,
     and so does `report`, which a panic of `core`'s makes. Assumed beyond the model: that libSystem's `read`, `write` and
     `write$NOCANCEL` answer with a count below 2^63 or -1 (`Assumed.antt`).
-    **The theorem about a whole program that calls by name** (`named_program_follows`) is proved, under
+    **The theorem about a whole program that calls by name** (`named_program_follows_at_main`) is proved, under
     [premises that no theorem about a built program meets yet](../compiler/backend/arm64/darwin/lemmas/NamedProgram.antt):
     one thread. A panic with a message of `core`'s is covered, and a failed one is told as `EIO` whatever macOS
     answered.

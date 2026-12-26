@@ -46,6 +46,9 @@ pub mod Pointing
 pub mod Joining
 pub mod LinkerFacts
 pub mod Composed
+pub mod Piecing
+pub mod WordCheck
+pub mod StartCode
 pub mod Refusing
 pub mod Beginning
 pub mod Between
@@ -185,3 +188,4 @@ pub mod Starting
 pub mod Sourced
 pub mod HandedStarts
 pub mod Judged
+pub mod Imaging
