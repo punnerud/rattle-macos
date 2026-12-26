@@ -115,6 +115,8 @@ END
         s=$(run "$d/app-$way"); [ "$s" = 42 ]; check changed/mir-runs $? "the program is the proved one and exits $s"
         grep -qF 'app: the baseline generator made this program' "$d/mir.log"
         check changed/mir-says-generator $? "the driver says which generator made the program"
+        grep -qF "app: the linker that wrote this file isn't covered by a theorem yet (rattle/docs/STATUS.md, 7.5)" "$d/mir.log"
+        check changed/mir-says-linker $? "the driver says that no theorem covers what wrote the file"
         (cd "$d" && shasum -a 256 -c "app-$way.sha256" > /dev/null) && grep -q '^# compiler [0-9a-f]\{64\}$' "$d/app-$way.sha256" &&
           grep -q '^# verdict [0-9a-f]\{64\}$' "$d/app-$way.sha256"
         check changed/mir-sha256 $? "$d/app-$way.sha256 fits the program"
