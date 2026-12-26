@@ -1,7 +1,8 @@
 # Wall time of the programs in rattle/bench-native on GitHub's Apple silicon machines. Started by hand only.
 #
 # Six jobs build the programs (two each, so that each job stays well within
-# its hour), then four jobs time the same binaries, so that there is more than one machine. The compiler of Rattle MPE is not built here: it is downloaded from a release of this repository
+# its hour), then four jobs time the same binaries, so that there is more than one machine.
+# The compiler of Rattle MPE is not built here: it is downloaded from a release of this repository
 # (asset rattle-aarch64-macos) and checked against the SHA-256 given. The library, the runtime's C half and
 # build.sh come from the checkout, so the job also takes the commit that the compiler was built from, and stops
 # if those folders differ between that commit and the checkout. No input has a default: say which release.
