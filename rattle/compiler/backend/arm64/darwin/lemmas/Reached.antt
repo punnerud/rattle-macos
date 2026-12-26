@@ -1,0 +1,310 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- **A thread at the stub of an import meets what `CallsReach` asks** of the calls that a thread's start and end make: `mmap`, `mprotect`,
+-- `munmap` and `pthread_create`. The words of `order` that stand for these calls (`to_take`, `to_close`, `to_spoil`, `to_create`) lie where the
+-- image has the first word of the call's stub. A thread of the process that is there runs the stub (`Importing.from_lone`), which reads the
+-- distance to the table of imports and the function's address from memory and jumps, changing X16 and X17 alone.
+--
+-- What it reads is loaded and never written (`IsFixed`), so `CallsReach` says it holds what it held at `origin`.
+--
+-- **What isn't shown here: `IsAsked`.** macOS answers a call only if the thread has room below SP (`may_call`) and the arguments are of its
+-- form (`Mmap.asks` and so on, in `logic/darwin`). The words fix neither: they are facts about how the thread came there. So each is asked here
+-- of every thread that a run can have at such a place. **No program meets it yet** (`UNCHECKED.md`).
+
+from Arm64.Decode use Instr
+from Arm64.State use Registers
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.arm64_darwin.specs.Chip use Quiet
+from Rattle.arm64_darwin.specs.Lemmas.Importing use IsAsBefore, IsAtImport, from_lone
+from Rattle.arm64_darwin.specs.Lemmas.Near use IsStub
+from Rattle.arm64_darwin.specs.Lemmas.Reaching use ImageIsRead
+from Rattle.arm64_darwin.specs.Lemmas.Silent use silent_steps
+from Rattle.arm64_darwin.specs.Lemmas.Starting use AtStart
+from Rattle.arm64_darwin.specs.MachO use Name
+from Rattle.arm64_darwin.specs.System use IsDarwin, argument, maps_pages, service_for, unmaps_pages
+from Rattle.arm64_darwin.specs.Threads use HasThreads, close_symbol, create_symbol, map_symbol, unmap_symbol
+from Rattle.arm64_darwin.specs.Lemmas.Loosest use a_map, an_unmap
+from Rattle.arm64_order.specs.Lemmas.Calls use call_of_others, size_asked, to_close, to_create, to_map, to_read, to_spoil, to_take, to_write
+from Rattle.arm64_theorems.specs.Lemmas.Asking use HasWholePages, asked_for
+from Rattle.arm64_theorems.specs.Lemmas.InProcess use CallsReach, KeepsCallers, PassesArguments, ReachesMapping, ReachesOthers, ReachesStart,
+    ReachesSystem, ReachesTransfer, reads_of, writes_of
+from Rattle.arm64_theorems.specs.Lemmas.Landed use Goes, IsLanded
+from Rattle.arm64_theorems.specs.Lemmas.Freed use HasMoved
+from Rattle.arm64_theorems.specs.Lemmas.Moving use gets_there, has_moved
+from Rattle.arm64_theorems.specs.Lemmas.Unmapped use IsFixed
+from Rattle.arm64_theorems.specs.Lemmas.Wider use More, wider
+from Rattle.arm64_theory.specs.Chip use arm64_chip
+from Rattle.assembler.specs.Follows use arrives
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong
+from Rattle.assembler.specs.Lemmas.Running use Abi, processor_of
+from Rattle.assembler.specs.Machine use load
+use RattleDarwin.Mmap
+use RattleDarwin.Mprotect
+use RattleDarwin.Munmap
+use RattleDarwin.PthreadCreate
+from RattleFunction.Processor use Cpu, Image, Rights, plain
+from RattleLanguage.Bytes use range
+from RattleLanguage.Options use is_some
+from RattleMemory.Memory use ThreadId
+from RattleThreads.Kernel use Service, closes, maps, starts_thread, unmaps
+from RattleThreads.Machine use Host, Process, ready
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use none, some
+from std.Path use ap, ap₂, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+-- ## Any import
+--
+-- `origin` is where the run of the theorem begins: after `dyld` has filled the table in.
+
+mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider more) abi)) (origin : Process (processor_of (wider more) abi))
+    -- Where the processor runs by itself, the kernel is asked for nothing.
+    (is_not_run : (rights : Rights) (cpu : Cpu Registers) → arm64_chip.MayRun host.image rights cpu → host.kernel.service_at cpu.registers ≡ none)
+    where
+  abbrev The : Type 0
+  The = Process (processor_of (wider more) abi)
+
+  -- The image has at `stub` the stub of an import that leads to `destination`, and what it reads is loaded and never written.
+  pub record ImportStub (stub destination : ℕ) : Type 0 where
+    pub near : IsStub host.image origin.memory.ram stub destination
+    pub distance_is_kept : (i : ℕ) → i < 4 → IsFixed host (stub + 16 + i)
+    pub slot_is_kept : (i : ℕ) → i < 8 → IsFixed host (near.table + near.slot + i)
+
+  -- So it still stands in memory, as `CallsReach` is told of it.
+  still : {stub destination : ℕ} (ram : ℕ → ℕ)
+      → ((address : ℕ) → host.is_loaded address ≡ true → host.is_loaded_writable address ≡ false → ram address ≡ origin.memory.ram address)
+      → ImportStub stub destination → IsStub host.image ram stub destination
+  still {stub} ram kept it =
+      let near = it.near in
+      let same_distance : load 4 (stub + 16) ram ≡ load 4 (stub + 16) origin.memory.ram =
+        load_cong 4 (stub + 16) (stub + 16) origin.memory.ram ram λ i few.
+          ap (◌% 256) (kept (stub + 16 + i) (it.distance_is_kept i few).0 (it.distance_is_kept i few).1) in
+      let same_slot : load 8 (near.table + near.slot) ram ≡ load 8 (near.table + near.slot) origin.memory.ram =
+        load_cong 8 (near.table + near.slot) (near.table + near.slot) origin.memory.ram ram λ i few.
+          ap (◌% 256) (kept (near.table + near.slot + i) (it.slot_is_kept i few).0 (it.slot_is_kept i few).1) in
+      record {
+        stub_is_aligned = near.stub_is_aligned; stub_is_low = near.stub_is_low; table = near.table; is_close = near.is_close;
+        load_word = near.load_word; slot = near.slot; load_means = near.load_means; slot_is_small = near.slot_is_small;
+        has_words = near.has_words; has_distance = same_distance ∙ near.has_distance; slot_is_low = near.slot_is_low;
+        slot_is_fixed = near.slot_is_fixed; distance_is_fixed = near.distance_is_fixed; holds = same_slot ∙ near.holds;
+        destination_is_low = near.destination_is_low;
+      }
+
+  -- **The thread has come to the function**, with no byte changed, and every register as it was but X16, X17 and the program counter.
+  pub record AtFunction (now : The) (t : ThreadId) (s : Registers) (destination : ℕ) : Type 0 where
+    pub next : The
+    pub asker : Registers
+    pub moved : HasMoved host now t (ready asker) next
+    pub is_there : asker.pc ≡ destination
+    pub as_before : IsAsBefore s asker
+
+  pub goes_to_function : {stub destination : ℕ} (now : The) → IsLanded host now → ((address : ℕ) → now.memory.ram address < 256)
+      → ((address : ℕ) → host.is_loaded address ≡ true → host.is_loaded_writable address ≡ false
+          → now.memory.ram address ≡ origin.memory.ram address)
+      → (t : ThreadId) (s : Registers) → now.tasks t ≡ ready s → s.pc ≡ stub → ImportStub stub destination
+      → AtFunction now t s destination
+  goes_to_function {stub} {destination} now landed bytes kept t s is_at is_stub it =
+      let before : Cpu Registers = record { registers = s; bytes = now.memory.ram } in
+      let readable : ℕ → Bool = λ address. is_some (host.image.bytes address) in
+      let read : ImageIsRead host.image readable = λ _ is. is in
+      let runs = from_lone {image = host.image} {readable = readable} {writable = λ _. false} (IsAtImport destination before) {address = 0} {destination = destination}
+            read before (λ after arrived. arrives arrived) (still now.memory.ram kept it) is_stub in
+      let done = gets_there more abi host (plain readable (λ _. false)) (is_not_run (plain readable (λ _. false))) (IsAtImport destination before) t
+            runs now landed bytes is_at refl in
+      record {
+        next = done.next;
+        asker = done.after.registers;
+        moved = has_moved more abi host (plain readable (λ _. false)) (is_not_run (plain readable (λ _. false))) (IsAtImport destination before) t
+          now done done.is_goal.same_bytes;
+        is_there = done.is_goal.is_there;
+        as_before = done.is_goal.is_as_before;
+      }
+
+  abbrev pub keeps : {before after : Registers} → IsAsBefore before after → KeepsCallers before after
+  keeps it = record {
+    link = it.others 30 (λ is. cc only is) (λ is. cc only is);
+    stack = it.stack;
+    kept = λ number low high. it.others number (λ is. absurd (omega only (low, is))) (λ is. absurd (omega only (low, is)));
+    doubles = λ number _ _. it.doubles number;
+    to_come = λ place. it.others (128 + place) (λ is. absurd (omega only is)) (λ is. absurd (omega only is));
+  }
+
+  abbrev pub passes_on : {before after : Registers} → IsAsBefore before after → PassesArguments before after
+  passes_on it = record {
+    passes = λ number few. it.others number (λ is. absurd (omega only (few, is))) (λ is. absurd (omega only (few, is)));
+  }
+
+  -- The function is asked for `service`, where the kernel serves it.
+  abbrev pub reaches_at : (Asks : Service → Registers → Type 0) (now : The) (t : ThreadId) (s : Registers) (service : Service) {destination : ℕ}
+      (there : AtFunction now t s destination)
+      → host.kernel.service_at there.asker ≡ some service → Asks service there.asker
+      → ReachesSystem more abi host Asks now t s service
+  reaches_at _ _ _ _ _ there served asked = record {
+    next = there.next; asker = there.asker; moved = there.moved; asks_it = served; is_there = asked;
+    keeps_callers = keeps there.as_before;
+  }
+
+-- ## The four calls
+--
+-- What must hold of a thread that is at each call, beside where it is.
+
+mod _ (may_call : Name → (sp : ℕ) → Bool) where
+  pub record IsAskedMap (s : Registers) : Type 0 where
+    pub room : may_call map_symbol s.sp ≡ true
+    pub asks : Mmap.asks (argument s 0) (argument s 1) (argument s 2) (argument s 3) (argument s 4) (argument s 5) ≡ true
+
+  pub record IsAskedClose (s : Registers) : Type 0 where
+    pub room : may_call close_symbol s.sp ≡ true
+    pub asks : Mprotect.asks (argument s 0) (argument s 1) (argument s 2) ≡ true
+
+  pub record IsAskedUnmap (s : Registers) : Type 0 where
+    pub room : may_call unmap_symbol s.sp ≡ true
+    pub asks : Munmap.asks (argument s 0) (argument s 1) ≡ true
+
+  pub record IsAskedCreate (s : Registers) : Type 0 where
+    pub room : may_call create_symbol s.sp ≡ true
+    pub asks : PthreadCreate.asks (argument s 0) (argument s 1) (argument s 2) ≡ true
+
+mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (quiet : Quiet) (abi : Abi (wider (silent_steps quiet)))
+    (host : Host (processor_of (wider (silent_steps quiet)) abi)) (darwin : IsDarwin abi host.kernel host.image address_of may_call)
+    (threads : HasThreads {quiet = quiet} abi host.kernel address_of may_call)
+    (origin : Process (processor_of (wider (silent_steps quiet)) abi)) where
+  abbrev Now : Type 0
+  Now = Process (processor_of (wider (silent_steps quiet)) abi)
+
+  abbrev unasked : (rights : Rights) (cpu : Cpu Registers) → arm64_chip.MayRun host.image rights cpu → host.kernel.service_at cpu.registers ≡ none
+  unasked rights cpu runs = darwin.is_not_run rights cpu (inl runs)
+
+  abbrev Here : Service → Registers → Type 0
+  Here = AtStart address_of may_call host.image quiet
+
+  -- The arguments at the function are those at the stub.
+  same_argument : {before after : Registers} → IsAsBefore before after → (number : ℕ) → number < 16 → argument after number ≡ argument before number
+  same_argument {before} {after} it number few =
+      ap (◌% 2 ^ 64) (it.others number (λ is. absurd (omega only (few, is))) (λ is. absurd (omega only (few, is))))
+
+  -- ### `mmap`
+
+  pub reaches_map : (now : Now) (t : ThreadId) (s : Registers)
+      (there : AtFunction (silent_steps quiet) abi host origin unasked now t s (address_of map_symbol))
+      → IsAskedMap may_call s → ReachesSystem (silent_steps quiet) abi host Here now t s (maps (size_asked s))
+  reaches_map now t s there asked =
+      let asker = there.asker in
+      let room : may_call map_symbol asker.sp ≡ true = ap (may_call map_symbol) there.as_before.stack ∙ asked.room in
+      let zero = same_argument there.as_before 0 omega in
+      let one = same_argument there.as_before 1 omega in
+      let two = same_argument there.as_before 2 omega in
+      let three = same_argument there.as_before 3 omega in
+      let four = same_argument there.as_before 4 omega in
+      let five = same_argument there.as_before 5 omega in
+      let asks : Mmap.asks (argument asker 0) (argument asker 1) (argument asker 2) (argument asker 3) (argument asker 4) (argument asker 5) ≡ true =
+        rw (zero, one, two, three, four, five) asked.asks in
+      let size : size_asked s ≡ argument asker 1 = sym one in
+      let served : host.kernel.service_at asker ≡ some (maps (size_asked s)) =
+        threads.serves_map asker there.is_there room asks ∙ ap (λ n. some (maps n)) (sym size) in
+      let found : service_for host.image maps_pages (argument asker) ≡ some (maps (size_asked s)) =
+        rw (asks, size) refl in
+      reaches_at (silent_steps quiet) abi host origin unasked Here now t s (maps (size_asked s)) there served
+        (inl (maps_pages, a_map, there.is_there, found))
+
+  -- ### `munmap`
+  --
+  -- That it's asked for whole pages is what its arguments' form says.
+
+  pub reaches_unmap : (now : Now) (t : ThreadId) (s : Registers)
+      (there : AtFunction (silent_steps quiet) abi host origin unasked now t s (address_of unmap_symbol))
+      → IsAskedUnmap may_call s
+      → ReachesSystem (silent_steps quiet) abi host Here now t s (unmaps (asked_for s)) × HasWholePages s
+  reaches_unmap now t s there asked =
+      let asker = there.asker in
+      let room : may_call unmap_symbol asker.sp ≡ true = ap (may_call unmap_symbol) there.as_before.stack ∙ asked.room in
+      let zero = same_argument there.as_before 0 omega in
+      let one = same_argument there.as_before 1 omega in
+      let asks : Munmap.asks (argument asker 0) (argument asker 1) ≡ true = rw (zero, one) asked.asks in
+      let same : range (argument asker 0) (argument asker 1) ≡ asked_for s = ap₂ range zero one in
+      let served : host.kernel.service_at asker ≡ some (unmaps (asked_for s)) =
+        threads.serves_unmap asker there.is_there room asks ∙ ap (λ part. some (unmaps part)) same in
+      let found : service_for host.image unmaps_pages (argument asker) ≡ some (unmaps (asked_for s)) =
+        rw (asks, same) refl in
+      (reaches_at (silent_steps quiet) abi host origin unasked Here now t s (unmaps (asked_for s)) there served
+        (inl (unmaps_pages, an_unmap, there.is_there, found)),
+        whole_of_unmap s asked.asks)
+    where
+      whole_of_unmap : (s : Registers) → Munmap.asks (argument s 0) (argument s 1) ≡ true → HasWholePages s
+      whole_of_unmap s it = grind_qf only it
+
+  -- ### `mprotect`
+
+  pub reaches_close : (now : Now) (t : ThreadId) (s : Registers)
+      (there : AtFunction (silent_steps quiet) abi host origin unasked now t s (address_of close_symbol))
+      → IsAskedClose may_call s
+      → ReachesSystem (silent_steps quiet) abi host Here now t s (closes (asked_for s)) × HasWholePages s
+  reaches_close now t s there asked =
+      let asker = there.asker in
+      let room : may_call close_symbol asker.sp ≡ true = ap (may_call close_symbol) there.as_before.stack ∙ asked.room in
+      let zero = same_argument there.as_before 0 omega in
+      let one = same_argument there.as_before 1 omega in
+      let two = same_argument there.as_before 2 omega in
+      let asks : Mprotect.asks (argument asker 0) (argument asker 1) (argument asker 2) ≡ true = rw (zero, one, two) asked.asks in
+      let same : range (argument asker 0) (argument asker 1) ≡ asked_for s = ap₂ range zero one in
+      let served : host.kernel.service_at asker ≡ some (closes (asked_for s)) =
+        threads.serves_close asker there.is_there room asks ∙ ap (λ part. some (closes part)) same in
+      (reaches_at (silent_steps quiet) abi host origin unasked Here now t s (closes (asked_for s)) there served
+        (inr (inr (there.is_there, asks, sym (ap (λ part. closes part) same)))),
+        whole_of_close s asked.asks)
+    where
+      whole_of_close : (s : Registers) → Mprotect.asks (argument s 0) (argument s 1) (argument s 2) ≡ true → HasWholePages s
+      whole_of_close s it = grind_qf only it
+
+  -- ### `pthread_create`
+
+  pub reaches_create : (now : Now) (t : ThreadId) (s : Registers)
+      (there : AtFunction (silent_steps quiet) abi host origin unasked now t s (address_of create_symbol))
+      → IsAskedCreate may_call s → ReachesStart (silent_steps quiet) abi host Here now t s
+  reaches_create now t s there asked =
+      let asker = there.asker in
+      let room : may_call create_symbol asker.sp ≡ true = ap (may_call create_symbol) there.as_before.stack ∙ asked.room in
+      let zero = same_argument there.as_before 0 omega in
+      let one = same_argument there.as_before 1 omega in
+      let two = same_argument there.as_before 2 omega in
+      let asks : PthreadCreate.asks (argument asker 0) (argument asker 1) (argument asker 2) ≡ true = rw (zero, one, two) asked.asks in
+      record {
+        reached = reaches_at (silent_steps quiet) abi host origin unasked Here now t s starts_thread there
+          (threads.serves_create asker there.is_there room asks) (inr (inl (refl, there.is_there)));
+        passes = passes_on (silent_steps quiet) abi host origin unasked there.as_before;
+      }
+
+  -- ## `CallsReach`
+  --
+  -- The four calls from the image's stubs, and the registers that are asked (`asked`, unmet). The wait, the mapping call, `write` and `read` are
+  -- no calls of a thread's start or end: they're passed in.
+  pub calls_reach : (word_at : (address : ℕ) → ℕ) (AsksMapping : Service → Registers → Type 0)
+      -- Where the word of a call is, the image has that call's stub.
+      (maps_from : (a : ℕ) → word_at a ≡ to_take → ImportStub (silent_steps quiet) abi host origin unasked a (address_of map_symbol))
+      (closes_from : (a : ℕ) → word_at a ≡ to_close → ImportStub (silent_steps quiet) abi host origin unasked a (address_of close_symbol))
+      (unmaps_from : (a : ℕ) → word_at a ≡ to_spoil → ImportStub (silent_steps quiet) abi host origin unasked a (address_of unmap_symbol))
+      (creates_from : (a : ℕ) → word_at a ≡ to_create → ImportStub (silent_steps quiet) abi host origin unasked a (address_of create_symbol))
+      -- **`IsAsked`**: whichever thread a run has at one of these has room below SP and the arguments that macOS wants.
+      (asked : (now : Now) → Goes host origin now → IsLanded host now → (t : ThreadId) (s : Registers) → now.tasks t ≡ ready s
+          → (word_at s.pc ≡ to_take → IsAskedMap may_call s) × (word_at s.pc ≡ to_close → IsAskedClose may_call s)
+            × (word_at s.pc ≡ to_spoil → IsAskedUnmap may_call s) × (word_at s.pc ≡ to_create → IsAskedCreate may_call s))
+      (others : (now : Now) → Goes host origin now → IsLanded host now → (t : ThreadId) (s : Registers) → now.tasks t ≡ ready s
+          → (word_at s.pc ≡ call_of_others → ReachesOthers (silent_steps quiet) abi host Here now t s)
+            × (word_at s.pc ≡ to_map → ReachesMapping (silent_steps quiet) abi host AsksMapping now t s)
+            × (word_at s.pc ≡ to_write → ReachesTransfer (silent_steps quiet) abi host Here now t s (writes_of s))
+            × (word_at s.pc ≡ to_read → ReachesTransfer (silent_steps quiet) abi host Here now t s (reads_of s)))
+      → CallsReach (silent_steps quiet) abi host word_at Here AsksMapping origin
+  calls_reach word_at AsksMapping maps_from closes_from unmaps_from creates_from asked others now from_origin landed bytes kept t s is_at =
+      let room = asked now from_origin landed t s is_at in
+      let rest = others now from_origin landed t s is_at in
+      let goes : (destination : ℕ) → ImportStub (silent_steps quiet) abi host origin unasked s.pc destination
+          → AtFunction (silent_steps quiet) abi host origin unasked now t s destination =
+        λ destination it. goes_to_function (silent_steps quiet) abi host origin unasked now landed bytes kept t s is_at refl it in
+      (λ is. reaches_unmap now t s (goes (address_of unmap_symbol) (unmaps_from s.pc is)) (room.2 is),
+        λ is. reaches_map now t s (goes (address_of map_symbol) (maps_from s.pc is)) (room.0 is),
+        rest.0,
+        λ is. reaches_create now t s (goes (address_of create_symbol) (creates_from s.pc is)) (room.3 is),
+        λ is. reaches_close now t s (goes (address_of close_symbol) (closes_from s.pc is)) (room.1 is),
+        rest.1,
+        rest.2,
+        rest.3)

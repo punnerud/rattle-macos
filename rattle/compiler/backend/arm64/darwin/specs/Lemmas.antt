@@ -159,3 +159,6 @@ pub mod Starting
 pub mod Sourced
 pub mod HandedStarts
 pub mod Judged
+
+-- A thread at the stub of an import meets what `CallsReach` asks of `mmap`, `mprotect`, `munmap` and `pthread_create`.
+pub mod Reached
