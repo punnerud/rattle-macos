@@ -33,6 +33,7 @@ from native.Bits use bit_and-two-pow-sub-one, bit_and-zero, bit_and_comm, bit_or
 from native.Bool use eqb
 from native.Nat use mod-eq_of_lt
 from std.Bool use Bool, cond, false, true
+from std.Option use some
 from std.List use [], ◌∷◌
 from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
@@ -102,10 +103,10 @@ selects : (first_wins : ℕ → ℕ → Bool) (mask a b : ℕ) → (a < 2 ^ 128)
     → mask ≡ by_floats Float.F64 (λ x y. mask_if (first_wins x y) 64) a b
     → bit_or (bit_and mask a) (bit_and (2 ^ 128 - 1 - mask) b) ≡ by_floats Float.F64 (kept first_wins) a b
 selects first_wins mask a b (one, other) is =
-    let a0 = a % 2 ^ 64 in
-    let a1 = a / 2 ^ 64 % 2 ^ 64 in
-    let b0 = b % 2 ^ 64 in
-    let b1 = b / 2 ^ 64 % 2 ^ 64 in
+    let a0 = lane_at 64 a 0 in
+    let a1 = lane_at 64 a 1 in
+    let b0 = lane_at 64 b 0 in
+    let b1 = lane_at 64 b 1 in
     let c0 = first_wins a0 b0 in
     let c1 = first_wins a1 b1 in
     let is_a : a ≡ a1 * 2 ^ 64 + a0 = omega only one in
