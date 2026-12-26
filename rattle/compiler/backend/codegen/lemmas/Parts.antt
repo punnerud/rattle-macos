@@ -6,6 +6,7 @@
 pub mod Whole
 pub mod Values
 pub mod SystemCalls
+pub mod Covered
 pub mod Spelling
 pub mod Starting
 pub mod Settling

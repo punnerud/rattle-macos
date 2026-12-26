@@ -1,0 +1,117 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Checking what some MIR asks of the system, and what that says of the program that links it.
+
+from Prim.Native.Nat use Ordering, suc, zero, ℕ, ◌<◌
+from Prim.Native.String use String
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Internal.Covered use
+    AsksBody, AsksFunctions, asks_statement, only_covered
+from Rattle.codegen.specs.Internal.Index use Every, declarations_of, functions_of
+from Rattle.codegen.specs.Lemmas.Closed.Lookups use all_code_of, code_for, found_is_in
+from Rattle.codegen.specs.Lemmas.Lists use from_joined, from_mapped, not_some
+from Rattle.codegen.specs.Program use code_of, function_entry
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Items use enter, function_of, written_function_of
+from Rattle.mir.specs.Meaning use name_of
+from Rattle.mir.specs.Types.Items.ItemEntry use Entry
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from Rattle.mir.specs.Walks use all_in_arms, all_in_body, all_in_statement
+from Rattle.mir.types use item-Entry as Entry-variants
+from RattleDenotation.Platform use SystemCall
+from RattleGuarantees.Crates use CrateCode, link, with_id
+from RattleInstances.Calls use Allows, AskOnly, arms_ask_only, asks_only, statement_asks_only
+from RattleInstances.Proofs.Calls.Text use entries_ask_only
+from RattleLanguage.Limits use CompilationConfig
+from RattleLanguage.Options use all, any
+use RattleLanguage.Syntax as Mir
+from RattleLanguage.Syntax use Arms, Body, Statement, skip, ◌⨾◌
+from RattleLanguage.Target use x86_64
+from RattleLinux.SystemCalls use same_name
+from RattleOwnership.References use RefValue
+from text.TextPositions use compare_refl
+from RattleTables.Table use IsIn
+from std.Bool use Bool, false, true, ◌&&◌, ◌||◌
+from native.List use get_or, length
+from std.List use List, [], map, ◌∷◌
+from std.Logic use inl, inr
+from std.Option use Option, some
+from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+
+mod _ (allows : Allows) where
+  mutual
+    pub asks_all : (body : Body) (after : List Statement)
+        → all (asks_statement allows) (all_in_body body after)
+          ≡ (asks_only allows body && all (asks_statement allows) after)
+    asks_all skip _ = refl
+    asks_all (first ⨾ rest) after =
+        grind_qf only (in_statement first (all_in_body rest after), asks_all rest after)
+
+    in_statement : (it : Statement) (after : List Statement)
+        → all (asks_statement allows) (it ∷ all_in_statement it after)
+          ≡ (statement_asks_only allows it && all (asks_statement allows) after)
+    in_statement (Mir.with_storage _ _ body) after = asks_all body after
+    in_statement (Mir.with_witness _ _ _ _ body) after = asks_all body after
+    in_statement (Statement.cond _ on_true on_false) after =
+        grind_qf only (asks_all on_true (all_in_body on_false after), asks_all on_false after)
+    in_statement (Mir.switch _ arms) after = in_arms arms after
+    in_statement (Mir.block body) after = asks_all body after
+    in_statement (Mir.loop body) after = asks_all body after
+    in_statement _ _ = refl
+
+    in_arms : (arms : Arms) (after : List Statement)
+        → all (asks_statement allows) (all_in_arms arms after)
+          ≡ (arms_ask_only allows arms && all (asks_statement allows) after)
+    in_arms (Mir.arm _ body rest) after =
+        grind_qf only (asks_all body (all_in_arms rest after), in_arms rest after)
+    in_arms (Mir.otherwise body) after = asks_all body after
+
+  asks_entered : (entry : Entry) (f : Mir.Function)
+      → AsksBody allows f.body
+      → AsksBody allows (enter entry f).body
+  asks_entered Entry-variants.Start _ asks = asks
+  asks_entered (Entry-variants.Resume _ _ count) f asks =
+      grind_qf only (entries_ask_only allows f.body count asks)
+
+  pub asks_function :
+      (it : Function) → AsksBody allows (body_of it.body) → AsksBody allows (function_of it).body
+  asks_function it = asks_entered it.entry (written_function_of it)
+
+pub in_at : {A : Type 0} (xs : List A) (i : ℕ) (x : A)
+    → i < length xs → x ≡ get_or xs i x → IsIn x xs
+in_at [] _ _ inside _ = absurd (omega only (inside))
+in_at (_ ∷ _) zero _ _ is = inl is
+in_at (_ ∷ rest) (suc i) x inside is = inr (in_at rest i x (omega only (inside)) is)
+
+-- A name that's among those that the check was given is covered.
+pub covered_has : (name : List ℕ) (names : List (RefValue (List ℕ)))
+    → IsIn name (map (λ (it : RefValue (List ℕ)). it.now) names)
+    → any (λ other. same_name other (name_of name)) (map (λ it. name_of it.now) names) ≡ true
+covered_has _ [] never = absurd never
+covered_has name (first ∷ rest) (inl here) =
+    let same : same_name (name_of first.now) (name_of name) ≡ true =
+      rw here
+        (ap (λ (order : Ordering). elim order [ Ordering.eq ↦ true | _ ↦ false ])
+          (compare_refl (name_of first.now))) in
+    grind_qf only (same)
+covered_has name (first ∷ rest) (inr later) =
+    let others = covered_has name rest later in
+    grind_qf only (others)
+
+-- The same for the program that links the crates, whatever its limits and its system's table.
+pub asks_only_linked : (allows : Allows) (limits : CompilationConfig)
+    (table : String → Option SystemCall) (crates : List Crate)
+    → Every (λ (unit : Crate). AsksFunctions allows unit.functions) crates
+    → AskOnly allows (link x86_64 limits table (map code_of crates)).functions
+asks_only_linked allows limits table crates each id f found =
+    let all = functions_of crates in
+    let has : (link x86_64 limits table (map code_of crates)).functions id
+          ≡ with_id (map function_entry all) id =
+      ap (λ (it : CrateCode). with_id it.functions id) (all_code_of crates) in
+    let (it, listed, same) =
+      from_mapped function_entry all
+        (found_is_in id f (map function_entry all) (sym has ∙ found)) in
+    let (unit, has_unit, has_it) = from_joined (λ (unit : Crate). unit.functions) it crates listed in
+    subst (λ (entry : ℕ × Mir.Function). AsksBody allows (entry.1).body) (sym same)
+      (asks_function allows it.item ((each.each unit has_unit).each it has_it))

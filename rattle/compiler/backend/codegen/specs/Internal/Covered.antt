@@ -1,0 +1,39 @@
+-- Copyright 2026 Anthropic PBC
+-- SPDX-License-Identifier: Apache-2.0
+
+-- A program that asks the system for nothing but calls of some names: no pages, and no thread, to start, wait or wake.
+
+from Prim.Native.String use String
+from Rattle.codegen.specs.Crate use Crate
+from Rattle.codegen.specs.Internal.Index use Every
+from Rattle.codegen.types use unit-Named as Named
+from Rattle.mir.specs.Bodies use body_of
+from Rattle.mir.specs.Types.Items.ItemFunction use Function
+from RattleInstances.Calls use Allows, asks_only, rvalue_asks_only
+from RattleLanguage.Syntax use Body, Statement, assign
+from RattleLinux.SystemCalls use same_name
+from RattleLanguage.Options use any
+from std.Bool use Bool, false, true
+from std.List use List
+from std.Path use ◌≡◌
+
+abbrev pub only_covered : (names : List String) → Allows
+only_covered names = record { calls = λ name. any (λ other. same_name other name) names; asks = false }
+
+-- This ignores the bodies inside it.
+abbrev pub asks_statement : Allows → Statement → Bool
+asks_statement allows (assign _ rvalue) = rvalue_asks_only allows rvalue
+asks_statement _ _ = true
+
+abbrev pub AsksBody : Allows → Body → Type 0
+AsksBody allows body = asks_only allows body ≡ true
+
+abbrev pub AsksFunction : Allows → Named Function → Type 0
+AsksFunction allows it = AsksBody allows (body_of it.item.body)
+
+abbrev pub AsksFunctions : Allows → List (Named Function) → Type 0
+AsksFunctions allows = Every (AsksFunction allows)
+
+-- Every function of every unit asks only for calls of these names.
+abbrev pub AsksOnlyCovered : (names : List String) → List Crate → Type 0
+AsksOnlyCovered names = Every (λ (unit : Crate). AsksFunctions (only_covered names) unit.functions)

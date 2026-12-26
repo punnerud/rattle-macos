@@ -61,6 +61,7 @@ pub use program::{
     with_macos_runtime,
 };
 pub use recipe::{define_recipe, define_tables, is_scope};
+pub use system_calls::check_covered;
 pub use separate::{Context, Definitions, Series, compile, declare, own_declarations};
 pub use unit::{Named, Part, Unit, without_body};
 pub use unlinked::Unlinked;

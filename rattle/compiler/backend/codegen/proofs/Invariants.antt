@@ -73,5 +73,6 @@ pub from Rattle.codegen.crate.invariants.Scopes {𝓁} use
 pub from Rattle.codegen.crate.invariants.Separate {𝓁} use separate-compile_in
 pub from Rattle.codegen.crate.invariants.SystemCalls {𝓁} use
     system_calls-add_body, system_calls-add_functions, system_calls-in_object,
-    system_calls-in_objects, system_calls-in_origins
+    system_calls-in_objects, system_calls-in_origins, system_calls-check_covered,
+    system_calls-check_functions, system_calls-check_body, system_calls-is_among
 pub from Rattle.codegen.crate.invariants.Unit {𝓁} use unit-find, unit-impl-Unit-is_same

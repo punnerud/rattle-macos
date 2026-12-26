@@ -6,6 +6,7 @@
 pub mod Backend
 pub mod Code
 pub mod Copies
+pub mod Covered
 pub mod Definitions
 pub mod Descriptions
 pub mod Entry

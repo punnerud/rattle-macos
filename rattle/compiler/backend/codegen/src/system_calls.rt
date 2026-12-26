@@ -5,6 +5,14 @@
 
 ghost { from Rattle.codegen.specs.Internal.Index use Every };
 ghost {
+  from Rattle.codegen.specs.Internal.Covered use
+    AsksBody, AsksFunctions, AsksOnlyCovered, asks_statement, only_covered
+};
+ghost { from RattleLemmas.Results use IfOk };
+ghost { from RattleTables.Table use IsIn };
+ghost { from std.List use map };
+ghost { from std.Bool use true };
+ghost {
   from Rattle.codegen.specs.Internal.SystemCalls use
     Gains, HasCalls, SuitsBody, SuitsFunction, SuitsOrigin, by_name, suits_statement
 };
@@ -12,8 +20,8 @@ ghost { from Rattle.mir.specs.Bodies use body_of, statement_of };
 ghost { from Rattle.mir.specs.Meaning use name_of };
 ghost { from Rattle.runtime.specs.Object use wanted_by };
 
-use crate::Named;
 use crate::files::Origin;
+use crate::{Named, Unit};
 use base::ItemId;
 use mir::{AllStatements, Body, Intrinsic, PackedFunction, Rvalue, Statement};
 use object::{Batch, Object, Runtime, Symbol};
@@ -84,6 +92,84 @@ fn add_name(name: &[u8], out: &mut Calls)
         // The backend has already refused such a name.
         Err(_) => *out = Calls::all(),
     }
+}
+
+/// Whether every function of the units asks the system for nothing but calls of the names in `covered`: no other call, no
+/// pages, and no thread, to start, wait or wake. If one does, the error is the first such thing: the call's name, "pages" or
+/// "threads". It only says what the MIR asks for, so it is no reason to refuse a program.
+#[never_panics]
+pub fn check_covered(units: &[Unit], covered: &[&[u8]]) -> Result<(), Vec<u8>>
+    ensures { IfOk result (λ _. AsksOnlyCovered (map (λ name. name_of name.now) covered.now) units.now) }
+{
+    for unit in units {
+        check_functions(unit.functions(), covered)?;
+    }
+    Ok(())
+}
+
+#[never_panics]
+fn check_functions(
+    functions: &[Named<PackedFunction>],
+    covered: &[&[u8]],
+) -> Result<(), Vec<u8>>
+    ensures {
+        IfOk result (λ _. AsksFunctions (only_covered (map (λ name. name_of name.now) covered.now)) functions.now)
+    }
+{
+    for function in functions {
+        check_body(function.item().get().body, covered)?;
+    }
+    Ok(())
+}
+
+#[never_panics]
+fn check_body(body: Body<'_>, covered: &[&[u8]]) -> Result<(), Vec<u8>>
+    ensures {
+        IfOk result (λ _. AsksBody (only_covered (map (λ name. name_of name.now) covered.now)) (body_of body))
+    }
+{
+    for statement in AllStatements::new(body) {
+        check_statement(statement, covered)?;
+    }
+    Ok(())
+}
+
+#[never_panics]
+fn check_statement(statement: Statement<'_>, covered: &[&[u8]]) -> Result<(), Vec<u8>>
+    ensures {
+        IfOk result (λ _.
+          asks_statement (only_covered (map (λ name. name_of name.now) covered.now)) (statement_of statement) ≡ true)
+    }
+{
+    let Statement::Assign(_, Rvalue::Intrinsic(intrinsic, _)) = statement else {
+        return Ok(());
+    };
+    match intrinsic {
+        Intrinsic::SystemCall(call) => {
+            if is_among(call.name(), covered) {
+                Ok(())
+            } else {
+                Err(call.name().to_vec())
+            }
+        }
+        Intrinsic::MapPages | Intrinsic::UnmapPages | Intrinsic::RemapPages => {
+            Err(b"pages".to_vec())
+        }
+        Intrinsic::Spawn | Intrinsic::Wait | Intrinsic::Wake => Err(b"threads".to_vec()),
+        _ => Ok(()),
+    }
+}
+
+#[never_panics]
+fn is_among(name: &[u8], names: &[&[u8]]) -> bool
+    ensures { result ≡ true → IsIn name.now (map (λ other. other.now) names.now) }
+{
+    for &other in names {
+        if other == name {
+            return true;
+        }
+    }
+    false
 }
 
 /// For a build with no theorem, which has no MIR to read.

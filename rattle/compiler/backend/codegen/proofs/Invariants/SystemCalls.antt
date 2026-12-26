@@ -5,15 +5,19 @@ from RattleGenerated.Prelude use ThisTarget
 mod SystemCalls {𝓁} ⦃this_target : ThisTarget⦄ where
 from Prim.Native.Nat use ◌-◌
 use Rattle.codegen.crate.given {𝓁} as goal
+from Rattle.codegen.specs.Internal.Covered use
+    AsksBody, AsksFunction, AsksFunctions, asks_statement, only_covered
 from Rattle.codegen.specs.Internal.Index use Every
 from Rattle.codegen.specs.Internal.SystemCalls use
     Gains, IsWithin, SuitsBody, SuitsFunction, suits_statement
 use Rattle.goal_lemmas.specs.Loops as loops
 from Rattle.mir.specs.Bodies use body_of
 from Rattle.mir.specs.Left use all_left
+from Rattle.mir.specs.Meaning use name_of
 from Rattle.runtime.specs.Object use wanted_by
 from RattleLanguage.Options use all
 from native.List use take
+from std.List use map
 from std.Bool use true
 from std.Path use ◌≡◌
 
@@ -42,4 +46,33 @@ abbrev pub system_calls-in_origins : goal.system_calls-in_origins-given {0}
 system_calls-in_origins = record {
   loop-more = λ now. loops.Counted now.more-iterator-initial now.more-iterator λ more-index.
       Every (λ more. IsWithin (wanted_by more) (wanted_by now.calls)) (take more-index now.found);
+}
+
+abbrev pub system_calls-check_covered : goal.system_calls-check_covered-given {0}
+system_calls-check_covered = record {
+  loop-unit = λ now. loops.Counted now.unit-iterator-initial now.unit-iterator λ unit-index.
+      Every (λ unit. AsksFunctions (only_covered (map (λ name. name_of name.now) now.covered.now)) unit.functions)
+        (take unit-index now.units.now);
+}
+
+abbrev pub system_calls-check_functions : goal.system_calls-check_functions-given {0}
+system_calls-check_functions = record {
+  loop-function = λ now.
+      loops.Counted now.function-iterator-initial now.function-iterator λ function-index.
+        Every (AsksFunction (only_covered (map (λ name. name_of name.now) now.covered.now)))
+          (take function-index now.functions.now);
+}
+
+abbrev pub system_calls-check_body : goal.system_calls-check_body-given {0}
+system_calls-check_body = record {
+  loop-statement = λ now.
+      all (asks_statement (only_covered (map (λ name. name_of name.now) now.args.covered.now)))
+        (all_left now.statement-iterator) ≡ true
+      → AsksBody (only_covered (map (λ name. name_of name.now) now.args.covered.now)) (body_of now.args.body);
+}
+
+abbrev pub system_calls-is_among : goal.system_calls-is_among-given {0}
+system_calls-is_among = record {
+  loop-other = λ now.
+      loops.Counted now.other-iterator-initial now.other-iterator λ other-index. Unit;
 }
