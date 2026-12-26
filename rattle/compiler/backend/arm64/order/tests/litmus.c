@@ -85,6 +85,48 @@ LOOP(loop_stack, "str %0, [%6]\n ldr %1, [%6]\n eor %1, %1, %1\n orr %1, %1, #1\
 LOOP(loop_failed, FAILS "nop\n1: str %5, [%4]")
 LOOP(loop_failed_fence, FAILS "dmb ishld\n1: str %5, [%4]")
 
+// Atomics of two sizes on one word: 4 bytes of it, the lower or the upper half, against all 8. One thread stores X and then
+// accesses Y, the other writes Y and then loads X. The first not seeing the second's write while the second doesn't see
+// X is the result to look for: the first `missed` the write, and both keep their own order.
+typedef uint32_t u32;
+static inline u32 ldaddal4(u32 *p, u32 more) { u32 old; __asm__ volatile("ldaddal %w1, %w0, [%2]" : "=&r"(old) : "r"(more), "r"(p) : "memory"); return old; }
+static inline u32 ldadd4(u32 *p, u32 more) { u32 old; __asm__ volatile("ldadd %w1, %w0, [%2]" : "=&r"(old) : "r"(more), "r"(p) : "memory"); return old; }
+static inline u64 ldaddal8(u64 *p, u64 more) { u64 old; __asm__ volatile("ldaddal %1, %0, [%2]" : "=&r"(old) : "r"(more), "r"(p) : "memory"); return old; }
+static inline u32 ldar4(u32 *p) { u32 n; __asm__ volatile("ldar %w0, [%1]" : "=r"(n) : "r"(p) : "memory"); return n; }
+static inline void stlr4(u32 *p, u32 n) { __asm__ volatile("stlr %w0, [%1]" : : "r"(n), "r"(p) : "memory"); }
+#define HALF(a, h) ((u32 *)AT(a) + (h))
+// An update of 8 bytes, which adds to the half that the other doesn't, against an update of 4.
+#define WIDE_THEN(name, h) \
+    static void name(uint32_t i, int who) { \
+        if (who) { ldaddal4(HALF(Y, h), 1); R1[i] = ldr(AT(X)); } \
+        else { str(AT(X), 1); R0[i] = (u32)(ldaddal8(AT(Y), 1ull << (32 * !(h))) >> (32 * (h))); } }
+WIDE_THEN(wide_lower, 0) WIDE_THEN(wide_upper, 1)
+// The other way round: the update of 4 bytes reads, and the update of 8 writes.
+#define NARROW_THEN(name, h, add) \
+    static void name(uint32_t i, int who) { \
+        if (who) { ldaddal8(AT(Y), 1ull << (32 * (h))); R1[i] = ldr(AT(X)); } \
+        else { str(AT(X), 1); R0[i] = add(HALF(Y, h), 0); } }
+NARROW_THEN(narrow_lower, 0, ldaddal4) NARROW_THEN(narrow_upper, 1, ldaddal4) NARROW_THEN(narrow_relaxed, 0, ldadd4)
+// A load of 4 bytes against an update of 8. STLR keeps the first thread's store before its LDAR.
+#define LOAD_UPDATE(name, h, store) \
+    static void name(uint32_t i, int who) { \
+        if (who) { ldaddal8(AT(Y), 1ull << (32 * (h))); R1[i] = ldr(AT(X)); } \
+        else { store(AT(X), 1); R0[i] = ldar4(HALF(Y, h)); } }
+LOAD_UPDATE(load_lower, 0, stlr) LOAD_UPDATE(load_upper, 1, stlr) LOAD_UPDATE(load_plain, 0, str)
+// The update writes and the load reads it: what the writer stored before is seen. As SHARE above.
+#define SHARE_HALF(name, h, find) \
+    static void name(uint32_t i, int who) { \
+        if (who) { casal(AT(X), 0, 1); ldaddal8(AT(Y), 1ull << (32 * (h))); R0[i] = 1; } \
+        else { u64 found = find(HALF(Y, h)); R2[i] = ldr(AT(X)); R1[i] = found; } }
+#define LDR4(p) ((u64)*(volatile u32 *)(p))
+SHARE_HALF(share_half, 1, ldar4) SHARE_HALF(share_half_plain, 1, LDR4)
+// An STLR of 4 bytes with a DMB ISH after it, against an update of 8. Without the barrier the LDR may come first.
+#define STORE_HALF(name, after) \
+    static void name(uint32_t i, int who) { \
+        if (who) { stlr4(HALF(Y, 0), 1); after; R1[i] = ldr(AT(X)); } \
+        else { str(AT(X), 1); R0[i] = (u32)ldaddal8(AT(Y), 1ull << 32); } }
+STORE_HALF(store_fenced, dmb()) STORE_HALF(store_bare, (void)0)
+
 static Body *BODY;
 static void meet(int round) {
     atomic_fetch_add(&GATE, 1);
@@ -127,6 +169,15 @@ static const struct { const char *name; Body *body; int look, may; } TESTS[] = {
     {"CASAL, then LDR", cross_casal, 0, 0}, {"SWPAL, then LDR", cross_swpal, 0, 0},
     {"LDADDAL, then LDR", cross_ldaddal, 0, 0}, {"STR, DMB ISH, then LDR", cross_dmb, 0, 0},
     {"STLR, then LDAR", cross_stlr, 0, 0},
+    {"update 8, update lower 4", wide_lower, 0, 0}, {"update 8, update upper 4", wide_upper, 0, 0},
+    {"update lower 4, update 8", narrow_lower, 0, 0}, {"update upper 4, update 8", narrow_upper, 0, 0},
+    {"load lower 4, update 8", load_lower, 0, 0}, {"load upper 4, update 8", load_upper, 0, 0},
+    {"update 8, STLR 4, DMB, LDR", store_fenced, 0, 0},
+    {"update 8, then LDAR upper 4", share_half, 1, 0},
+    {"control: STR, LDAR 4, update 8", load_plain, 0, 1},
+    // Arm allows these three, but a chip may keep them in order: the M1 never showed the first, and the M3 once in millions.
+    {"control: relaxed 4, update 8", narrow_relaxed, 0, 2}, {"control: update 8, STLR 4, LDR", store_bare, 0, 2},
+    {"control: update 8, LDR upper 4", share_half_plain, 1, 2},
     {"control: CASL, then LDR", cross_casl, 0, 1}, {"control: STR, then LDR", cross_str, 0, 1},
     {"STR, STLR, LDAR, then LDR", share_stlr, 1, 0},
     {"share, LDAR, then LDR", share_ldar, 1, 0}, {"share, LDR, DMB ISH, then LDR", share_dmb, 1, 0},

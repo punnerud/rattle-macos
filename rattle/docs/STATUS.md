@@ -318,17 +318,13 @@ Work in this order. Add a baseline comparison for each new Quick operation.
       ([`Pieces.antt`](../compiler/backend/arm64/theorems/lemmas/Pieces.antt)).
     - [x] Each run in turns is a run of the original's process in which every store lands at once
       ([`InProcess.antt`](../compiler/backend/arm64/theorems/lemmas/InProcess.antt)). So a safe source gives the premise that no run in turns has a
-      race (`never_race_in_turns` in [`Safe.antt`](../compiler/backend/arm64/theorems/lemmas/Safe.antt)), but for the two gaps below. Accepted
+      race (`never_race_in_turns` in [`Safe.antt`](../compiler/backend/arm64/theorems/lemmas/Safe.antt)), but for the gap below. Accepted
       [from nothing on GitHub](https://github.com/punnerud/rattle-mpe/actions/runs/51708214802). All 45 wrong variants of these proofs are refused. 14 of them show that a wrong step is found out. The other 31
       weaken what a proof is given, and show only that it is used.
     - [ ] A program with threads that meets all premises of `never_race_in_turns` at once. All are met for one thread, by the Table program
       ([`Turns.antt`](../compiler/backend/arm64/darwin/lemmas/Turns.antt)). **The theorems about threads cover programs that map no memory after the
       start, and start no thread:** that the program's call reaches libSystem with the same request is shown only where there is no such call. For
       threads that are started as the run goes, see "Thread starts" below.
-    - [ ] **Gap: atomics of different sizes.** Our theorem says nothing of a source where two threads use the same bytes atomically in different
-      sizes in one of the two ways that MIR allows: two `SeqCst` updates, or a compare-exchange as the only one that may write. This is a premise
-      of the theorem (`never_mixes`) and not one of our assumptions, so M7.4 isn't done while it stands. For all other atomics, and for the
-      runtime's own words, it is proved that they are on the same bytes. We searched the library, the runtime and the compiler and found no such use.
     - [ ] **Gap: calls of the system.** The same theorem takes a program that calls `munmap` or `mmap`, waits, wakes or yields, but only on the premise that the import's words reach the function with
       the same request (`to_system`). It doesn't hold where `munmap` has a barrier on one side alone, as at a
       thread's end.

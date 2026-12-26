@@ -13,13 +13,13 @@ from RattleLanguage.Bytes use Range, in_range, range
 from RattleLanguage.Syntax use Ordering, acquire_release, seq_cst
 from RattleMachine.Machine use is_asleep
 from RattleMachine.Thread use Caller, Computation, Thread
-from RattleMachine.World use may_write
+from RattleMachine.World use may_write, reads as op_reads
 from RattleMemory.Memory use Memory, ThreadId
 from RattleThreads.Buffers use IsPlain, Log, lets_read, lets_write, replayed
 from RattleThreads.Build use in_slots, setting_of, slot_at, source_in
 from RattleThreads.Kernel use whole_pages
 from RattleThreads.Machine use Process
-from RattleThreads.Mixing use MayMix
+from RattleThreads.Mixing use MayMix, always_writes
 from RattleThreads.Proofs.Foresight use Tags
 from RattleThreads.Proofs.Protocol use
     CodeMove, Reserve, atomically, fills, offers, on_cache, plainly, takes
@@ -71,24 +71,48 @@ same_word one other address size other_size aligned also here there =
 abbrev FactsOf : Thread → Access → Type 0
 FactsOf (at_builtin (on_world (Request.atomic _ o pointer size)) _ _) access =
     (place_of access ≡ range pointer.address size) × ((address : ℕ) → lets_write (atomic access) address ≡ true → may_write o ≡ true)
+    -- What doesn't read a byte that it is on only stores.
+    × ((address : ℕ) → in_range (place_of access) address ≡ true → lets_read (atomic access) address ≡ false
+      → (op_reads o ≡ false) × (always_writes o ≡ true))
 FactsOf _ _ = Unit
+
+read_there : (part : Range) (address : ℕ) → in_range part address ≡ true → lets_read (atomic (reads part)) address ≡ true
+read_there _ _ inside = grind_qf only (inside)
+
+updated_there : (part : Range) (address : ℕ) → in_range part address ≡ true → lets_read (atomic (updates part)) address ≡ true
+updated_there _ _ inside = grind_qf only (inside)
 
 access_facts : (setting : Setting) (order : Ordering) (o : AtomicOp) (is_locked : Bool) (part : Range)
     → (place_of (atomic_access setting order o is_locked part) ≡ part)
       × ((address : ℕ) → lets_write (atomic (atomic_access setting order o is_locked part)) address ≡ true → may_write o ≡ true)
-access_facts _ acquire_release AtomicOp.atomic_load _ _ = (refl, λ _ never. absurd (false≢true never))
-access_facts _ seq_cst AtomicOp.atomic_load _ _ = (refl, λ _ never. absurd (false≢true never))
-access_facts _ acquire_release (AtomicOp.atomic_store _) false _ = (refl, λ _ _. refl)
-access_facts _ acquire_release (AtomicOp.atomic_store _) true _ = (refl, λ _ _. refl)
-access_facts _ seq_cst (AtomicOp.atomic_store _) _ _ = (refl, λ _ _. refl)
-access_facts _ acquire_release (AtomicOp.swap _) _ _ = (refl, λ _ _. refl)
-access_facts _ seq_cst (AtomicOp.swap _) _ _ = (refl, λ _ _. refl)
-access_facts _ acquire_release (AtomicOp.compare_exchange _ _) _ _ = (refl, λ _ _. refl)
-access_facts _ seq_cst (AtomicOp.compare_exchange _ _) _ _ = (refl, λ _ _. refl)
-access_facts _ acquire_release (AtomicOp.update _) _ _ = (refl, λ _ _. refl)
-access_facts _ seq_cst (AtomicOp.update _) _ _ = (refl, λ _ _. refl)
-access_facts _ acquire_release (AtomicOp.update_if _ _) _ _ = (refl, λ _ _. refl)
-access_facts _ seq_cst (AtomicOp.update_if _ _) _ _ = (refl, λ _ _. refl)
+      × ((address : ℕ) → in_range (place_of (atomic_access setting order o is_locked part)) address ≡ true
+        → lets_read (atomic (atomic_access setting order o is_locked part)) address ≡ false
+        → (op_reads o ≡ false) × (always_writes o ≡ true))
+access_facts _ acquire_release AtomicOp.atomic_load _ part =
+    (refl, λ _ never. absurd (false≢true never), λ address inside never. absurd (false≢true (sym never ∙ read_there part address inside)))
+access_facts _ seq_cst AtomicOp.atomic_load _ part =
+    (refl, λ _ never. absurd (false≢true never), λ address inside never. absurd (false≢true (sym never ∙ read_there part address inside)))
+access_facts _ acquire_release (AtomicOp.atomic_store _) false _ = (refl, λ _ _. refl, λ _ _ _. (refl, refl))
+access_facts _ acquire_release (AtomicOp.atomic_store _) true part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ seq_cst (AtomicOp.atomic_store _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ acquire_release (AtomicOp.swap _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ seq_cst (AtomicOp.swap _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ acquire_release (AtomicOp.compare_exchange _ _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ seq_cst (AtomicOp.compare_exchange _ _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ acquire_release (AtomicOp.update _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ seq_cst (AtomicOp.update _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ acquire_release (AtomicOp.update_if _ _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
+access_facts _ seq_cst (AtomicOp.update_if _ _) _ part =
+    (refl, λ _ _. refl, λ address inside never. absurd (false≢true (sym never ∙ updated_there part address inside)))
 
 facts : {setting : Setting} {memory : Memory} {thread : Thread} {access : Access} → IsAtomic setting memory thread access → FactsOf thread access
 facts {setting} (is_atomic {order} {o} {pointer} {size} _ _ is_locked) = access_facts setting order o is_locked (range pointer.address size)
@@ -149,9 +173,11 @@ mod _ {processor : Processor} (given : Premises processor) {now : Process proces
             (λ address inside. within address (subst (λ access. in_range (place_of access) address ≡ true) (sym (atomic_is same)) inside))
       go (offers index _ _ below _ _ _ _ _ _ _) _ same = on_slot index below (ap place_of (sym (atomic_is same)))
 
-  mod _ (never_mixes : ¬ MayMix (source_in given.build)) (one two : ThreadId) (differs : ¬ (one ≡ two)) (part other : Access) (address : ℕ)
+  mod _ (one two : ThreadId) (differs : ¬ (one ≡ two)) (part other : Access) (address : ℕ)
       (may : lets_write (atomic part) address ≡ true)
-      (also : lets_read (atomic other) address || lets_write (atomic other) address ≡ true) where
+      (also : lets_read (atomic other) address || lets_write (atomic other) address ≡ true)
+      (unmixed : (¬ MayMix (source_in given.build)) ⊎ (lets_read (atomic part) address ≡ false)
+        ⊎ (lets_read (atomic other) address ≡ false)) where
     abbrev whole : Whole processor
     whole = whole_of (scene_of now tags) ghost
 
@@ -267,5 +293,10 @@ mod _ {processor : Processor} (given : Premises processor) {now : Process proces
                 (not_apart (source_in given.build) given.is_x86 ghost.threads ghost.world core.books.is_safe one two differs awake awake'
                   order other_order o other_o pointer other_pointer size other_size next next' callers callers' at at' block is_on also_on
                   (grind_qf only (inside, also_inside)) (λ id. given.laws.is_unknown whole id core.shared)
-                  (grind_qf only (mine.1 address may)) never_mixes)
+                  (grind_qf only (mine.1 address may))
+                  (elim unmixed [
+                    | inl never ↦ inl never
+                    | inr (inl stores) ↦ inr (inl (mine.2 address (subst (λ r. in_range r address ≡ true) (sym mine.0) inside) stores))
+                    | inr (inr stores) ↦ inr (inr (its.2 address (subst (λ r. in_range r address ≡ true) (sym its.0) also_inside) stores))
+                  ]))
             ∙ sym its.0

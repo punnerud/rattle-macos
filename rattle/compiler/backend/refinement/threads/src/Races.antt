@@ -3,7 +3,7 @@
 -- That no two threads' instructions race, said of the process alone.
 --
 -- `IsSound` says that no thread races with the kernel. Here it is said of two threads. Two atomics on the same bytes don't race, and they are
--- of one size, unless the source has two of different sizes: see `MayMix`.
+-- of one size, unless the source has two of different sizes (see `MayMix`) and both read.
 
 from Prim.Native.Nat use ℕ
 from RattleFunction.Processor use Access, Processor, Rights, atomic, reads, updates, writes
@@ -17,6 +17,7 @@ from RattleThreads.Runs use ProcessSteps, is_update
 from RattleThreads.Start use IsStartWith, Layouts
 from RattleThreads.Theorem use IsLinked
 from std.Bool use false, true, ◌||◌
+from std.Logic use ◌⊎◌
 from std.List use List
 from std.Option use Option, none
 from std.Path use ◌≡◌
@@ -58,9 +59,10 @@ mod _ {processor : Processor} (host : Host processor) (now : Process processor) 
         → (address : ℕ) → lets_read (reach one start log first).rights address ≡ true
         → lets_write (reach two other_start other_log second).rights address ≡ true
         → is_update (reach two other_start other_log second).rights ≡ true
-    -- Atomics that share a byte, which one of them may write, are on the same bytes. The runtime's always are.
-    pub atomics_match : ¬ MayMix source
-        → (one two : ThreadId)
+    -- Atomics that share a byte, which one of them may write, are on the same bytes, if the source has no two of different sizes
+    -- (see `MayMix`), or one of the two only stores at the shared byte. So in any source two of different sizes both read there.
+    -- The runtime's are on the same bytes in any case.
+    pub atomics_match : (one two : ThreadId)
         → ¬ (one ≡ two)
         → (start other_start : processor.Registers) (log other_log : Log)
           (first : now.tasks one ≡ executing start log)
@@ -70,6 +72,7 @@ mod _ {processor : Processor} (host : Host processor) (now : Process processor) 
         → (reach two other_start other_log second).rights ≡ atomic other
         → (address : ℕ) → lets_write (atomic part) address ≡ true
         → lets_read (atomic other) address || lets_write (atomic other) address ≡ true
+        → (¬ MayMix source) ⊎ (lets_read (atomic part) address ≡ false) ⊎ (lets_read (atomic other) address ≡ false)
         → place_of part ≡ place_of other
 
   -- No other thread's bytes change by this thread's step, as far as they may be read plainly.

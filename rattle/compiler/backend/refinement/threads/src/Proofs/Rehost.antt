@@ -619,8 +619,8 @@ mod _ {processor : Processor} (host : Host processor) (cache : Cache processor.T
       reads_alone = λ one two differs start other_start log other_log first second.
           inside.reads_alone one two differs start other_start log other_log
             (has_task now view one first) (has_task now view two second);
-      atomics_match = λ never one two differs start other_start log other_log first second.
-          inside.atomics_match never one two differs start other_start log other_log
+      atomics_match = λ one two differs start other_start log other_log first second.
+          inside.atomics_match one two differs start other_start log other_log
             (has_task now view one first) (has_task now view two second);
     }
 

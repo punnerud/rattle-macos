@@ -27,12 +27,10 @@ from Rattle.arm64_order.specs.Lemmas.Calls use call_of_others, is_for_pages, mac
 from Rattle.arm64_order.specs.Lemmas.OnArm64 use is_known
 from Rattle.arm64_order.specs.Lemmas.Stepped use Parts
 from Rattle.arm64_theorems.specs.Lemmas.InProcess use CallsReach
-from Rattle.arm64_theorems.specs.Lemmas.Single use never_mixes_alone
 from Rattle.arm64_theorems.specs.Lemmas.Wider use wider
 from Rattle.assembler.specs.Lemmas.Running use Abi
 from RattleDenotation.Operations use spawn
 from RattleThreads.Kernel use Service
-from RattleThreads.Mixing use MayMix
 from native.Bool use eqb
 use Rattle.arm64_theorems.specs.Lemmas.Safe
 from Rattle.arm64_darwin.specs.Lemmas.Chosen use answers_fit
@@ -316,17 +314,6 @@ safe = Tabled.safe_there the_case
 
 -- ## The words that run, and the turns
 
-pub never_mixes : ¬ MayMix (declaring src (Correct.copies src suits linked loaded small_ covers_ names_ gives.0 gives.1 any_call))
-never_mixes =
-    never_mixes_alone (declaring src (Correct.copies src suits linked loaded small_ covers_ names_ gives.0 gives.1 any_call))
-      λ invocation stack_size reached.
-        let may : may_perform (allowed suits.uses) (inl (spawn invocation stack_size)) ≡ true =
-          asks_for_no_more (allowed suits.uses)
-            (declaring src (Correct.copies src suits linked loaded small_ covers_ names_ gives.0 gives.1 any_call))
-            suits.functions suits.has_all suits.asks suits.keeps reached in
-        absurd (false≢true (
-          subst (λ (uses : Uses). may_perform (allowed uses) (inl (spawn invocation stack_size)) ≡ true) uses_none may))
-
 abbrev image_ : Seen
 image_ = Tabled.its_code the_case linked loaded gives any_call
 
@@ -459,18 +446,18 @@ never_comes t j h can =
     absurd (false≢true (sym no_word_there ∙ at_start))
 
 pub as_origin : IsSame (silent_steps quiet_) abi_ the_host word_at words.is_image words.none_outside words.asks
-    words.calls registers_at parts is_wide first source_ (Safe.never_races (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
+    words.calls registers_at parts is_wide first source_ (Safe.never_races (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
       word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
-      Asks Asks to_system registers_at parts is_wide) (Safe.sound (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
-      word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
-      Asks Asks to_system registers_at parts is_wide)
-    (Safe.apart (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
+      Asks Asks to_system registers_at parts is_wide) (Safe.sound (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
       word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
       Asks Asks to_system registers_at parts is_wide)
-    (Safe.shut_at_origin (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
+    (Safe.apart (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
+      word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
+      Asks Asks to_system registers_at parts is_wide)
+    (Safe.shut_at_origin (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
       word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
       Asks Asks to_system registers_at parts is_wide) start.writable_is_loaded Asks Asks to_system registers_at
-      (Safe.unborn (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
+      (Safe.unborn (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
         word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
         Asks Asks to_system registers_at parts is_wide)
     (begins (code (arm64 word_at) registers_at parts) ram) first
@@ -517,18 +504,18 @@ as_origin = record {
 
     stands_ : (t : ThreadId)
         → Stands (silent_steps quiet_) abi_ the_host word_at words.is_image words.none_outside words.asks
-            words.calls registers_at parts is_wide first source_ (Safe.never_races (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
+            words.calls registers_at parts is_wide first source_ (Safe.never_races (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
             word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
-            Asks Asks to_system registers_at parts is_wide) (Safe.sound (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
-            word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
-            Asks Asks to_system registers_at parts is_wide)
-            (Safe.apart (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
+            Asks Asks to_system registers_at parts is_wide) (Safe.sound (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
             word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
             Asks Asks to_system registers_at parts is_wide)
-            (Safe.shut_at_origin (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
+            (Safe.apart (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
+            word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
+            Asks Asks to_system registers_at parts is_wide)
+            (Safe.shut_at_origin (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
             word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
             Asks Asks to_system registers_at parts is_wide) start.writable_is_loaded Asks Asks to_system registers_at
-            (Safe.unborn (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe never_mixes
+            (Safe.unborn (silent_steps quiet_) abi_ the_host source_ the_layouts (some stack) first all_linked start safe
               word_at words.is_image words.none_outside words.asks words.calls refl first (stay the_host first).0 (stay the_host first).1
               Asks Asks to_system registers_at parts is_wide)
             (first.tasks t) t 0 (λ _ _. 0) nothing_owed

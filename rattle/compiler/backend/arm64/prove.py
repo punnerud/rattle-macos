@@ -698,7 +698,7 @@ WRONG_RACES = [
     # Threads in turns are a run of the original's process, and a safe source has no race.
     ("a store that lands where another thread reads plainly, if it is atomic", [("lets_write one a ≡ true → is_update one ≡ true)", "lets_write one a ≡ true → ¬ IsPlain one)")], "InProcess"),
     ("two atomics that are only known to share the byte where they meet", [("      → (b : ℕ) → lets_read (atomic part) b ||", "      → (b : ℕ) → b ≡ a → lets_read (atomic part) b ||")], "InProcess"),
-    ("a source that may mix sizes", [("What is missing is the proof.\n    mod _ (never_mixes : ¬ MayMix source) where", "What is missing is the proof.\n    mod _ (never_mixes : source ≡ source) where")], "InProcess"),
+    ("two atomics that both read are said to be on the same bytes", [("      → (lets_read (atomic part) a ≡ false) ⊎ (lets_read (atomic other) a ≡ false)\n", "      → (a ≡ a) ⊎ (a ≡ a)\n")], "InProcess"),
     # Pages that a thread gives back.
     ("a thread may still use a page that is gone", [("    pub isnt_stable : (id : ThreadId) → now.stable id address ≡ false", "    pub isnt_stable : (id : ThreadId) → now.stable id address ≡ now.stable id address")], "Landed"),
     ("a page may be given back twice", [("× ((a : ℕ) → in_range (whole_pages part) a ≡ true → ¬ (IsGone host now a))", "× ((a : ℕ) → a ≡ a → ¬ (IsGone host now a))")], "Freed"),
@@ -741,7 +741,6 @@ WRONG_RACES = [
         ("has_written first count k a h from",
          "has_written first (count - 1) k a h from")], "Pieces"),
     ("a piece may have other bytes than the step finds", [("    pub is_found : (k a : ℕ) → first ≤ k → k < parts.first t (suc n) → does_load does_it && has k a ≡ true", "    pub is_found : (k a : ℕ) → first ≤ k → k < parts.first t (suc n) → does_load does_it ≡ true")], "Pieces"),
-    ("a safe source that may mix sizes", [("(never_mixes : ¬ MayMix source)\n", "(never_mixes : source ≡ source)\n")], "Safe"),
     ("a source that nothing says is safe", [("(safe : IsSafe source)", "(safe : source ≡ source)")], "Safe"),
     # Each atomic of MIR is an ordered word in the code that the generators write.
     ("the barrier is said to stand two words after a CASAL", [("HasWord image (wrap (address + 4)) 0xD50339BF", "HasWord image (wrap (address + 8)) 0xD50339BF")], "InCode"),
@@ -1358,10 +1357,6 @@ WRONG_MACOS = [
     # `Turns` meets every premise of `Safe` at once. With a premise that can't be met, or a table that isn't as `Safe` asks, it has to fail.
     ("the table of the turns' memory has all pages as free", "darwin/lemmas/Turns.antt", [
         ("(first.memory.ram a) 1\n", "(first.memory.ram a) 0\n")], "Turns"),
-    ("`Safe` asks that the source never mixes sizes and that it does", "theorems/lemmas/Safe.antt", [
-        ("    (never_mixes : ¬ MayMix source)\n", "    (never_mixes : (¬ MayMix source) × MayMix source)\n"),
-        ("ram as_origin answers_fit never_mixes\n", "ram as_origin answers_fit never_mixes.0\n"),
-        ("ram as_origin answers_fit refl never_mixes\n", "ram as_origin answers_fit refl never_mixes.0\n")], "Turns"),
     ("`Safe` asks that the first thread has its stack and has none", "theorems/lemmas/Safe.antt", [
         ("(has_stack : is_some given ≡ true)\n", "(has_stack : (is_some given ≡ true) × (is_some given ≡ false))\n"),
         ("(starts.has_pages a has_stack).0", "(starts.has_pages a has_stack.0).0")], "Turns"),

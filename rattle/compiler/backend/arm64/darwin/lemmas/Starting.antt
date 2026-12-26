@@ -61,7 +61,6 @@ from RattleLanguage.Options use is_some
 from RattleThreads.Kernel use Kernel, Service, closes, finds_transfer, maps, starts_thread
 from Rattle.arm64_theorems.specs.Lemmas.Others use OnlyReturns, may_wait, may_wake, may_yield
 from RattleThreads.Machine use Host, Label, Process, ready
-from RattleThreads.Mixing use MayMix
 from RattleThreads.Runs use ProcessSteps
 from RattleThreads.Start use IsStartWith, Layouts
 from RattleThreads.Theorem use IsLinked
@@ -413,7 +412,6 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
         layouts given first)
     (safe : IsSafe source)
     -- The two gaps.
-    (never_mixes : ¬ MayMix source)
     (word_at : (address : ℕ) → ℕ)
     (is_image : (address word : ℕ) → HasWord own.image address word
         → (word_at address ≡ word) ⊎ (is_for_call (word_at address) ≡ true))
@@ -500,16 +498,16 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
 
     mod _
         (as_origin : IsBegun (silent_steps quiet) abi host word_at is_image none_outside asks calls start parts is_wide origin source
-          (never_races (silent_steps quiet) abi host source layouts given first linked starts safe never_mixes word_at is_image none_outside asks
+          (never_races (silent_steps quiet) abi host source layouts given first linked starts safe word_at is_image none_outside asks
             calls has_stack origin before path_there (AtStart address_of may_call own.image quiet) (AtMap address_of may_call own.image quiet) to_system start parts is_wide)
-          (sound (silent_steps quiet) abi host source layouts given first linked starts safe never_mixes word_at is_image none_outside asks
+          (sound (silent_steps quiet) abi host source layouts given first linked starts safe word_at is_image none_outside asks
             calls has_stack origin before path_there (AtStart address_of may_call own.image quiet) (AtMap address_of may_call own.image quiet) to_system start parts is_wide)
-          (apart (silent_steps quiet) abi host source layouts given first linked starts safe never_mixes word_at is_image none_outside asks
+          (apart (silent_steps quiet) abi host source layouts given first linked starts safe word_at is_image none_outside asks
             calls has_stack origin before path_there (AtStart address_of may_call own.image quiet) (AtMap address_of may_call own.image quiet) to_system start parts is_wide)
-          (shut_at_origin (silent_steps quiet) abi host source layouts given first linked starts safe never_mixes word_at is_image none_outside asks
+          (shut_at_origin (silent_steps quiet) abi host source layouts given first linked starts safe word_at is_image none_outside asks
             calls has_stack origin before path_there (AtStart address_of may_call own.image quiet) (AtMap address_of may_call own.image quiet) to_system start parts is_wide)
           starts.writable_is_loaded (AtStart address_of may_call own.image quiet) (AtMap address_of may_call own.image quiet) to_system start
-          (unborn (silent_steps quiet) abi host source layouts given first linked starts safe never_mixes word_at is_image none_outside asks
+          (unborn (silent_steps quiet) abi host source layouts given first linked starts safe word_at is_image none_outside asks
             calls has_stack origin before path_there (AtStart address_of may_call own.image quiet) (AtMap address_of may_call own.image quiet) to_system start parts is_wide)
           (begins (code (arm64 word_at) start parts) ram) origin)
         (rows : HasMoveRows word_at own.system_calls) (closes_keep : ClosesKeep word_at start parts ram) (bound : ℕ) where
@@ -519,7 +517,7 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
           → (race.one ≡ 0) ⊎ IsStarted word_at start parts bound ram turns race.one
           → (race.other ≡ 0) ⊎ IsStarted word_at start parts bound ram turns race.other → ⊥
       never_race_on_macos_with_starts =
-          no_races_in_started_turns (silent_steps quiet) abi host source layouts given first linked starts safe never_mixes word_at is_image
+          no_races_in_started_turns (silent_steps quiet) abi host source layouts given first linked starts safe word_at is_image
             none_outside asks calls has_stack origin before path_there (AtStart address_of may_call own.image quiet) (AtMap address_of may_call own.image quiet) to_system start parts is_wide
             ram as_origin (starting_fits rows closes_keep) bound
 
@@ -530,7 +528,7 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (qui
           → (code (arm64 word_at) start parts).is_fenced t ((run (code (arm64 word_at) start parts) ram turns).slot t)
               ((run (code (arm64 word_at) start parts) ram turns).gave t) ≡ true
       keeps_barriers_on_macos_with_starts =
-          keeps_barriers_in_started_turns (silent_steps quiet) abi host source layouts given first linked starts safe never_mixes word_at
+          keeps_barriers_in_started_turns (silent_steps quiet) abi host source layouts given first linked starts safe word_at
             is_image none_outside asks calls has_stack origin before path_there (AtStart address_of may_call own.image quiet) (AtMap address_of may_call own.image quiet) to_system start
             parts is_wide ram as_origin (starting_fits rows closes_keep) bound
 

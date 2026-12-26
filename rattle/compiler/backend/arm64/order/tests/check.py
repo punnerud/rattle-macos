@@ -13,6 +13,7 @@ GRANTING = "Granting"
 GATED_RUN = "GatedRun"
 PLACING, STARTED, LIFTED, SPAWNED, HANDED, LATE = "Placing", "Started", "Lifted", "Spawned", "Handed", "Late"
 CLEARED = "Cleared"
+JOINED = "Joined"
 MODEL = os.path.realpath(HERE + "/../../model")
 
 WRONG = [  # what breaks, the file, the old text, the new, and who has to refuse it
@@ -117,8 +118,17 @@ WRONG = [  # what breaks, the file, the old text, the new, and who has to refuse
      "        → weak.rank a t i < weak.rank a t j\n",
      "        → 0 ≤ 0\n", "newer"),
     ("atomics of two sizes don't race", PAIRED,
-     "      ⊎ ((b : ℕ) × (¬ (covers_at code first s u j b ≡ covers_at code first s v i b)))\n\n",
-     "      ⊎ ((b : ℕ) × (¬ (covers_at code first s u j b ≡ covers_at code first s u j b)))\n\n", "later_kept"),
+     "      ⊎ (((b : ℕ) × (¬ (covers_at code first s u j b ≡ covers_at code first s v i b)))\n",
+     "      ⊎ (((b : ℕ) × (¬ (covers_at code first s u j b ≡ covers_at code first s u j b)))\n", "later_kept"),
+    ("an STLR that comes later than an atomic of another size is no race", PAIRED,
+     "        × (ReadsNothing s u j ⊎ ReadsNothing s v i))\n",
+     "        × (ReadsNothing s u j ⊎ ReadsNothing s u j))\n", "later_kept"),
+    ("a plain store that comes later than a load of another size is no race", PAIRED,
+     "      (atomic_at code first s u j ≡ false) ⊎ (atomic_at code first s v i ≡ false)\n",
+     "      (atomic_at code first s u j ≡ false) ⊎ (atomic_at code first s v i ≡ true)\n", "later_kept"),
+    ("without the join of a load that missed a later store, two of different sizes that both read would be a race", PAIRED,
+     '                    | inr (c, reads_c) ↦\n                        if_after_kept v i gone low\n                          (inr (i, hop (omega) (missed (record {\n                            is_done = gone;\n                            before_done = done;\n                            later = less;\n                            writer_atomic = atomic;\n                            reader_atomic = too;\n                            source_writes = (a, s.memory a, x_writes);\n                            target_reads = (c, reads_c);\n                            address = b;\n                            was_read = reads;\n                            value = n;\n                            then_written = writes;\n                          })), omega))\n',
+     '                    | inr (c, reads_c) ↦\n                        if_after_kept v i gone low\n                          (paired u j v i done gone less (clash_later b n (inl reads) writes (inr (inr (uneven, inr reads_c)))))\n', "later_kept"),
     ("a plain load races with nothing", PAIRED,
      "    pub touches : NextTouches code first other s address\n",
      "    pub touches : (n : ℕ) × (next_writes code first other s address ≡ some n)\n", "race"),

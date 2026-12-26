@@ -45,7 +45,8 @@ wrong = {
     "an atomic write that nobody meets": (RA, "        → IsPlain (reach one start log first).rights\n        → (address : ℕ) → lets_write", "        → start ≡ start\n        → (address : ℕ) → lets_write", "core_has_no_race next_accesses_are_apart"),
     "a plain read that no update meets": (RA, "        → is_update (reach two other_start other_log second).rights ≡ true", "        → IsPlain (reach two other_start other_log second).rights", "core_has_no_race"),
     # Two atomics on a common byte are on the same bytes.
-    "atomics that match though the source may mix sizes": (RA, "atomics_match : ¬ MayMix source\n", "atomics_match : source ≡ source\n", "core_has_no_race"),
+    "atomics that match though the source may mix sizes": (RA, "        → (¬ MayMix source) ⊎ (lets_read (atomic part) address ≡ false) ⊎ (lets_read (atomic other) address ≡ false)\n", "        → (source ≡ source) ⊎ (lets_read (atomic part) address ≡ false) ⊎ (lets_read (atomic other) address ≡ false)\n", "core_has_no_race"),
+    "atomics that match though both may read": (RA, "        → (¬ MayMix source) ⊎ (lets_read (atomic part) address ≡ false) ⊎ (lets_read (atomic other) address ≡ false)\n", "        → (¬ MayMix source) ⊎ (address ≡ address) ⊎ (address ≡ address)\n", "core_has_no_race"),
     "atomics that match though neither writes": (RA, "lets_write (atomic part) address ≡ true\n", "lets_read (atomic part) address || lets_write (atomic part) address ≡ true\n", "core_has_no_race"),
     "no word of two SeqCst updates": (X, "    (updates_in_order order o && updates_in_order other_order other_o ≡ true)\n    ⊎", "    (updates_in_order order o && (updates_in_order other_order other_o && false) ≡ true)\n    ⊎", "not_apart"),
     "no word of two compare-exchanges": (X, "× (may_write o || may_write other_o ≡ true))", "× (may_write o && may_write other_o ≡ false))", "not_apart"),
