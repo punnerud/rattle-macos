@@ -2,29 +2,25 @@
 
 -- The process at `main`, as the theorem about threads takes it. `HasLanded` is what the start has made of the real
 -- process when it gets there. Its shadow (`Shadow.antt`) has the main stack claimed, nothing leaving, nothing asked for
--- and no empty store waiting, and it is a start in the sense of `IsStartKept`, so the theorem about threads holds of
+-- and no empty store waiting, and it is a start in the sense of `IsBootedKept`, so the theorem about threads holds of
 -- every run of it. Every run of the real process from there is a run of the shadow.
 --
--- What is left to the theorem about built programs: `placement`, `statics`, `is_initial` and `prepares`, and that the
+-- What is left to the theorem about built programs: `prepared`, and that the
 -- kernel has room for a call below `main`'s SP (`Good registers`).
 
 from Prim.Native.Nat use suc, zero, ℕ, ◌+◌, ◌<◌, ◌≤◌
 from RattleFunction.Processor use Cpu, Image, Processor, Rights
-from RattleInstances.Behavior use Source, as_loaded
-from RattleInstances.Program use initial_memory
+from RattleInstances.Behavior use Source
 from RattleLanguage.Bytes use Range, in_range
 from RattleLanguage.Options use any, is_some
-from RattleMachine.Statics use Placement
-from RattleMemory.Memory use Memory
-from RattleMemory.Result use done
 from RattleThreads.Buffers use Holds, Store, through
 from RattleBehavior.Behavior use Behavior, HangingCalls, Snapshot
 from RattleBehavior.Budget use Resource
 from RattleInstances.Behavior use Allows
 from RattleThreads.Machine use Host, Label, Process, absent, code_bytes, ready
 from RattleThreads.Runs use FairRun, FollowsSource, IsShown, LooksLike, ProcessSteps, is_buffered
-from RattleThreads.Start use IsNew, Layouts, Prepares, no_pages
-from Rattle.arm64_darwin.specs.Lemmas.Kept use IsPreparedWith, IsStartKept
+from RattleThreads.Start use IsNew, Layouts
+from Rattle.arm64_darwin.specs.Lemmas.Kept use IsPreparedWith, IsBootedKept
 from Rattle.arm64_darwin.specs.Lemmas.Shadow use
     AllEmpty, Dressing, append_nil, down, dress, ran, shadow_run, shown, shown_status, starts_shadow, up,
     up_down, wider, widened
@@ -145,14 +141,11 @@ mod _ {processor : Processor} (extra : Image → Rights → Cpu processor.Regist
 
     mod _ {Good : processor.Registers → Type 0} {source : Source} (layouts : Layouts host source)
         where
-      -- The shadow is a start.
-      pub is_start : (program : IsPlainProgram) (good : Good registers)
-          → (placement : Placement source.program.declarations.target) (statics : Memory)
-          → initial_memory (as_loaded source.config source.program) placement ≡ done statics
-          → Prepares host (IsPreparedWith Good host layouts) (some stack)
-              (record { registers = registers; bytes = now.memory.ram })
-          → IsStartKept Good host layouts (some stack) landed_shadow
-      is_start program good placement statics is_initial prepares = record {
+      -- The shadow is a process at `main`, with whatever memory the program's theorem wants prepared.
+      pub is_booted : (program : IsPlainProgram) (good : Good registers) → now.is_set_up ≡ true
+          → IsPreparedWith Good host layouts stack (record { registers = registers; bytes = now.memory.ram })
+          → IsBootedKept Good host layouts stack landed_shadow
+      is_booted program good is_set_up prepared = record {
         registers = registers;
         is_good = good;
         is_new = record {
@@ -165,19 +158,13 @@ mod _ {processor : Processor} (extra : Image → Rights → Cpu processor.Regist
         };
         is_ready = ap (down extra host) landed.is_ready;
         no_stores = refl;
+        is_set_up = is_set_up;
         has_stack = refl;
-        has_pages = λ address _. (landed.mapped_is address, refl);
-        pages_are_apart = landed.apart;
-        none_leaving = λ _. refl;
-        has_bytes = landed.has_bytes;
-        has_code = landed.has_code;
+        has_pages = λ address. (landed.mapped_is address, refl);
         code_is_fixed = program.code_is_fixed;
         writable_is_loaded = program.writable_is_loaded;
         requests_are_not_run = program.requests_are_not_run;
-        placement = placement;
-        statics = statics;
-        is_initial = is_initial;
-        prepares = prepares;
+        prepared = prepared;
       }
 
   -- What the theorem says of the shadow is what the real process shows.

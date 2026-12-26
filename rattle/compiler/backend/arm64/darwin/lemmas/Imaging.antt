@@ -1,0 +1,1646 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- **A process that meets every premise of the start** (`StartPremises` in `Composed.antt`): the concrete start of
+-- `StartCode.antt`, linked into an image made by hand, loaded as `dyld` loads a file that `macho_image` may write, under
+-- the example kernel. The image holds the start, a stub for each function that the start calls, the trap and a `RET`
+-- where `main` would be. It shows only that the start's premises can be met together: it isn't a program that the
+-- compiler builds, and nothing is said of the premises on a built program.
+
+from Arm64.Decode use bits64, decode, ldr, richer, unscaled
+from Arm64.Richer use page_address
+from Prim.Native.Nat use suc, zero, bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌≤◌, ◌^◌
+from Rattle.arm64_darwin.specs.Dyld use Process
+use Rattle.arm64_darwin.specs.Dyld as Dyld
+from Rattle.arm64_darwin.specs.MachO use Name, page
+from Rattle.arm64_darwin.specs.Chip use silent_symbol
+from Rattle.arm64_darwin.specs.Writing use
+    Fits, IsWritten, Plan, file_of, first_address, is_name, links_of, links_offset, name_bytes
+from Rattle.arm64_darwin.specs.Lemmas.Asking use Points
+from Rattle.arm64_darwin.specs.Lemmas.Binding use is_bound
+from Rattle.arm64_darwin.specs.Lemmas.Bytes use both, file_are, same_byte
+from Rattle.arm64_darwin.specs.Lemmas.Composed use StartPremises
+from Rattle.arm64_darwin.specs.Lemmas.Example use example_address, example_chip, example_stack
+from Rattle.arm64_darwin.specs.Lemmas.Joining use HasPointers, IsLinked, closes_of_threads
+from Rattle.arm64_darwin.specs.Lemmas.Loading use has_body_byte
+from Rattle.arm64_darwin.specs.Lemmas.Loads use is_loaded, process_at
+from Rattle.arm64_darwin.specs.Lemmas.Masks use low_is_set, page_is_set
+from Rattle.arm64_darwin.specs.Lemmas.Near use IsNear, IsShort, near_words
+from Rattle.arm64_darwin.specs.Lemmas.Piecing use Good
+from Rattle.arm64_darwin.specs.Lemmas.Refusing use IsJump
+from Rattle.arm64_darwin.specs.Lemmas.StartCode use bytes_are, inside_of, is_start, length_of, start_tidy, the_start
+from Rattle.arm64_darwin.specs.Lemmas.StartExample use keeps_darwin, keeps_started, keeps_threads, started_kernel
+from Rattle.arm64_darwin.specs.Lemmas.System use AreOutside
+from Rattle.arm64_darwin.specs.Lemmas.ThreadExample use threads_are_distinct
+from Rattle.arm64_darwin.specs.Lemmas.ThreadSystem use ThreadsAreDistinct, thread_symbol
+from Rattle.arm64_darwin.specs.StartCalls use count_symbol, ignore_symbol, leave_symbol, limits_symbol
+from Rattle.arm64_darwin.specs.System use break_word, maps_pages, on_stack, symbol_of, writes_file
+from Rattle.arm64_darwin.specs.Threads use close_symbol
+from Rattle.arm64_decoding.specs.Lemmas.Decoding use is_short_add
+from Rattle.arm64_runtime_words.specs.Lemmas.Others use is_call, is_jump, is_page
+from Rattle.arm64_theory.specs.Chip use HasWord
+from Rattle.arm64_theory.specs.Lemmas.Steps use ends, then
+from Rattle.arm64_witness.specs.Lemmas.Listing use AreBytes, relocated_bytes
+from Rattle.assembler.specs.Encoding use short_sum
+from Rattle.assembler.specs.Follows use HasCode
+from Rattle.assembler.specs.Machine use load
+from Rattle.assembler.specs.Loaded use Arrives, Detours, IsLoaded, Lands, Linked, Reaches, linked_bytes, routed
+from Rattle.assembler.specs.Assembler use HasFragment
+from Rattle.assembler.specs.Lemmas.Running use processor_of
+use Rattle.assembler.specs.Lemmas.Running
+from Rattle.base.specs.Item use child_id, item_id, mix
+from Rattle.base.specs.Text use Bytes
+from Rattle.macho_image.specs.Lemmas.Written use file_for, is_written
+from Rattle.object.specs.Code use
+    AreInside, Code, are_inside, distance, little_endian, long_distance, overwrite, pages, relocate, set_bits, word_at
+from Rattle.object.specs.Lemmas.Relocate use length-relocate
+from Rattle.object.types use
+    relocation-Field as Kinds, relocation-Relocation as Relocation, symbol-Marker as Markers,
+    symbol-Runtime as Runtimes, symbol-Symbol as Symbol
+use Rattle.runtime.specs.Begin as begin
+use Rattle.runtime.specs.Darwin as parts
+from Rattle.runtime.specs.Made use IsStart
+from Rattle.runtime.specs.Words use View
+from Rattle.runtime.specs.Written use bytes_of, code_in, named_by, relocation_of, relocations_in
+from Rattle.runtime.types use
+    AdrpAdd, Branch26, macos_arm64-words-Field as Field, macos_arm64-words-Reference as Reference
+from RattleFunction.Processor use Image
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Options use all, is_some
+from Rattle.arm64_darwin.specs.Chip use Quiet, quiet_of
+from RattleLemmas.Proofs.Quantifiers use All-cons, All-head, All-nil, All-tail
+from RattleLemmas.Quantifiers use All
+from RattleLemmas.Text use codes
+from RattleThreads.Kernel use Kernel
+from RattleThreads.Machine use Host
+from native.Bits use
+    bit_and-le_right, bit_and-mod-two-pow, bit_and-two-pow-sub-one, bit_or-add-bit_and, zero-bit_and
+from native.Bool use eqb, leb, ltb
+from native.List use get_or, get_or-append, get_or-append_right, length, length-append, length-replicate, replicate
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some, some-injective
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ## The words that the linker leaves
+
+-- What shares no digit with a number below 2^26.
+pub masks_nothing : (word number : ℕ) → word % 2 ^ 26 ≡ 0 → number < 2 ^ 26 → bit_and word number ≡ 0
+masks_nothing word number clear small =
+    let low : bit_and word number % 2 ^ 26 ≡ 0 =
+      bit_and-mod-two-pow 26 word number
+      ∙ ap (λ n. bit_and n (number % 2 ^ 26)) clear
+      ∙ zero-bit_and (number % 2 ^ 26) in
+    let under : bit_and word number < 2 ^ 26 = omega only (bit_and-le_right word number, small) in
+    omega only (low, under)
+
+-- A branch's word with no distance yet, after the distance is put in.
+pub branched : (word number : ℕ)
+    → bit_and word 0xFC000000 ≡ word
+    → word % 2 ^ 26 ≡ 0
+    → number < 2 ^ 26
+    → bit_or (bit_and word 0xFC000000) (bit_and number 0x03FFFFFF) ≡ word + number
+branched word number keeps clear small =
+    let kept : bit_and number 0x03FFFFFF ≡ number =
+      bit_and-two-pow-sub-one 26 number ∙ omega only small in
+    rw (keeps, kept)
+      (omega only (bit_or-add-bit_and word number, masks_nothing word number clear small))
+
+-- ## Where a branch and an `ADRP` with its `ADD` go
+
+-- `B` and `BL`: the number of words, with its sign, is what the linker put in, either way.
+pub goes_there : (at target : ℕ)
+    → (at < 2 ^ 40) × (target < 2 ^ 40)
+    → (at % 4 ≡ 0) × (target % 4 ≡ 0)
+    → (at < target + 2 ^ 27) × (target < at + 2 ^ 27)
+    → let v = 4 * (long_distance at target / 4 % 2 ^ 26) in
+      ((at + cond (ltb (v % 2 ^ 28) (2 ^ 27)) (v % 2 ^ 28) (v % 2 ^ 28 + (2 ^ 64 - 2 ^ 28))) % 2 ^ 64 ≡ target)
+      × ((at + cond (leb (2 ^ 27) v) (v + (2 ^ 64 - 2 ^ 28)) v) % 2 ^ 64 ≡ target)
+goes_there at target low words near =
+    let v = 4 * (long_distance at target / 4 % 2 ^ 26) in
+    elim (ahead at target) [
+      | inl is ↦
+          let there : v ≡ target - at = omega (low, words, near, is) in
+          let under : v < 2 ^ 27 = omega only (there, near, is) in
+          let first : ltb (v % 2 ^ 28) (2 ^ 27) ≡ true = grind only under in
+          let second : leb (2 ^ 27) v ≡ false = grind only under in
+          (rw first (omega only (there, under, low, is)), rw second (omega only (there, under, low, is)))
+      | inr is ↦
+          let there : v ≡ 2 ^ 28 - (at - target) = omega (low, words, near, is) in
+          let over : 2 ^ 27 ≤ v = omega only (there, near, is) in
+          let under : v < 2 ^ 28 = omega only (there, near, is) in
+          let whole : v % 2 ^ 28 ≡ v = omega only under in
+          let first : ltb (v % 2 ^ 28) (2 ^ 27) ≡ false = grind only (over, under) in
+          let second : leb (2 ^ 27) v ≡ true = grind only over in
+          (rw first (omega only (there, whole, near, low, is)), rw second (omega only (there, near, low, is)))
+    ]
+  where
+    ahead : (a b : ℕ) → (a ≤ b) ⊎ (b < a)
+    ahead a b = elim (ltb b a) as (λ t. ltb b a ≡ t → (a ≤ b) ⊎ (b < a)) [
+      | true ↦ λ is. inr (grind_qf only is)
+      | false ↦ λ is. inl (grind_qf only is)
+    ] refl
+
+-- `ADRP`: the number of 4 KiB pages, with its sign, and then the place in the page.
+pub adds_up : (place target : ℕ)
+    → (place < 2 ^ 31 + 2 ^ 32) × (target < 2 ^ 31 + 2 ^ 32)
+    → (place < target + 2 ^ 30) × (target < place + 2 ^ 30)
+    → let p = pages place target in
+      ((place / 4096 * 4096 + cond (leb (2 ^ 20) p) (p + (2 ^ 64 - 2 ^ 21)) p * 4096) % 2 ^ 64 + target % 2 ^ 12)
+        % 2 ^ 64
+      ≡ target
+adds_up place target low near =
+    let p = pages place target in
+    elim (ltb (target / 4096) (place / 4096)) as (λ t. ltb (target / 4096) (place / 4096) ≡ t →
+        ((place / 4096 * 4096 + cond (leb (2 ^ 20) p) (p + (2 ^ 64 - 2 ^ 21)) p * 4096) % 2 ^ 64 + target % 2 ^ 12)
+          % 2 ^ 64 ≡ target) [
+      | false ↦ λ is.
+          let ahead : place / 4096 ≤ target / 4096 = grind_qf only is in
+          let there : p ≡ target / 4096 - place / 4096 = omega (low, near, ahead) in
+          let small : leb (2 ^ 20) p ≡ false = grind only (there, near, low) in
+          rw small (omega only (there, low, near, ahead))
+      | true ↦ λ is.
+          let behind : target / 4096 < place / 4096 = grind_qf only is in
+          let there : p ≡ 2 ^ 21 - (place / 4096 - target / 4096) = omega (low, near, behind) in
+          let big : leb (2 ^ 20) p ≡ true = grind only (there, near, low, behind) in
+          rw big (omega only (there, low, near, behind))
+    ] refl
+
+-- ## The image
+
+abbrev pub code_at : ℕ
+code_at = 2 ^ 32 + 32768
+
+-- Where the stubs, the trap and `main` are, above any part of the start.
+abbrev pub stubs_at : ℕ
+stubs_at = code_at + 24576
+
+abbrev pub stub_at : ℕ → ℕ
+stub_at k = stubs_at + 32 * k
+
+abbrev pub trap_at : ℕ
+trap_at = stubs_at + 224
+
+abbrev pub after_at : ℕ
+after_at = stubs_at + 228
+
+abbrev pub settings_at : ℕ
+settings_at = 2 ^ 32 + 65536
+
+abbrev pub table_at : ℕ
+table_at = 2 ^ 32 + 81920
+
+abbrev pub imports : List Name
+imports = [ ignore_symbol, limits_symbol, count_symbol, symbol_of maps_pages, close_symbol, symbol_of writes_file,
+    leave_symbol ]
+
+abbrev pub plan_of : Plan
+plan_of = record {
+  text = 32768;
+  variables = 65536;
+  zeros = 81920;
+  end = 81920;
+  entry = 32768;
+  imports = imports;
+  signature = 102400;
+  signature_size = 0;
+  links_size = 16384;
+}
+
+abbrev pub foreign_id : Name → ℕ
+foreign_id name = child_id (item_id [ codes "extern" ]) name
+
+abbrev pub function_at : ℕ → ℕ
+function_at id =
+    cond (eqb id (foreign_id (codes "signal"))) (stub_at 0) (
+      cond (eqb id (foreign_id (codes "getrlimit"))) (stub_at 1) (
+        cond (eqb id (foreign_id (codes "sysconf"))) (stub_at 2) (
+          cond (eqb id (foreign_id (codes "mmap"))) (stub_at 3) (
+            cond (eqb id (foreign_id (codes "mprotect"))) (stub_at 4) (
+              cond (eqb id (foreign_id (codes "write"))) (stub_at 5) (
+                cond (eqb id (foreign_id (codes "exit"))) (stub_at 6) code_at))))))
+
+-- The linker's markers are all given the settings' address: nothing that the premises say needs another.
+abbrev pub address_in : Symbol → ℕ
+address_in (Symbol.Function id) = function_at id
+address_in (Symbol.Runtime Runtimes.Settings) = settings_at
+address_in (Symbol.Runtime Runtimes.Overflow) = trap_at
+address_in (Symbol.Static n) = cond (eqb n 2001) (settings_at + 64) after_at
+address_in (Symbol.Marker _) = settings_at
+address_in _ = code_at
+
+pub record IsInWindow (address : ℕ) : Type 0 where
+  pub above : code_at ≤ address
+  pub below : address ≤ 2 ^ 32 + 81920
+  pub aligned : address % 4 ≡ 0
+
+pub chosen_window : (test : Bool) (a b : ℕ) → IsInWindow a → IsInWindow b → IsInWindow (cond test a b)
+chosen_window true _ _ first _ = first
+chosen_window false _ _ _ second = second
+
+pub at_window : (a : ℕ) → (code_at ≤ a) × (a ≤ 2 ^ 32 + 81920) × (a % 4 ≡ 0) → IsInWindow a
+at_window a is = record { above = is.0; below = is.1; aligned = is.2 }
+
+pub in_window : (symbol : Symbol) → IsInWindow (address_in symbol)
+in_window (Symbol.Function id) =
+    let here = λ (k : ℕ) (few : k < 7). at_window (stub_at k) (omega only (few)) in
+    chosen_window _ _ _ (here 0 omega) (chosen_window _ _ _ (here 1 omega) (chosen_window _ _ _ (here 2 omega)
+      (chosen_window _ _ _ (here 3 omega) (chosen_window _ _ _ (here 4 omega) (chosen_window _ _ _ (here 5 omega)
+        (chosen_window _ _ _ (here 6 omega) (at_window code_at (omega only []))))))))
+in_window (Symbol.Runtime it) = runtime_window it
+  where
+    runtime_window : (it : Runtimes) → IsInWindow (address_in (Symbol.Runtime it))
+    runtime_window Runtimes.Settings = at_window settings_at (omega only [])
+    runtime_window Runtimes.Overflow = at_window trap_at (omega only [])
+    runtime_window _ = at_window code_at (omega only [])
+in_window (Symbol.Static n) =
+    chosen_window _ _ _ (at_window (settings_at + 64) (omega only [])) (at_window after_at (omega only []))
+in_window (Symbol.Marker _) = at_window settings_at (omega only [])
+in_window _ = at_window code_at (omega only [])
+
+-- The start, with no tables, a default stack of 8 MiB and a region of 64 KiB.
+abbrev pub the_main : Symbol
+the_main = Symbol.Static 0
+
+abbrev pub start_code : Code
+start_code = the_start the_main (2 ^ 23) 0 65536
+
+abbrev pub start_facts : AreBytes start_code.bytes × All Good start_code.relocations × length start_code.bytes ≤ 24576
+      × AreInside start_code.relocations (length start_code.bytes)
+start_facts = start_tidy the_main (2 ^ 23) 0 65536
+
+pub linked_code : List ℕ
+linked_code = relocate address_in code_at start_code.relocations start_code.bytes
+
+-- ### Stubs, the trap and `main`
+
+abbrev stub_words : (k : ℕ) → List ℕ
+stub_words k = near_words (24556 - 32 * k) (0xF8400210 + 8 * k * 4096) ++ [ 0 ]
+
+abbrev pub tail_words : List ℕ
+tail_words =
+    stub_words 0 ++ stub_words 1 ++ stub_words 2 ++ stub_words 3 ++ stub_words 4 ++ stub_words 5 ++ stub_words 6
+    ++ [ break_word, 0xD65F03C0 ]
+
+pub bytes_at : (words : List ℕ) (j i : ℕ) → j < length words → i < 4
+    → get_or (bytes_of words) (4 * j + i) 0 ≡ get_or words j 0 / 256 ^ i % 256
+bytes_at [] _ _ never _ = absurd (omega only never)
+bytes_at (w ∷ rest) zero zero _ _ = omega
+bytes_at (w ∷ rest) zero (suc zero) _ _ = omega
+bytes_at (w ∷ rest) zero (suc (suc zero)) _ _ = omega
+bytes_at (w ∷ rest) zero (suc (suc (suc zero))) _ _ = omega
+bytes_at (w ∷ rest) zero (suc (suc (suc (suc _)))) _ never = absurd (omega only never)
+bytes_at (w ∷ rest) (suc j) i inside few =
+    let same : 4 * suc j + i ≡ suc (suc (suc (suc (4 * j + i)))) = omega only in
+    ap (λ n. get_or (bytes_of (w ∷ rest)) n 0) same ∙ bytes_at rest j i (omega only inside) few
+
+-- ## The bytes of the file
+
+pub code_all : List ℕ
+code_all =
+    linked_code ++ (replicate (24576 - length linked_code) 0 ++ (bytes_of tail_words ++ replicate 7960 0))
+
+pub body_of : Bytes
+body_of = replicate 16384 0 ++ (code_all ++ replicate 16384 0)
+
+pub linked_short : length linked_code ≤ 24576
+unfolding linked_code
+linked_short =
+    omega only (start_facts.2,
+      length-relocate address_in code_at start_code.relocations start_code.bytes start_facts.3)
+
+pub code_length : length code_all ≡ 32768
+unfolding code_all
+code_length =
+    let tail : length (bytes_of tail_words) ≡ 232 = refl in
+    omega only (linked_short, tail,
+      length-append linked_code (replicate (24576 - length linked_code) 0 ++ (bytes_of tail_words ++ replicate 7960 0)),
+      length-append (replicate (24576 - length linked_code) 0) (bytes_of tail_words ++ replicate 7960 0),
+      length-append (bytes_of tail_words) (replicate 7960 0),
+      length-replicate {A = ℕ} (24576 - length linked_code) 0, length-replicate {A = ℕ} 7960 0)
+
+pub body_length : length body_of ≡ 65536
+unfolding body_of
+body_length =
+    omega only (code_length, length-append (replicate 16384 0) (code_all ++ replicate 16384 0),
+      length-append code_all (replicate 16384 0), length-replicate {A = ℕ} 16384 0)
+
+pub linked_are : AreBytes linked_code
+unfolding linked_code
+linked_are = relocated_bytes address_in code_at start_code.relocations start_code.bytes start_facts.0
+
+pub code_are : AreBytes code_all
+unfolding code_all
+code_are =
+    both _ _ linked_are (both _ _ (same_byte _ 0 (omega only []))
+      (both (bytes_of tail_words) (replicate 7960 0) (bytes_are tail_words) (same_byte 7960 0 (omega only []))))
+
+pub body_are : AreBytes body_of
+unfolding body_of
+body_are = both _ _ (same_byte 16384 0 (omega only [])) (both _ _ code_are (same_byte 16384 0 (omega only [])))
+
+-- The byte of the body at an offset in the code.
+pub in_code_at : (i : ℕ) → i < 32768 → get_or body_of (16384 + i) 0 ≡ get_or code_all i 0
+unfolding body_of
+in_code_at i inside =
+    let zeros = replicate 16384 0 in
+    let long : length zeros ≡ 16384 = length-replicate 16384 0 in
+    let back : 16384 + i - length zeros ≡ i = omega only (long) in
+    get_or-append_right zeros (code_all ++ replicate 16384 0) 0 (16384 + i) (omega only (long))
+    ∙ ap (λ n. get_or (code_all ++ replicate 16384 0) n 0) back
+    ∙ get_or-append code_all (replicate 16384 0) 0 i (omega only (inside, code_length))
+
+pub linked_byte : (i : ℕ) → i < length linked_code → get_or code_all i 0 ≡ get_or linked_code i 0
+unfolding code_all
+linked_byte i inside = get_or-append linked_code _ 0 i inside
+
+pub tail_byte : (j : ℕ) → j < 232 → get_or code_all (24576 + j) 0 ≡ get_or (bytes_of tail_words) j 0
+unfolding code_all
+tail_byte j inside =
+    let gap = replicate (24576 - length linked_code) 0 in
+    let tail = bytes_of tail_words in
+    let long : length gap ≡ 24576 - length linked_code = length-replicate _ 0 in
+    let size : length tail ≡ 232 = refl in
+    let first : 24576 + j - length linked_code - length gap ≡ j = omega only (long, linked_short) in
+    get_or-append_right linked_code (gap ++ (tail ++ replicate 7960 0)) 0 (24576 + j) (omega only (linked_short))
+    ∙ get_or-append_right gap (tail ++ replicate 7960 0) 0 (24576 + j - length linked_code)
+        (omega only (long, linked_short))
+    ∙ ap (λ n. get_or (tail ++ replicate 7960 0) n 0) first
+    ∙ get_or-append tail (replicate 7960 0) 0 j (omega only (inside, size))
+
+-- ## The file and the process
+
+pub names_are : all is_name plan_of.imports ≡ true
+names_are = refl
+
+below : (a b : ℕ) → ltb a b ≡ true → a < b
+below a b is = grind_qf only is
+
+pub fits_of : Fits plan_of
+fits_of = record {
+  are_pages = (omega, omega, omega, omega, omega);
+  are_in_order = (omega only [], omega only [], omega only [], omega only [], omega only []);
+  has_entry = (omega only [], omega only []);
+  has_imports = (below 0 (length imports) refl, grind_qf);
+  are_names = refl;
+  names_fit = below _ _ refl;
+  has_links =
+      (grind_qf, omega only [], omega only [], omega only []);
+}
+
+pub file_bytes : Bytes
+file_bytes = file_for plan_of body_of []
+
+pub written_of : IsWritten plan_of body_of file_bytes
+unfolding file_bytes
+written_of = is_written plan_of body_of [] fits_of (omega only (body_length)) refl
+
+pub file_small : (at : ℕ) → get_or file_bytes at 0 < 256
+unfolding file_bytes
+file_small = file_are plan_of body_of [] names_are body_are (λ _. omega only [])
+
+abbrev pub the_process : Process
+the_process = process_at plan_of file_bytes 0
+
+pub loaded_of : Dyld.IsLoaded (file_of file_bytes) the_process
+loaded_of = is_loaded plan_of file_bytes 0 body_of written_of refl (omega only []) file_small
+
+-- What the process has at an offset in the code.
+pub at_code : (i : ℕ) → i < 32768 → the_process.bytes (code_at + i) ≡ get_or code_all i 0
+at_code i inside =
+    let there = has_body_byte plan_of body_of file_bytes the_process written_of loaded_of (32768 + i)
+        (omega only []) (omega only (inside)) in
+    let place : code_at + i ≡ 0 + first_address + (32768 + i) = omega only in
+    let back : 32768 + i - page ≡ 16384 + i = omega in
+    ap the_process.bytes place ∙ there ∙ ap (λ n. get_or body_of n 0) back ∙ in_code_at i inside
+
+-- ## The image and the linked program
+
+abbrev pub in_code : ℕ → Bool
+in_code address = in_range (range code_at 32768) address
+
+abbrev pub in_table : ℕ → Bool
+in_table address = in_range (range table_at 56) address
+
+abbrev pub the_image : Image
+the_image = record {
+  bytes = λ address. cond (in_code address || in_table address) (some (the_process.bytes address)) none;
+  code = range code_at 32768;
+  entry = λ _. none;
+  static_address = λ _. 0;
+  thread_local_offset = λ _ _ _. none;
+  cache_words = range 0 0;
+  table_space = range 0 0;
+  instance = λ _. [];
+}
+
+pub the_window : (symbol : Symbol)
+    → (2 ^ 32 ≤ address_in symbol) × (address_in symbol ≤ 2 ^ 32 + 98304)
+the_window symbol =
+    let is = in_window symbol in (omega only (is.above), omega only (is.below))
+
+abbrev pub the_linked : Linked
+the_linked = record {
+  text = λ address. cond (in_code address) (some (the_process.bytes address)) none;
+  address = address_in;
+  start = 2 ^ 32;
+  end = 2 ^ 32 + 98304;
+  has_symbol = the_window;
+  in_user_space = omega only [];
+}
+
+pub code_means : (address : ℕ) → in_code address ≡ true → (code_at ≤ address) × (address < code_at + 32768)
+code_means address is = (grind_qf only (is), grind_qf only (is))
+
+pub code_has : (address : ℕ) → code_at ≤ address → address < code_at + 32768 → in_code address ≡ true
+code_has address low high = grind_qf only (low, high)
+
+pub text_means : (address byte : ℕ) → the_linked.text address ≡ some byte
+    → (in_code address ≡ true) × (the_process.bytes address ≡ byte)
+text_means address byte is =
+    elim (in_code address) as (λ t. cond t (some (the_process.bytes address)) none ≡ some byte
+        → (t ≡ true) × (the_process.bytes address ≡ byte)) [
+      | true ↦ λ same. (refl, some-injective _ _ same)
+      | false ↦ λ same. absurd (cc only same)
+    ] is
+
+pub image_of_code : (address : ℕ) → in_code address ≡ true
+    → the_image.bytes address ≡ some (the_process.bytes address)
+image_of_code address is = rw is refl
+
+pub has_code : HasCode the_image the_linked
+has_code address byte is =
+    let found = text_means address byte is in
+    (image_of_code address found.0 ∙ ap some found.1, found.0)
+
+-- ## The start is loaded
+
+pub unrouted_all : (all : List (Relocation Symbol)) → map (routed (λ _. none) code_at) all ≡ all
+unrouted_all [] = refl
+unrouted_all (first ∷ rest) = ap (first ∷◌) (unrouted_all rest)
+
+pub lands : (field : Kinds) (place target : ℕ)
+    → (place ≤ target + 2 ^ 27) × (target < place + 2 ^ 27) × (target % 4 ≡ place % 4)
+    → Lands field place target
+lands Kinds.Branch26 _ _ is = is
+lands _ _ _ _ = tt
+
+pub each_arrives : (all : List (Relocation Symbol)) → All Good all → All (Arrives the_linked (λ _. none) code_at) all
+each_arrives [] _ = All-nil (Arrives the_linked (λ _. none) code_at)
+each_arrives (r ∷ rest) good =
+    let first = All-head Good r rest good in
+    All-cons (Arrives the_linked (λ _. none) code_at) r rest
+      (first.0, λ _ inside.
+          let target = address_in r.target in
+          let place = code_at + r.offset in
+          let is = in_window r.target in
+          let ordered : (place ≤ 2 ^ 32 + 98304) × (code_at ≤ place) = (omega only (inside), omega only []) in
+          (omega only (is.below, is.above, ordered, inside), omega only (is.below, is.above, ordered, inside),
+            lands r.field place target
+              (omega only (is.above, is.below, ordered), omega only (is.above, is.below, ordered),
+                omega only (is.aligned, first.1))))
+      (each_arrives rest (All-tail Good r rest good))
+
+pub start_length : length linked_code ≡ length start_code.bytes
+unfolding linked_code
+start_length = length-relocate address_in code_at start_code.relocations start_code.bytes start_facts.3
+
+pub start_bytes : linked_bytes the_linked (λ _. none) code_at start_code ≡ linked_code
+unfolding linked_code
+start_bytes =
+    ap (λ all. relocate address_in code_at all start_code.bytes) (unrouted_all start_code.relocations)
+
+pub cond_true : (test : Bool) (value : Option ℕ) → test ≡ true → cond test value none ≡ value
+cond_true test value is = rw is refl
+
+pub loaded_start : IsLoaded the_linked code_at start_code
+loaded_start = record {
+  detours = λ _. none;
+  is_inside = (omega only [], omega only (start_facts.2));
+  is_aligned = omega only [];
+  has_text =
+      let short : length (linked_bytes the_linked (λ _. none) code_at start_code) ≤ 24576 =
+        omega only (ap length start_bytes, linked_short) in
+      record {
+        in_user_space = omega only (short);
+        byte = λ i inside.
+            let few : i < length linked_code = omega only (inside, ap length start_bytes) in
+            let near : i < 32768 = omega only (few, linked_short) in
+            let is : in_code (code_at + i) ≡ true = code_has (code_at + i) (omega only []) (omega only (near)) in
+            cond_true (in_code (code_at + i)) (some (the_process.bytes (code_at + i))) is
+            ∙ ap some (at_code i near ∙ linked_byte i few ∙ sym (ap (λ bytes. get_or bytes i 0) start_bytes));
+      };
+  reaches = each_arrives start_code.relocations start_facts.1;
+}
+
+-- ## The words of a part
+
+abbrev pub part_bytes : (at : ℕ) (view : View) → List ℕ
+part_bytes at view = relocate address_in at (relocations_in the_main view.references) (bytes_of view.words)
+
+pub unrouted_branch : (detours : Detours) (at offset : ℕ) (target : Symbol)
+    → Arrives the_linked detours at (record { offset = offset; field = Kinds.Branch26; target = target })
+    → routed detours at (record { offset = offset; field = Kinds.Branch26; target = target })
+      ≡ record { offset = offset; field = Kinds.Branch26; target = target }
+unrouted_branch detours at offset target arrives =
+    let r : Relocation Symbol = record { offset = offset; field = Kinds.Branch26; target = target } in
+    elim (detours (at + offset)) as (λ found. detours (at + offset) ≡ found → routed detours at r ≡ r) [
+      | none ↦ λ is. rw is refl
+      | some gap ↦ λ is.
+          let never : false ≡ true = rw is at (arrives.1 refl) in
+          absurd (cc only never)
+    ] refl
+
+pub unrouted_address : (detours : Detours) (at offset : ℕ) (target : Symbol)
+    → routed detours at (record { offset = offset; field = Kinds.AdrpAdd; target = target })
+      ≡ record { offset = offset; field = Kinds.AdrpAdd; target = target }
+unrouted_address detours at offset target =
+    let r : Relocation Symbol = record { offset = offset; field = Kinds.AdrpAdd; target = target } in
+    elim (detours (at + offset)) as (λ found. detours (at + offset) ≡ found → routed detours at r ≡ r) [
+      | none ↦ λ is. rw is refl
+      | some gap ↦ λ is. rw is refl
+    ] refl
+
+pub unrouted_of : (detours : Detours) (at : ℕ) (it : Reference)
+    → Arrives the_linked detours at (relocation_of the_main it)
+    → routed detours at (relocation_of the_main it) ≡ relocation_of the_main it
+unrouted_of detours at record { offset = offset; field = Branch26; target = target } arrives =
+    unrouted_branch detours at offset (named_by the_main target) arrives
+unrouted_of detours at record { offset = offset; field = AdrpAdd; target = target } _ =
+    unrouted_address detours at offset (named_by the_main target)
+
+pub routed_same : (detours : Detours) (at : ℕ) (references : List Reference)
+    → All (Arrives the_linked detours at) (relocations_in the_main references)
+    → map (routed detours at) (relocations_in the_main references) ≡ relocations_in the_main references
+routed_same _ _ [] _ = refl
+routed_same detours at (it ∷ rest) arrive =
+    let r = relocation_of the_main it in
+    let others = relocations_in the_main rest in
+    ap₂ ◌∷◌ (unrouted_of detours at it (All-head (Arrives the_linked detours at) r others arrive))
+      (routed_same detours at rest (All-tail (Arrives the_linked detours at) r others arrive))
+
+mod _ (at : ℕ) (view : View) (loaded : IsLoaded the_linked at (code_in view the_main))
+    (fits : are_inside (code_in view the_main).relocations (4 * length view.words) ≡ true) where
+  pub part_linked : linked_bytes the_linked loaded.detours at (code_in view the_main) ≡ part_bytes at view
+  unfolding part_bytes
+  part_linked =
+      ap (λ all. relocate address_in at all (bytes_of view.words))
+        (routed_same loaded.detours at view.references loaded.reaches)
+
+  pub part_length : length (part_bytes at view) ≡ 4 * length view.words
+  unfolding part_bytes
+  part_length =
+      let size = length_of view.words in
+      let inside : AreInside (relocations_in the_main view.references) (length (bytes_of view.words)) =
+        rw size (inside_of _ _ fits) in
+      length-relocate address_in at (relocations_in the_main view.references) (bytes_of view.words) inside ∙ size
+
+  pub part_byte : (i : ℕ) → i < 4 * length view.words
+      → (in_code (at + i) ≡ true) × (the_process.bytes (at + i) ≡ get_or (part_bytes at view) i 0)
+  part_byte i inside =
+      let few : i < length (linked_bytes the_linked loaded.detours at (code_in view the_main)) =
+        omega only (inside, ap length part_linked, part_length) in
+      text_means (at + i) _ (
+          loaded.has_text.byte i few ∙ ap (λ bytes. some (get_or bytes i 0)) part_linked)
+
+  pub word_here : (o word : ℕ) → o + 4 ≤ 4 * length view.words → word < 2 ^ 32
+      → ((i : ℕ) → i < 4 → get_or (part_bytes at view) (o + i) 0 ≡ word / 256 ^ i % 256)
+      → HasWord the_image (at + o) word
+  word_here o word inside small bytes = record {
+    is_word = small;
+    byte = λ i few.
+        let found = part_byte (o + i) (omega only (inside, few)) in
+        let place : at + o + i ≡ at + (o + i) = omega only in
+        ap the_image.bytes place ∙ image_of_code (at + (o + i)) found.0 ∙ ap some (found.1 ∙ bytes i few);
+    is_code = λ i few.
+        let found = part_byte (o + i) (omega only (inside, few)) in
+        let place : at + o + i ≡ at + (o + i) = omega only in
+        ap (in_range (range code_at 32768)) place ∙ found.0;
+  }
+
+  pub word_place : (o : ℕ) → o + 4 ≤ 4 * length view.words → o % 4 ≡ 0
+      → (code_at ≤ at + o) × (at + o < code_at + 32768) × ((at + o) % 4 ≡ 0)
+  word_place o inside aligned =
+      let found = part_byte o (omega only (inside)) in
+      let range_of = code_means (at + o) found.0 in
+      (range_of.0, range_of.1, omega only (loaded.is_aligned, aligned))
+
+-- ## The stubs
+
+pub words_small : (words : List ℕ) → all (λ (n : ℕ). ltb n (2 ^ 32)) words ≡ true → (n : ℕ)
+    → get_or words n 0 < 2 ^ 32
+words_small [] _ _ = omega only
+words_small (_ ∷ _) is zero = grind_qf only (is)
+words_small (_ ∷ rest) is (suc n) = words_small rest (grind_qf only (is)) n
+
+pub tail_small : (n : ℕ) → get_or tail_words n 0 < 2 ^ 32
+tail_small n = words_small tail_words refl n
+
+-- A word above the start: of a stub, the trap or `main`.
+pub tail_word : (n : ℕ) → n < 58 → HasWord the_image (stubs_at + 4 * n) (get_or tail_words n 0)
+tail_word n inside =
+    let size : length tail_words ≡ 58 = refl in
+    record {
+      is_word = tail_small n;
+      byte = λ i few.
+          let j = 4 * n + i in
+          let near : j < 232 = omega only (inside, few) in
+          let offset : stubs_at + 4 * n + i ≡ code_at + (24576 + j) = omega only in
+          let low : 24576 + j < 32768 = omega only (near) in
+          let is : in_code (code_at + (24576 + j)) ≡ true =
+            code_has (code_at + (24576 + j)) (omega only []) (omega only (low)) in
+          ap the_image.bytes offset ∙ image_of_code (code_at + (24576 + j)) is
+          ∙ ap some (at_code (24576 + j) low ∙ tail_byte j near ∙ bytes_at tail_words n i (omega only (inside, size)) few);
+      is_code = λ i few.
+          let j = 4 * n + i in
+          let near : j < 232 = omega only (inside, few) in
+          let offset : stubs_at + 4 * n + i ≡ code_at + (24576 + j) = omega only in
+          let is : in_code (code_at + (24576 + j)) ≡ true =
+            code_has (code_at + (24576 + j)) (omega only []) (omega only (near)) in
+          ap (in_range (range code_at 32768)) offset ∙ is;
+    }
+
+pub stub_in : (k j : ℕ) → k < 7 → j < 8 → get_or tail_words (8 * k + j) 0 ≡ get_or (stub_words k) j 0
+stub_in zero zero _ _ = refl
+stub_in zero (suc zero) _ _ = refl
+stub_in zero (suc (suc zero)) _ _ = refl
+stub_in zero (suc (suc (suc zero))) _ _ = refl
+stub_in zero (suc (suc (suc (suc zero)))) _ _ = refl
+stub_in zero (suc (suc (suc (suc (suc zero))))) _ _ = refl
+stub_in zero (suc (suc (suc (suc (suc (suc zero)))))) _ _ = refl
+stub_in zero (suc (suc (suc (suc (suc (suc (suc zero))))))) _ _ = refl
+stub_in zero (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _ never = absurd (omega only never)
+stub_in (suc zero) zero _ _ = refl
+stub_in (suc zero) (suc zero) _ _ = refl
+stub_in (suc zero) (suc (suc zero)) _ _ = refl
+stub_in (suc zero) (suc (suc (suc zero))) _ _ = refl
+stub_in (suc zero) (suc (suc (suc (suc zero)))) _ _ = refl
+stub_in (suc zero) (suc (suc (suc (suc (suc zero))))) _ _ = refl
+stub_in (suc zero) (suc (suc (suc (suc (suc (suc zero)))))) _ _ = refl
+stub_in (suc zero) (suc (suc (suc (suc (suc (suc (suc zero))))))) _ _ = refl
+stub_in (suc zero) (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _ never = absurd (omega only never)
+stub_in (suc (suc zero)) zero _ _ = refl
+stub_in (suc (suc zero)) (suc zero) _ _ = refl
+stub_in (suc (suc zero)) (suc (suc zero)) _ _ = refl
+stub_in (suc (suc zero)) (suc (suc (suc zero))) _ _ = refl
+stub_in (suc (suc zero)) (suc (suc (suc (suc zero)))) _ _ = refl
+stub_in (suc (suc zero)) (suc (suc (suc (suc (suc zero))))) _ _ = refl
+stub_in (suc (suc zero)) (suc (suc (suc (suc (suc (suc zero)))))) _ _ = refl
+stub_in (suc (suc zero)) (suc (suc (suc (suc (suc (suc (suc zero))))))) _ _ = refl
+stub_in (suc (suc zero)) (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _ never = absurd (omega only never)
+stub_in (suc (suc (suc zero))) zero _ _ = refl
+stub_in (suc (suc (suc zero))) (suc zero) _ _ = refl
+stub_in (suc (suc (suc zero))) (suc (suc zero)) _ _ = refl
+stub_in (suc (suc (suc zero))) (suc (suc (suc zero))) _ _ = refl
+stub_in (suc (suc (suc zero))) (suc (suc (suc (suc zero)))) _ _ = refl
+stub_in (suc (suc (suc zero))) (suc (suc (suc (suc (suc zero))))) _ _ = refl
+stub_in (suc (suc (suc zero))) (suc (suc (suc (suc (suc (suc zero)))))) _ _ = refl
+stub_in (suc (suc (suc zero))) (suc (suc (suc (suc (suc (suc (suc zero))))))) _ _ = refl
+stub_in (suc (suc (suc zero))) (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _ never = absurd (omega only never)
+stub_in (suc (suc (suc (suc zero)))) zero _ _ = refl
+stub_in (suc (suc (suc (suc zero)))) (suc zero) _ _ = refl
+stub_in (suc (suc (suc (suc zero)))) (suc (suc zero)) _ _ = refl
+stub_in (suc (suc (suc (suc zero)))) (suc (suc (suc zero))) _ _ = refl
+stub_in (suc (suc (suc (suc zero)))) (suc (suc (suc (suc zero)))) _ _ = refl
+stub_in (suc (suc (suc (suc zero)))) (suc (suc (suc (suc (suc zero))))) _ _ = refl
+stub_in (suc (suc (suc (suc zero)))) (suc (suc (suc (suc (suc (suc zero)))))) _ _ = refl
+stub_in (suc (suc (suc (suc zero)))) (suc (suc (suc (suc (suc (suc (suc zero))))))) _ _ = refl
+stub_in (suc (suc (suc (suc zero)))) (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _ never = absurd (omega only never)
+stub_in (suc (suc (suc (suc (suc zero))))) zero _ _ = refl
+stub_in (suc (suc (suc (suc (suc zero))))) (suc zero) _ _ = refl
+stub_in (suc (suc (suc (suc (suc zero))))) (suc (suc zero)) _ _ = refl
+stub_in (suc (suc (suc (suc (suc zero))))) (suc (suc (suc zero))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc zero))))) (suc (suc (suc (suc zero)))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc zero))))) (suc (suc (suc (suc (suc zero))))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc zero))))) (suc (suc (suc (suc (suc (suc zero)))))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc zero))))) (suc (suc (suc (suc (suc (suc (suc zero))))))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc zero))))) (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _ never = absurd (omega only never)
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) zero _ _ = refl
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) (suc zero) _ _ = refl
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) (suc (suc zero)) _ _ = refl
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) (suc (suc (suc zero))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) (suc (suc (suc (suc zero)))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) (suc (suc (suc (suc (suc zero))))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) (suc (suc (suc (suc (suc (suc zero)))))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) (suc (suc (suc (suc (suc (suc (suc zero))))))) _ _ = refl
+stub_in (suc (suc (suc (suc (suc (suc zero)))))) (suc (suc (suc (suc (suc (suc (suc (suc _)))))))) _ never = absurd (omega only never)
+stub_in (suc (suc (suc (suc (suc (suc (suc _))))))) _ never _ = absurd (omega only never)
+
+pub stub_word : (k j : ℕ) → k < 7 → j < 8
+    → HasWord the_image (stub_at k + 4 * j) (get_or (stub_words k) j 0)
+stub_word k j few inside =
+    let n = 8 * k + j in
+    let place : stubs_at + 4 * n ≡ stub_at k + 4 * j = omega only in
+    let found = tail_word n (omega only (few, inside)) in
+    rw (place, stub_in k j few inside) at found
+
+-- `LDUR X16, [X16, #8k]` of each stub.
+abbrev pub slot_load : ℕ → ℕ
+slot_load k = 0xF8400210 + 8 * k * 4096
+
+pub slot_loads : (k : ℕ) → k < 7 → decode (slot_load k) ≡ some (ldr bits64 unscaled 16 16 (8 * k))
+unfolding decode
+slot_loads zero _ = refl
+slot_loads (suc zero) _ = refl
+slot_loads (suc (suc zero)) _ = refl
+slot_loads (suc (suc (suc zero))) _ = refl
+slot_loads (suc (suc (suc (suc zero)))) _ = refl
+slot_loads (suc (suc (suc (suc (suc zero))))) _ = refl
+slot_loads (suc (suc (suc (suc (suc (suc zero)))))) _ = refl
+slot_loads (suc (suc (suc (suc (suc (suc (suc _))))))) never = absurd (omega only never)
+
+pub load_four : (address : ℕ) (bytes : ℕ → ℕ) (word : ℕ) → word < 2 ^ 32
+    → ((i : ℕ) → i < 4 → bytes (address + i) ≡ word / 256 ^ i % 256)
+    → load 4 address bytes ≡ word
+unfolding load
+load_four address bytes word small each =
+    let zeroth : bytes address ≡ word % 256 = ap bytes (omega only) ∙ each 0 omega ∙ omega only in
+    let first : bytes (address + 1) ≡ word / 256 % 256 = each 1 omega ∙ omega only in
+    let second : bytes (address + 1 + 1) ≡ word / 256 / 256 % 256 =
+      ap bytes (omega only) ∙ each 2 omega ∙ omega only in
+    let third : bytes (address + 1 + 1 + 1) ≡ word / 256 / 256 / 256 % 256 =
+      ap bytes (omega only) ∙ each 3 omega ∙ omega only in
+    rw (zeroth, first, second, third) (omega only (small))
+
+pub moved : {a b word : ℕ} → a ≡ b → HasWord the_image a word → HasWord the_image b word
+moved is has = rw is at has
+
+pub imports_length : length plan_of.imports ≡ 7
+imports_length = refl
+
+-- A `BL` of the start to the stub of the `k`th import.
+pub near_of : (k place : ℕ) → k < 7
+    → (code_at ≤ place) × (place < code_at + 32768) × (place % 4 ≡ 0)
+    → HasWord the_image place (0x94000000 + long_distance place (stub_at k) / 4 % 2 ^ 26)
+    → IsNear the_image the_process.bytes place (example_address (get_or imports k []))
+unfolding load
+near_of k place few at_place has =
+    let imm = long_distance place (stub_at k) / 4 % 2 ^ 26 in
+    let stub = stub_at k in
+    let gap = 24556 - 32 * k in
+    let distance_is : distance (stub + 20) table_at ≡ gap = omega only (few) in
+    let load_word = slot_load k in
+    let found = λ (j : ℕ) (inside : j < 8). stub_word k j few inside in
+    let distance_word : HasWord the_image (stub + 16) gap = found 4 omega in
+    let distance_byte = λ (i : ℕ) (small : i < 4).
+        let got = distance_word.byte i small in
+        let is = distance_word.is_code i small in
+        let same = image_of_code (stub + 16 + i) is in
+        some-injective _ _ (sym same ∙ got) in
+    let goes = goes_there place stub (omega only (at_place, few), omega only (few))
+        (at_place.2, omega only) (omega only (at_place, few), omega only (at_place, few)) in
+    let table_offset = λ (i : ℕ) (small : i < 8).
+        let in_t : in_table (table_at + 8 * k + i) ≡ true = grind_qf only (few, small) in
+        let both_ : in_code (table_at + 8 * k + i) || in_table (table_at + 8 * k + i) ≡ true =
+          grind_qf only (in_t) in
+        both_ in
+    record {
+      word = 0x94000000 + imm;
+      imm26 = imm;
+      has_word = has;
+      means = is_call imm (omega only);
+      is_aligned = at_place.2;
+      stub = stub;
+      leads = goes.1;
+      stub_is_aligned = omega only;
+      stub_is_low = omega only (few);
+      table = table_at;
+      is_close = (omega only (few), omega only (few));
+      slot = 8 * k;
+      form = inl (record {
+        load_word = load_word;
+        load_means = slot_loads k few;
+        slot_is_small = omega only (few);
+        has_words = rw distance_is (
+            then (moved (omega only) (found 0 omega)) (then (moved (omega only) (found 1 omega))
+              (then (moved (omega only) (found 2 omega)) (then (moved (omega only) (found 3 omega))
+                (then (moved (omega only) (found 4 omega)) (then (moved (omega only) (found 5 omega))
+                  (then (moved (omega only) (found 6 omega)) ends)))))));
+      });
+      has_distance =
+          load_four (stub + 16) the_process.bytes gap (omega only (few)) distance_byte ∙ sym distance_is;
+      slot_is_low = omega only (few);
+      slot_is_fixed = λ i small. rw (table_offset i small) refl;
+      distance_is_fixed = λ i small. rw (image_of_code (stub + 16 + i) (distance_word.is_code i small)) refl;
+      holds =
+          let slot_at : table_at + 8 * k ≡ the_process.slide + first_address + (plan_of.end + 8 * k) = omega in
+          ap (λ (a : ℕ). load 8 a the_process.bytes) slot_at
+          ∙ is_bound plan_of body_of file_bytes the_process written_of loaded_of k (omega only (few, imports_length)) [];
+      destination_is_low = omega;
+    }
+
+pub le_byte : (word i : ℕ) → i < 4 → get_or (little_endian 4 word) i 0 ≡ word / 256 ^ i % 256
+unfolding little_endian
+le_byte _ zero _ = omega
+le_byte _ (suc zero) _ = omega
+le_byte _ (suc (suc zero)) _ = omega
+le_byte _ (suc (suc (suc zero))) _ = omega
+le_byte _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+-- A `B` or `BL` with no distance yet, after it is put in.
+abbrev pub branch_word : (word at target : ℕ) → ℕ
+branch_word word at target =
+    bit_or (bit_and word 0xFC000000) (bit_and (long_distance at target / 4 % 2 ^ 26) 0x03FFFFFF)
+
+pub call_is : (at target : ℕ) → branch_word 0x94000000 at target ≡ 0x94000000 + long_distance at target / 4 % 2 ^ 26
+call_is at target =
+    let x = long_distance at target / 4 % 2 ^ 26 in
+    let small : x < 2 ^ 26 = omega only in
+    branched 0x94000000 x refl refl small
+
+pub jump_is : (at target : ℕ) → branch_word 0x14000000 at target ≡ 0x14000000 + long_distance at target / 4 % 2 ^ 26
+jump_is at target =
+    let x = long_distance at target / 4 % 2 ^ 26 in
+    let small : x < 2 ^ 26 = omega only in
+    branched 0x14000000 x refl refl small
+
+-- ## The words that hold an address
+
+abbrev pub page_word : (d place target : ℕ) → ℕ
+page_word d place target =
+    bit_or (bit_and (0x90000000 + d) 0x9F00001F)
+      (bit_and (pages place target % 4 * 2 ^ 29 + pages place target / 4 % 2 ^ 19 * 32) 0x60FFFFE0)
+
+abbrev pub add_word : (d target : ℕ) → ℕ
+add_word d target =
+    bit_or (bit_and (0x91000000 + d * 33) 0xFFC003FF) (bit_and (target % 2 ^ 12 * 2 ^ 10) 0x3FFC00)
+
+pub page_small : (d place target : ℕ) → d < 31 → bit_and (0x90000000 + d) 0x9F00001F ≡ 0x90000000 + d
+    → page_word d place target < 2 ^ 32
+page_small d place target few keeps =
+    let low_part = pages place target % 4 in
+    let high_part = pages place target / 4 % 2 ^ 19 in
+    let fits : (d < 32) × (low_part < 4) × (high_part < 2 ^ 19) = (omega only (few), omega only, omega only) in
+    let is = page_is_set d low_part high_part fits keeps in
+    omega only (is, fits)
+
+pub add_small : (d target : ℕ) → d < 31 → bit_and (0x91000000 + d * 33) 0xFFC003FF ≡ 0x91000000 + d * 33
+    → (0x91000000 + d * 33) / 2 ^ 10 % 2 ^ 12 ≡ 0
+    → add_word d target < 2 ^ 32
+add_small d target few keeps clear =
+    let is = low_is_set (0x91000000 + d * 33) (target % 2 ^ 12) (omega only) keeps (omega only (few), clear) in
+    omega only (is, few)
+
+pub points_of : (place target d : ℕ) → d < 31
+    → (place < 2 ^ 31 + 2 ^ 32) × (target < 2 ^ 31 + 2 ^ 32)
+    → (place < target + 2 ^ 30) × (target < place + 2 ^ 30)
+    → bit_and (0x90000000 + d) 0x9F00001F ≡ 0x90000000 + d
+    → bit_and (0x91000000 + d * 33) 0xFFC003FF ≡ 0x91000000 + d * 33
+    → (0x91000000 + d * 33) / 2 ^ 10 % 2 ^ 12 ≡ 0
+    → HasWord the_image place (page_word d place target)
+    → HasWord the_image (place + 4) (add_word d target)
+    → Points the_image place d target
+points_of place target d few low near keeps_page keeps_add clear page add =
+    let p = pages place target in
+    let low_part = p % 4 in
+    let high_part = p / 4 % 2 ^ 19 in
+    let bits = target % 2 ^ 12 in
+    let fits : (d < 32) × (low_part < 4) × (high_part < 2 ^ 19) = (omega only (few), omega only, omega only) in
+    let first : page_word d place target ≡ 0x90000000 + low_part * 2 ^ 29 + high_part * 2 ^ 5 + d =
+      page_is_set d low_part high_part fits keeps_page in
+    let second : add_word d target ≡ short_sum 0x91000000 d d bits =
+      low_is_set (0x91000000 + d * 33) bits (omega only) keeps_add (omega only (few), clear)
+      ∙ omega only in
+    let pages_small : p < 2 ^ 21 = omega only in
+    let whole : low_part + 4 * high_part ≡ p = omega only (pages_small) in
+    record {
+      page_word = page_word d place target;
+      imm21 = p;
+      has_page = page;
+      page_means = ap decode first ∙ is_page d low_part high_part fits
+          ∙ ap (λ n. some (richer (page_address n d))) whole;
+      add_word = add_word d target;
+      imm12 = bits;
+      has_add = add;
+      add_means = ap decode second ∙ is_short_add d d bits (few, few, omega only);
+      finds = adds_up place target low near;
+    }
+
+-- ## What each reference of the start finds
+
+abbrev pub the_stack : View
+the_stack = begin.maps_stack 0 (parts.reserved 65536) 128
+
+pub found_signal : function_at (foreign_id (codes "signal")) ≡ stub_at 0
+unfolding child_id mix
+found_signal = refl
+
+pub found_getrlimit : function_at (foreign_id (codes "getrlimit")) ≡ stub_at 1
+unfolding child_id mix
+found_getrlimit = refl
+
+pub found_sysconf : function_at (foreign_id (codes "sysconf")) ≡ stub_at 2
+unfolding child_id mix
+found_sysconf = refl
+
+pub found_mmap : function_at (foreign_id (codes "mmap")) ≡ stub_at 3
+unfolding child_id mix
+found_mmap = refl
+
+pub found_mprotect : function_at (foreign_id (codes "mprotect")) ≡ stub_at 4
+unfolding child_id mix
+found_mprotect = refl
+
+pub found_write : function_at (foreign_id (codes "write")) ≡ stub_at 5
+unfolding child_id mix
+found_write = refl
+
+pub found_exit : function_at (foreign_id (codes "exit")) ≡ stub_at 6
+unfolding child_id mix
+found_exit = refl
+
+pub bytes_ignores : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.takes) (16 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 16) (function_at (foreign_id (codes "signal"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_ignores at zero _ = refl
+bytes_ignores at (suc zero) _ = refl
+bytes_ignores at (suc (suc zero)) _ = refl
+bytes_ignores at (suc (suc (suc zero))) _ = refl
+bytes_ignores _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.takes the_main)) where
+  pub word_ignores : HasWord the_image (at + 16) (0x94000000 + long_distance (at + 16) (stub_at 0) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_ignores =
+      word_here at begin.takes loaded refl 16 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 16) (function_at (foreign_id (codes "signal"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 16) (stub_at 0) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 16)) found_signal ∙ call_is (at + 16) (stub_at 0) in
+          bytes_ignores at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_ignores : IsNear the_image the_process.bytes (at + 16) (example_address (get_or imports 0 []))
+  unfolding replicate
+  premise_ignores =
+      let place = word_place at begin.takes loaded refl 16 (omega only []) (omega only []) in
+      near_of 0 (at + 16) (omega only [])
+        place word_ignores
+
+pub bytes_writes_signal : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.takes) (144 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 144) (function_at (foreign_id (codes "write"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_writes_signal at zero _ = refl
+bytes_writes_signal at (suc zero) _ = refl
+bytes_writes_signal at (suc (suc zero)) _ = refl
+bytes_writes_signal at (suc (suc (suc zero))) _ = refl
+bytes_writes_signal _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.takes the_main)) where
+  pub word_writes_signal : HasWord the_image (at + 144) (0x94000000 + long_distance (at + 144) (stub_at 5) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_writes_signal =
+      word_here at begin.takes loaded refl 144 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 144) (function_at (foreign_id (codes "write"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 144) (stub_at 5) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 144)) found_write ∙ call_is (at + 144) (stub_at 5) in
+          bytes_writes_signal at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_writes_signal : IsNear the_image the_process.bytes (at + 144) (example_address (get_or imports 5 []))
+  unfolding replicate
+  premise_writes_signal =
+      let place = word_place at begin.takes loaded refl 144 (omega only []) (omega only []) in
+      near_of 5 (at + 144) (omega only [])
+        place word_writes_signal
+
+pub bytes_jumps_signal : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.takes) (148 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x14000000 (at + 148) trap_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_jumps_signal at zero _ = refl
+bytes_jumps_signal at (suc zero) _ = refl
+bytes_jumps_signal at (suc (suc zero)) _ = refl
+bytes_jumps_signal at (suc (suc (suc zero))) _ = refl
+bytes_jumps_signal _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.takes the_main)) where
+  pub premise_jumps_signal : IsJump the_image (at + 148) trap_at
+  unfolding replicate
+  premise_jumps_signal =
+      let imm = long_distance (at + 148) trap_at / 4 % 2 ^ 26 in
+      let place = word_place at begin.takes loaded refl 148 (omega only []) (omega only []) in
+      let has : HasWord the_image (at + 148) (0x14000000 + imm) =
+        word_here at begin.takes loaded refl 148 _ (omega only []) (omega only)
+          λ i few.
+            let word = branch_word 0x14000000 (at + 148) trap_at in
+            bytes_jumps_signal at i few ∙ le_byte word i few
+            ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) (jump_is (at + 148) trap_at) in
+      let goes = goes_there (at + 148) trap_at (omega only (place), omega only []) (place.2, omega only [])
+          (omega only (place), omega only (place)) in
+      record {
+        word = 0x14000000 + imm;
+        imm26 = imm;
+        has_word = has;
+        means = is_jump imm (omega only);
+        is_aligned = place.2;
+        lands = goes.0;
+      }
+
+pub bytes_limits : (at i : ℕ) → i < 4
+    → get_or (part_bytes at (begin.picks_sizes (begin.default_of (2 ^ 23)))) (12 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 12) (function_at (foreign_id (codes "getrlimit"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_limits at zero _ = refl
+bytes_limits at (suc zero) _ = refl
+bytes_limits at (suc (suc zero)) _ = refl
+bytes_limits at (suc (suc (suc zero))) _ = refl
+bytes_limits _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in (begin.picks_sizes (begin.default_of (2 ^ 23))) the_main)) where
+  pub word_limits : HasWord the_image (at + 12) (0x94000000 + long_distance (at + 12) (stub_at 1) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_limits =
+      word_here at (begin.picks_sizes (begin.default_of (2 ^ 23))) loaded refl 12 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 12) (function_at (foreign_id (codes "getrlimit"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 12) (stub_at 1) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 12)) found_getrlimit ∙ call_is (at + 12) (stub_at 1) in
+          bytes_limits at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_limits : IsNear the_image the_process.bytes (at + 12) (example_address (get_or imports 1 []))
+  unfolding replicate
+  premise_limits =
+      let place = word_place at (begin.picks_sizes (begin.default_of (2 ^ 23))) loaded refl 12 (omega only []) (omega only []) in
+      near_of 1 (at + 12) (omega only [])
+        place word_limits
+
+pub bytes_counts : (at i : ℕ) → i < 4
+    → get_or (part_bytes at (begin.picks_sizes (begin.default_of (2 ^ 23)))) (36 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 36) (function_at (foreign_id (codes "sysconf"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_counts at zero _ = refl
+bytes_counts at (suc zero) _ = refl
+bytes_counts at (suc (suc zero)) _ = refl
+bytes_counts at (suc (suc (suc zero))) _ = refl
+bytes_counts _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in (begin.picks_sizes (begin.default_of (2 ^ 23))) the_main)) where
+  pub word_counts : HasWord the_image (at + 36) (0x94000000 + long_distance (at + 36) (stub_at 2) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_counts =
+      word_here at (begin.picks_sizes (begin.default_of (2 ^ 23))) loaded refl 36 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 36) (function_at (foreign_id (codes "sysconf"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 36) (stub_at 2) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 36)) found_sysconf ∙ call_is (at + 36) (stub_at 2) in
+          bytes_counts at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_counts : IsNear the_image the_process.bytes (at + 36) (example_address (get_or imports 2 []))
+  unfolding replicate
+  premise_counts =
+      let place = word_place at (begin.picks_sizes (begin.default_of (2 ^ 23))) loaded refl 36 (omega only []) (omega only []) in
+      near_of 2 (at + 36) (omega only [])
+        place word_counts
+
+pub bytes_writes_number : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.reads_setting) (380 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 380) (function_at (foreign_id (codes "write"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_writes_number at zero _ = refl
+bytes_writes_number at (suc zero) _ = refl
+bytes_writes_number at (suc (suc zero)) _ = refl
+bytes_writes_number at (suc (suc (suc zero))) _ = refl
+bytes_writes_number _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.reads_setting the_main)) where
+  pub word_writes_number : HasWord the_image (at + 380) (0x94000000 + long_distance (at + 380) (stub_at 5) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_writes_number =
+      word_here at begin.reads_setting loaded refl 380 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 380) (function_at (foreign_id (codes "write"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 380) (stub_at 5) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 380)) found_write ∙ call_is (at + 380) (stub_at 5) in
+          bytes_writes_number at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_writes_number : IsNear the_image the_process.bytes (at + 380) (example_address (get_or imports 5 []))
+  unfolding replicate
+  premise_writes_number =
+      let place = word_place at begin.reads_setting loaded refl 380 (omega only []) (omega only []) in
+      near_of 5 (at + 380) (omega only [])
+        place word_writes_number
+
+pub bytes_jumps_number : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.reads_setting) (384 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x14000000 (at + 384) trap_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_jumps_number at zero _ = refl
+bytes_jumps_number at (suc zero) _ = refl
+bytes_jumps_number at (suc (suc zero)) _ = refl
+bytes_jumps_number at (suc (suc (suc zero))) _ = refl
+bytes_jumps_number _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.reads_setting the_main)) where
+  pub premise_jumps_number : IsJump the_image (at + 384) trap_at
+  unfolding replicate
+  premise_jumps_number =
+      let imm = long_distance (at + 384) trap_at / 4 % 2 ^ 26 in
+      let place = word_place at begin.reads_setting loaded refl 384 (omega only []) (omega only []) in
+      let has : HasWord the_image (at + 384) (0x14000000 + imm) =
+        word_here at begin.reads_setting loaded refl 384 _ (omega only []) (omega only)
+          λ i few.
+            let word = branch_word 0x14000000 (at + 384) trap_at in
+            bytes_jumps_number at i few ∙ le_byte word i few
+            ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) (jump_is (at + 384) trap_at) in
+      let goes = goes_there (at + 384) trap_at (omega only (place), omega only []) (place.2, omega only [])
+          (omega only (place), omega only (place)) in
+      record {
+        word = 0x14000000 + imm;
+        imm26 = imm;
+        has_word = has;
+        means = is_jump imm (omega only);
+        is_aligned = place.2;
+        lands = goes.0;
+      }
+
+pub bytes_maps : (at i : ℕ) → i < 4
+    → get_or (part_bytes at the_stack) (96 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 96) (function_at (foreign_id (codes "mmap"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_maps at zero _ = refl
+bytes_maps at (suc zero) _ = refl
+bytes_maps at (suc (suc zero)) _ = refl
+bytes_maps at (suc (suc (suc zero))) _ = refl
+bytes_maps _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in the_stack the_main)) where
+  pub word_maps : HasWord the_image (at + 96) (0x94000000 + long_distance (at + 96) (stub_at 3) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_maps =
+      word_here at the_stack loaded refl 96 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 96) (function_at (foreign_id (codes "mmap"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 96) (stub_at 3) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 96)) found_mmap ∙ call_is (at + 96) (stub_at 3) in
+          bytes_maps at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_maps : IsNear the_image the_process.bytes (at + 96) (example_address (get_or imports 3 []))
+  unfolding replicate
+  premise_maps =
+      let place = word_place at the_stack loaded refl 96 (omega only []) (omega only []) in
+      near_of 3 (at + 96) (omega only [])
+        place word_maps
+
+pub bytes_closes : (at i : ℕ) → i < 4
+    → get_or (part_bytes at the_stack) (120 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 120) (function_at (foreign_id (codes "mprotect"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_closes at zero _ = refl
+bytes_closes at (suc zero) _ = refl
+bytes_closes at (suc (suc zero)) _ = refl
+bytes_closes at (suc (suc (suc zero))) _ = refl
+bytes_closes _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in the_stack the_main)) where
+  pub word_closes : HasWord the_image (at + 120) (0x94000000 + long_distance (at + 120) (stub_at 4) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_closes =
+      word_here at the_stack loaded refl 120 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 120) (function_at (foreign_id (codes "mprotect"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 120) (stub_at 4) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 120)) found_mprotect ∙ call_is (at + 120) (stub_at 4) in
+          bytes_closes at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_closes : IsNear the_image the_process.bytes (at + 120) (example_address (get_or imports 4 []))
+  unfolding replicate
+  premise_closes =
+      let place = word_place at the_stack loaded refl 120 (omega only []) (omega only []) in
+      near_of 4 (at + 120) (omega only [])
+        place word_closes
+
+pub bytes_writes_stack : (at i : ℕ) → i < 4
+    → get_or (part_bytes at the_stack) (268 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 268) (function_at (foreign_id (codes "write"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_writes_stack at zero _ = refl
+bytes_writes_stack at (suc zero) _ = refl
+bytes_writes_stack at (suc (suc zero)) _ = refl
+bytes_writes_stack at (suc (suc (suc zero))) _ = refl
+bytes_writes_stack _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in the_stack the_main)) where
+  pub word_writes_stack : HasWord the_image (at + 268) (0x94000000 + long_distance (at + 268) (stub_at 5) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_writes_stack =
+      word_here at the_stack loaded refl 268 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 268) (function_at (foreign_id (codes "write"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 268) (stub_at 5) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 268)) found_write ∙ call_is (at + 268) (stub_at 5) in
+          bytes_writes_stack at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_writes_stack : IsNear the_image the_process.bytes (at + 268) (example_address (get_or imports 5 []))
+  unfolding replicate
+  premise_writes_stack =
+      let place = word_place at the_stack loaded refl 268 (omega only []) (omega only []) in
+      near_of 5 (at + 268) (omega only [])
+        place word_writes_stack
+
+pub bytes_jumps_stack : (at i : ℕ) → i < 4
+    → get_or (part_bytes at the_stack) (272 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x14000000 (at + 272) trap_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_jumps_stack at zero _ = refl
+bytes_jumps_stack at (suc zero) _ = refl
+bytes_jumps_stack at (suc (suc zero)) _ = refl
+bytes_jumps_stack at (suc (suc (suc zero))) _ = refl
+bytes_jumps_stack _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in the_stack the_main)) where
+  pub premise_jumps_stack : IsJump the_image (at + 272) trap_at
+  unfolding replicate
+  premise_jumps_stack =
+      let imm = long_distance (at + 272) trap_at / 4 % 2 ^ 26 in
+      let place = word_place at the_stack loaded refl 272 (omega only []) (omega only []) in
+      let has : HasWord the_image (at + 272) (0x14000000 + imm) =
+        word_here at the_stack loaded refl 272 _ (omega only []) (omega only)
+          λ i few.
+            let word = branch_word 0x14000000 (at + 272) trap_at in
+            bytes_jumps_stack at i few ∙ le_byte word i few
+            ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) (jump_is (at + 272) trap_at) in
+      let goes = goes_there (at + 272) trap_at (omega only (place), omega only []) (place.2, omega only [])
+          (omega only (place), omega only (place)) in
+      record {
+        word = 0x14000000 + imm;
+        imm26 = imm;
+        has_word = has;
+        means = is_jump imm (omega only);
+        is_aligned = place.2;
+        lands = goes.0;
+      }
+
+pub bytes_leaves : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.ends) (4 + i) 0
+      ≡ get_or (little_endian 4 (branch_word 0x94000000 (at + 4) (function_at (foreign_id (codes "exit"))))) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+bytes_leaves at zero _ = refl
+bytes_leaves at (suc zero) _ = refl
+bytes_leaves at (suc (suc zero)) _ = refl
+bytes_leaves at (suc (suc (suc zero))) _ = refl
+bytes_leaves _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.ends the_main)) where
+  pub word_leaves : HasWord the_image (at + 4) (0x94000000 + long_distance (at + 4) (stub_at 6) / 4 % 2 ^ 26)
+  unfolding replicate
+  word_leaves =
+      word_here at begin.ends loaded refl 4 _ (omega only []) (omega only)
+        λ i few.
+          let word = branch_word 0x94000000 (at + 4) (function_at (foreign_id (codes "exit"))) in
+          let same : word ≡ 0x94000000 + long_distance (at + 4) (stub_at 6) / 4 % 2 ^ 26 =
+            ap (branch_word 0x94000000 (at + 4)) found_exit ∙ call_is (at + 4) (stub_at 6) in
+          bytes_leaves at i few ∙ le_byte word i few ∙ ap (λ (n : ℕ). n / 256 ^ i % 256) same
+
+  pub premise_leaves : IsNear the_image the_process.bytes (at + 4) (example_address (get_or imports 6 []))
+  unfolding replicate
+  premise_leaves =
+      let place = word_place at begin.ends loaded refl 4 (omega only []) (omega only []) in
+      near_of 6 (at + 4) (omega only [])
+        place word_leaves
+
+pub page_locals_end : (at i : ℕ) → i < 4
+    → get_or (part_bytes at the_stack) (276 + i) 0 ≡ get_or (little_endian 4 (page_word 9 (at + 276) settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+page_locals_end at zero _ = refl
+page_locals_end at (suc zero) _ = refl
+page_locals_end at (suc (suc zero)) _ = refl
+page_locals_end at (suc (suc (suc zero))) _ = refl
+page_locals_end _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+pub add_locals_end : (at i : ℕ) → i < 4
+    → get_or (part_bytes at the_stack) (280 + i) 0 ≡ get_or (little_endian 4 (add_word 9 settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+add_locals_end at zero _ = refl
+add_locals_end at (suc zero) _ = refl
+add_locals_end at (suc (suc zero)) _ = refl
+add_locals_end at (suc (suc (suc zero))) _ = refl
+add_locals_end _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in the_stack the_main)) where
+  pub premise_locals_end : Points the_image (at + 276) 9 settings_at
+  unfolding replicate
+  premise_locals_end =
+      let place = word_place at the_stack loaded refl 276 (omega only []) (omega only []) in
+      let page : HasWord the_image (at + 276) (page_word 9 (at + 276) settings_at) =
+        word_here at the_stack loaded refl 276 _ (omega only []) (page_small 9 (at + 276) settings_at (omega only []) refl)
+          λ i few. page_locals_end at i few ∙ le_byte _ i few in
+      let add : HasWord the_image (at + 276 + 4) (add_word 9 settings_at) =
+        rw (← offset_after) at (word_here at the_stack loaded refl 280 _ (omega only []) (add_small 9 settings_at (omega only []) refl refl)
+          λ i few. add_locals_end at i few ∙ le_byte _ i few) in
+      points_of (at + 276) settings_at 9 (omega only []) (omega only (place), omega only [])
+        (omega only (place), omega only (place)) refl refl refl page add
+    where
+      offset_after : at + 276 + 4 ≡ at + 280
+      offset_after = omega only
+
+pub page_settings : (at i : ℕ) → i < 4
+    → get_or (part_bytes at the_stack) (304 + i) 0 ≡ get_or (little_endian 4 (page_word 9 (at + 304) settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+page_settings at zero _ = refl
+page_settings at (suc zero) _ = refl
+page_settings at (suc (suc zero)) _ = refl
+page_settings at (suc (suc (suc zero))) _ = refl
+page_settings _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+pub add_settings : (at i : ℕ) → i < 4
+    → get_or (part_bytes at the_stack) (308 + i) 0 ≡ get_or (little_endian 4 (add_word 9 settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+add_settings at zero _ = refl
+add_settings at (suc zero) _ = refl
+add_settings at (suc (suc zero)) _ = refl
+add_settings at (suc (suc (suc zero))) _ = refl
+add_settings _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in the_stack the_main)) where
+  pub premise_settings : Points the_image (at + 304) 9 settings_at
+  unfolding replicate
+  premise_settings =
+      let place = word_place at the_stack loaded refl 304 (omega only []) (omega only []) in
+      let page : HasWord the_image (at + 304) (page_word 9 (at + 304) settings_at) =
+        word_here at the_stack loaded refl 304 _ (omega only []) (page_small 9 (at + 304) settings_at (omega only []) refl)
+          λ i few. page_settings at i few ∙ le_byte _ i few in
+      let add : HasWord the_image (at + 304 + 4) (add_word 9 settings_at) =
+        rw (← offset_after) at (word_here at the_stack loaded refl 308 _ (omega only []) (add_small 9 settings_at (omega only []) refl refl)
+          λ i few. add_settings at i few ∙ le_byte _ i few) in
+      points_of (at + 304) settings_at 9 (omega only []) (omega only (place), omega only [])
+        (omega only (place), omega only (place)) refl refl refl page add
+    where
+      offset_after : at + 304 + 4 ≡ at + 308
+      offset_after = omega only
+
+pub page_finds_base : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.fills_pointers) (0 + i) 0 ≡ get_or (little_endian 4 (page_word 9 (at + 0) settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+page_finds_base at zero _ = refl
+page_finds_base at (suc zero) _ = refl
+page_finds_base at (suc (suc zero)) _ = refl
+page_finds_base at (suc (suc (suc zero))) _ = refl
+page_finds_base _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+pub add_finds_base : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.fills_pointers) (4 + i) 0 ≡ get_or (little_endian 4 (add_word 9 settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+add_finds_base at zero _ = refl
+add_finds_base at (suc zero) _ = refl
+add_finds_base at (suc (suc zero)) _ = refl
+add_finds_base at (suc (suc (suc zero))) _ = refl
+add_finds_base _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.fills_pointers the_main)) where
+  pub premise_finds_base : Points the_image (at + 0) 9 settings_at
+  unfolding replicate
+  premise_finds_base =
+      let place = word_place at begin.fills_pointers loaded refl 0 (omega only []) (omega only []) in
+      let page : HasWord the_image (at + 0) (page_word 9 (at + 0) settings_at) =
+        word_here at begin.fills_pointers loaded refl 0 _ (omega only []) (page_small 9 (at + 0) settings_at (omega only []) refl)
+          λ i few. page_finds_base at i few ∙ le_byte _ i few in
+      let add : HasWord the_image (at + 0 + 4) (add_word 9 settings_at) =
+        rw (← offset_after) at (word_here at begin.fills_pointers loaded refl 4 _ (omega only []) (add_small 9 settings_at (omega only []) refl refl)
+          λ i few. add_finds_base at i few ∙ le_byte _ i few) in
+      points_of (at + 0) settings_at 9 (omega only []) (omega only (place), omega only [])
+        (omega only (place), omega only (place)) refl refl refl page add
+    where
+      offset_after : at + 0 + 4 ≡ at + 4
+      offset_after = omega only
+
+pub first_finds_base : (at : ℕ) → IsLoaded the_linked at (code_in begin.fills_pointers the_main) → Points the_image at 9 settings_at
+first_finds_base at loaded =
+    let same : at + 0 ≡ at = omega only in
+    rw same at (premise_finds_base at loaded)
+
+pub page_finds_start : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.fills_pointers) (8 + i) 0 ≡ get_or (little_endian 4 (page_word 10 (at + 8) settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+page_finds_start at zero _ = refl
+page_finds_start at (suc zero) _ = refl
+page_finds_start at (suc (suc zero)) _ = refl
+page_finds_start at (suc (suc (suc zero))) _ = refl
+page_finds_start _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+pub add_finds_start : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.fills_pointers) (12 + i) 0 ≡ get_or (little_endian 4 (add_word 10 settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+add_finds_start at zero _ = refl
+add_finds_start at (suc zero) _ = refl
+add_finds_start at (suc (suc zero)) _ = refl
+add_finds_start at (suc (suc (suc zero))) _ = refl
+add_finds_start _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.fills_pointers the_main)) where
+  pub premise_finds_start : Points the_image (at + 8) 10 settings_at
+  unfolding replicate
+  premise_finds_start =
+      let place = word_place at begin.fills_pointers loaded refl 8 (omega only []) (omega only []) in
+      let page : HasWord the_image (at + 8) (page_word 10 (at + 8) settings_at) =
+        word_here at begin.fills_pointers loaded refl 8 _ (omega only []) (page_small 10 (at + 8) settings_at (omega only []) refl)
+          λ i few. page_finds_start at i few ∙ le_byte _ i few in
+      let add : HasWord the_image (at + 8 + 4) (add_word 10 settings_at) =
+        rw (← offset_after) at (word_here at begin.fills_pointers loaded refl 12 _ (omega only []) (add_small 10 settings_at (omega only []) refl refl)
+          λ i few. add_finds_start at i few ∙ le_byte _ i few) in
+      points_of (at + 8) settings_at 10 (omega only []) (omega only (place), omega only [])
+        (omega only (place), omega only (place)) refl refl refl page add
+    where
+      offset_after : at + 8 + 4 ≡ at + 12
+      offset_after = omega only
+
+pub page_finds_end : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.fills_pointers) (16 + i) 0 ≡ get_or (little_endian 4 (page_word 11 (at + 16) settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+page_finds_end at zero _ = refl
+page_finds_end at (suc zero) _ = refl
+page_finds_end at (suc (suc zero)) _ = refl
+page_finds_end at (suc (suc (suc zero))) _ = refl
+page_finds_end _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+pub add_finds_end : (at i : ℕ) → i < 4
+    → get_or (part_bytes at begin.fills_pointers) (20 + i) 0 ≡ get_or (little_endian 4 (add_word 11 settings_at)) i 0
+unfolding set_bits overwrite word_at little_endian replicate
+add_finds_end at zero _ = refl
+add_finds_end at (suc zero) _ = refl
+add_finds_end at (suc (suc zero)) _ = refl
+add_finds_end at (suc (suc (suc zero))) _ = refl
+add_finds_end _ (suc (suc (suc (suc _)))) never = absurd (omega only never)
+
+mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.fills_pointers the_main)) where
+  pub premise_finds_end : Points the_image (at + 16) 11 settings_at
+  unfolding replicate
+  premise_finds_end =
+      let place = word_place at begin.fills_pointers loaded refl 16 (omega only []) (omega only []) in
+      let page : HasWord the_image (at + 16) (page_word 11 (at + 16) settings_at) =
+        word_here at begin.fills_pointers loaded refl 16 _ (omega only []) (page_small 11 (at + 16) settings_at (omega only []) refl)
+          λ i few. page_finds_end at i few ∙ le_byte _ i few in
+      let add : HasWord the_image (at + 16 + 4) (add_word 11 settings_at) =
+        rw (← offset_after) at (word_here at begin.fills_pointers loaded refl 20 _ (omega only []) (add_small 11 settings_at (omega only []) refl refl)
+          λ i few. add_finds_end at i few ∙ le_byte _ i few) in
+      points_of (at + 16) settings_at 11 (omega only []) (omega only (place), omega only [])
+        (omega only (place), omega only (place)) refl refl refl page add
+    where
+      offset_after : at + 16 + 4 ≡ at + 20
+      offset_after = omega only
+
+-- ## Every premise of the start
+
+abbrev pub the_quiet : Quiet
+the_quiet = quiet_of example_address (on_stack example_stack)
+
+pub the_is_start : IsStart [] [] the_main (2 ^ 23) 0 65536 start_code
+the_is_start = is_start the_main (2 ^ 23) 0 65536 (omega only []) (omega only [])
+
+mod _ (abi : Running.Abi example_chip) where
+  pub far : (address : ℕ) → 2 ^ 46 ≤ address → in_code address ≡ false
+  far address high = grind_qf only (high)
+
+  pub far_table : (address : ℕ) → 2 ^ 46 ≤ address → in_table address ≡ false
+  far_table address high = grind_qf only (high)
+
+  pub unseen : (name : Name) → the_image.bytes (example_address name) ≡ none
+  unseen name =
+      let high : 2 ^ 46 ≤ example_address name = omega in
+      rw (far _ high, far_table _ high) refl
+
+  pub image_outside : AreOutside example_address the_image
+  image_outside = record {
+    calls = λ call. far (example_address (symbol_of call)) omega;
+    silent = λ which. unseen (silent_symbol which);
+  }
+
+  pub image_threads : ThreadsAreDistinct example_address the_image
+  image_threads = record {
+    among = threads_are_distinct.among;
+    no_call = threads_are_distinct.no_call;
+    no_silent = threads_are_distinct.no_silent;
+    outside = λ one. far (example_address (thread_symbol one)) omega;
+  }
+
+  pub code_is_low : (address : ℕ) → in_range the_image.code address ≡ true → address < 2 ^ 46 + 2 ^ 40
+  code_is_low address is = let range_of = code_means address is in omega only (range_of)
+
+  abbrev pub the_kernel : Kernel (processor_of example_chip abi)
+  the_kernel = started_kernel abi the_image image_outside image_threads code_is_low
+
+  abbrev pub the_host : Host (processor_of example_chip abi)
+  the_host = record {
+    kernel = the_kernel;
+    image = the_image;
+    system_calls = λ _. none;
+    is_loaded = Dyld.counting_stack the_process the_process.may_read;
+    is_loaded_writable = Dyld.counting_stack the_process the_process.may_write;
+    stack_limit = 0;
+    stack_room = example_stack;
+    freed = λ part. part;
+    freed_is_inside = λ _ _ _ is. is;
+    handed = 0;
+    guard = 0;
+    guard_is_pages = refl;
+  }
+
+  abbrev pub the_found :
+      HasFragment the_linked code_at
+        (begin.starts [] [] the_main (begin.default_of (2 ^ 23)) 0 (parts.reserved 65536) 128)
+  the_found = the_is_start.meets the_linked code_at loaded_start
+
+  pub linking : IsLinked the_quiet the_main the_linked code_at start_code (2 ^ 23) 0 65536 the_is_start loaded_start
+      the_host.image the_process.bytes the_process.address_of
+  linking = record {
+    has_code = has_code;
+    is_low = omega only [];
+    ignores = premise_ignores code_at the_found.meets.first.0;
+    limits = premise_limits _ the_found.meets.rest.rest.rest.first.0;
+    counts = premise_counts _ the_found.meets.rest.rest.rest.first.0;
+    maps = premise_maps _ the_found.meets.rest.rest.rest.rest.rest.rest.first.0;
+    closes = premise_closes _ the_found.meets.rest.rest.rest.rest.rest.rest.first.0;
+    leaves = premise_leaves _ the_found.meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.0;
+    locals_end = premise_locals_end _ the_found.meets.rest.rest.rest.rest.rest.rest.first.0;
+    settings = premise_settings _ the_found.meets.rest.rest.rest.rest.rest.rest.first.0;
+    settings_low = omega only [];
+    bounds_low = omega only [];
+    main_low = omega only [];
+    writes_signal = premise_writes_signal code_at the_found.meets.first.0;
+    writes_number = premise_writes_number _ the_found.meets.rest.rest.rest.rest.first.0;
+    writes_stack = premise_writes_stack _ the_found.meets.rest.rest.rest.rest.rest.rest.first.0;
+    jumps_signal = premise_jumps_signal code_at the_found.meets.first.0;
+    jumps_number = premise_jumps_number _ the_found.meets.rest.rest.rest.rest.first.0;
+    jumps_stack = premise_jumps_stack _ the_found.meets.rest.rest.rest.rest.rest.rest.first.0;
+    has_trap = tail_word 56 omega;
+  }
+
+  pub pointing : HasPointers the_quiet the_main the_linked code_at start_code (2 ^ 23) 0 65536 the_is_start
+      loaded_start the_host.image the_process.bytes the_host.is_loaded the_host.is_loaded_writable
+      (in_range the_process.stack)
+  pointing = record {
+    entries = [];
+    finds_base = first_finds_base _ the_found.meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.first.0;
+    finds_start = premise_finds_start _ the_found.meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.first.0;
+    finds_end = premise_finds_end _ the_found.meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.first.0;
+    listed = refl;
+    end_is_low = omega only [];
+    list_is_apart = λ address low high. absurd (omega only (low, high));
+    spares = λ _ _ _. refl;
+  }
+
+  pub in_variables : (address : ℕ) → settings_at ≤ address → address < table_at
+      → the_process.may_write address ≡ true
+  in_variables address low high = grind_qf only (low, high)
+
+  pub not_in_image : (address : ℕ) → settings_at ≤ address → address < table_at
+      → (the_image.bytes address ≡ none) × (in_range the_process.stack address ≡ false)
+  not_in_image address low high =
+      let outside : (in_code address || in_table address) ≡ false = grind_qf only (low, high) in
+      (rw outside refl, grind_qf only (high))
+
+  pub image_is_low : (address n : ℕ) → the_image.bytes address ≡ some n
+      → (the_process.bytes address ≡ n) × (address < 2 ^ 46)
+  image_is_low address n is =
+      elim (in_code address || in_table address) as (λ t. cond t (some (the_process.bytes address)) none ≡ some n
+          → in_code address || in_table address ≡ t → (the_process.bytes address ≡ n) × (address < 2 ^ 46)) [
+        | true ↦ λ same which. (some-injective _ _ same, grind_qf only (which))
+        | false ↦ λ same _. absurd (cc only same)
+      ] is refl
+
+  pub the_premises : StartPremises the_quiet the_main the_linked code_at start_code (2 ^ 23) 0 65536
+      the_is_start loaded_start abi the_host
+  the_premises = record {
+    file = file_of file_bytes;
+    process = the_process;
+    loaded = loaded_of;
+    memory = the_process.may_read;
+    writable_memory = the_process.may_write;
+    counts = refl;
+    counts_writable = refl;
+    writable_is_read = λ _ _. refl;
+    sizes_fit = (omega only [], omega only []);
+    linking = linking;
+    pointers = pointing;
+    image_is_there = λ address n is.
+        let found = image_is_low address n is in
+        (found.0, refl, grind_qf only (found.1));
+    settings_are_writable = λ address is.
+        let low : settings_at ≤ address = grind_qf only (is) in
+        let high : address < table_at = grind_qf only (is) in
+        let out = not_in_image address low high in
+        (in_variables address low high, out.0, out.1);
+    bounds_are_writable = λ address is.
+        let low : settings_at ≤ address = grind_qf only (is) in
+        let high : address < table_at = grind_qf only (is) in
+        (in_variables address low high, (not_in_image address low high).0);
+    enters = refl;
+    code_is_fixed = λ address is.
+        let here : in_code address ≡ true =
+          elim (in_code address) as (λ t. cond t (the_image.bytes address) none ≡ cond t (the_image.bytes address) none
+              → is_some (cond t (the_image.bytes address) none) ≡ true → t ≡ true) [
+            | true ↦ λ _ _. refl
+            | false ↦ λ _ never. absurd (cc only never)
+          ] refl is in
+        let range_of = code_means address here in
+        (refl, grind_qf only (range_of));
+    may_call = on_stack example_stack;
+    may = record { of_call = λ _. refl; quietly = refl; fits = omega only [] };
+    may_room = λ _ _ is. is;
+    is_darwin = keeps_darwin abi the_image image_outside image_threads code_is_low;
+    is_started = keeps_started abi the_image image_outside image_threads code_is_low;
+    closes_pages = closes_of_threads the_quiet the_main the_linked code_at start_code (2 ^ 23) 0 65536 the_is_start
+        loaded_start (keeps_threads abi the_image image_outside image_threads code_is_low);
+  }
