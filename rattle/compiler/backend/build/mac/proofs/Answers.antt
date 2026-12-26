@@ -54,6 +54,7 @@ mac_objects-returns generics known =
       let holds = mac_code_is_held code macos_calls has in record {
         code = _;
         has_code = has;
+        is_code_for = code;
         holds = holds;
         is_covered = λ yes.
             asks_only_linked (only_covered covered_names) _ macos_calls _
