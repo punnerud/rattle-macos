@@ -50,7 +50,7 @@ mod _ (mapped : Mapped) where
     pub is_read_only : block.writable ≡ false
     pub is_inside :
         ((first_stack mapped).start < block.addresses.start)
-        × (end_of block.addresses < end_of (first_stack mapped))
+        × (end_of block.addresses ≤ end_of (first_stack mapped))
 
   abbrev pub IsResident : Block → Type 0
   IsResident block = IsInItem block ⊎ IsOnFirstStack block

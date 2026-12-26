@@ -93,7 +93,7 @@ pub record IsLaunched (mapped : Mapped) (inputs : Inputs) : Type 0 where
       × (list % 8 ≡ 0)
       × (list + length (argv ++ envp) * 8 ≤ start)
       × ((first_stack mapped).start < start)
-      × (start + length (input_bytes inputs) < end_of (first_stack mapped))
+      × (start + length (input_bytes inputs) ≤ end_of (first_stack mapped))
   -- Of a memory that has the same bytes on that stack.
   pub holds_strings : (ram : ℕ → ℕ)
       → ((address : ℕ)
@@ -124,7 +124,7 @@ mod _ (mapped : Mapped) (inputs : Inputs) (launched : IsLaunched mapped inputs) 
 
   text_fits :
       ((first_stack mapped).start < start)
-      × (start + length characters * 1 < end_of (first_stack mapped))
+      × (start + length characters * 1 ≤ end_of (first_stack mapped))
   text_fits = omega only (launched.are_ordered, length-map text (scalar_constant (Ty.int u8)))
 
   abbrev middle : ℕ
