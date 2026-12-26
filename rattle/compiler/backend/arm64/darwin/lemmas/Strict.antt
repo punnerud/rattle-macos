@@ -13,8 +13,12 @@
 from Arm64.State use Registers
 from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌^◌
 from Rattle.arm64_darwin.specs.MachO use Name
-from Rattle.arm64_darwin.specs.System use argument
-from Rattle.arm64_darwin.specs.Threads use close_symbol, create_symbol, map_symbol, unmap_symbol
+from Rattle.arm64_darwin.specs.Chip use Quiet, darwin_chip
+from Rattle.arm64_darwin.specs.Lemmas.Silent use silent_steps
+from Rattle.arm64_darwin.specs.System use IsDarwin, argument, exits, gives_way, maps_pages, reads_file, reads_nothing, service_for, sets_action, symbol_of, unmaps_pages, waits_on, wakes_all, wakes_one, writes_file, Call
+from Rattle.arm64_darwin.specs.Threads use
+    HasThreads, close_symbol, create_symbol, exit_symbol, is_transfer, map_symbol, unmap_symbol, wait_symbol, wake_symbol, yield_symbol
+from Rattle.arm64_theory.specs.Chip use HasWord
 from Rattle.arm64_theorems.specs.Lemmas.Landed use Goes, goes_twice, one_step
 from Rattle.arm64_theorems.specs.Lemmas.Wider use More, wider
 from Rattle.assembler.specs.Lemmas.Running use Abi, processor_of
@@ -22,12 +26,13 @@ use RattleDarwin.Mmap
 use RattleDarwin.Mprotect
 use RattleDarwin.Munmap
 use RattleDarwin.PthreadCreate
-from RattleFunction.Processor use Rights
-from RattleLanguage.Bytes use end_of, is_inside, range
+from RattleFunction.Processor use Cpu, Image, Rights
+from RattleLanguage.Bytes use range
+from RattleLanguage.Options use only_if
 from RattleMemory.Memory use ThreadId
 from RattleThreads.Buffers use Log
 from RattleThreads.Proofs.Landing.Facts use assigned_at
-from RattleThreads.Kernel use Service, claims_stack
+from RattleThreads.Kernel use Kernel, Service, Transfer, finds_transfer, maps, starts_thread, transfers, unmaps
 from RattleThreads.Machine use
     Host, KernelStep, Label, MayBeAlone, Phase, Process, ProcessStep, Task, UserStep, abandons, acts, advancing, begins, by_kernel, by_user,
     clobbers, clobbers_early, copies, ends, enters, gathers, grants_pages, grants_stack, grants_thread, has_advised, has_copied, has_closed,
@@ -38,8 +43,8 @@ from RattleThreads.Machine use
 from RattleThreads.Runs use IsSound, ProcessSteps, stays, then_steps
 from native.Bool use eqb
 from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
-from std.List use List, []
-from std.Option use none, some
+from std.List use List, [], ◌∷◌
+from std.Option use none, none-ne-some, some, some-injective
 from std.Logic use ◌⊎◌
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
@@ -56,18 +61,25 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
         || wrong_at unmap_symbol (Munmap.asks (argument s 0) (argument s 1)) s
         || wrong_at create_symbol (PthreadCreate.asks (argument s 0) (argument s 1) (argument s 2)) s
 
+  -- A transfer that lends the byte it fills, which no sound thread does (`IsSound.lends`). It's a transfer so that `HasThreads.returns`,
+  -- which speaks of what comes back from any other service, says nothing of it.
+  abbrev pub wrong_transfer : Transfer
+  wrong_transfer = record {
+    name = ""; arguments = []; sent = []; unshown = 0; filled = [ range 0 1 ];
+    lent = some record { bytes = range 0 1; returns_to = 0 };
+  }
+
+  abbrev pub wrong_answer : Service
+  wrong_answer = finds_transfer λ _. some wrong_transfer
+
   mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider more) abi)) where
     abbrev The : Type 0
     The = Process (processor_of (wider more) abi)
 
-    -- Just past what the main stack may claim.
-    abbrev pub outside : ℕ
-    outside = host.stack_room.start + host.stack_room.size
-
     abbrev pub stricter : Host (processor_of (wider more) abi)
     stricter = record host {
       kernel = record host.kernel {
-        service_at = λ s. cond (is_wrong s) (some (claims_stack outside)) (host.kernel.service_at s);
+        service_at = λ s. cond (is_wrong s) (some wrong_answer) (host.kernel.service_at s);
       };
     }
 
@@ -91,12 +103,12 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
           → ((s : Registers) → task ≡ ready s → is_wrong s ≡ false)
           → UserStep host now id task label next → UserStep stricter now id task label next
       user_there right (begins {start} none_asked) =
-          begins (ap (λ b. cond b (some (claims_stack outside)) (host.kernel.service_at start)) (right start refl) ∙ none_asked)
+          begins (ap (λ b. cond b (some wrong_answer) (host.kernel.service_at start)) (right start refl) ∙ none_asked)
       user_there _ (acts action can permits) = acts action can (λ rights bytes alone. permits rights bytes (alone_there alone))
       user_there _ (retires last registers can may) =
           retires last registers can (λ rights bytes alone. may rights bytes (alone_there alone))
       user_there right (enters {registers} {service} asks) =
-          enters (ap (λ b. cond b (some (claims_stack outside)) (host.kernel.service_at registers)) (right registers refl) ∙ asks)
+          enters (ap (λ b. cond b (some wrong_answer) (host.kernel.service_at registers)) (right registers refl) ∙ asks)
       user_there _ (resumes answer) = resumes answer
       user_there _ leaves = leaves
 
@@ -163,17 +175,14 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
           by : (b : Bool) → is_wrong s ≡ b → is_wrong s ≡ false
           by false is = is
           by true is =
-              let asks : stricter.kernel.service_at s ≡ some (claims_stack outside) =
-                ap (λ c. cond c (some (claims_stack outside)) (host.kernel.service_at s)) is in
-              let next : The = with_task now t (in_kernel s (claims_stack outside) entered) in
+              let asks : stricter.kernel.service_at s ≡ some wrong_answer =
+                ap (λ c. cond c (some wrong_answer) (host.kernel.service_at s)) is in
+              let next : The = with_task now t (in_kernel s (transfers wrong_transfer) entered) in
               let step : ProcessStep stricter now t (advancing t) next = by_user is_at (enters asks) in
               let further : Goes stricter first next = goes_twice stricter reached (one_step stricter t goes_on step) in
-              let taken : next.tasks t ≡ in_kernel s (claims_stack outside) entered = assigned_at now.tasks (in_kernel s (claims_stack outside) entered) refl in
-              let claimed = (strict_is_sound next further goes_on t).claims_once s outside taken in
-              absurd (past claimed.1)
-            where
-              past : is_inside (range outside 8) host.stack_room ≡ true → ⊥
-              past inside = grind_qf only inside
+              let taken : next.tasks t ≡ in_kernel s (transfers wrong_transfer) entered = assigned_at now.tasks (in_kernel s (transfers wrong_transfer) entered) refl in
+              let lends = (strict_is_sound next further goes_on t).lends s _ taken in
+              absurd (false≢true (sym (lends.1 0 refl)))
 
       same_steps : {now last : The} {labels : List Label} → Goes stricter first now → ProcessSteps host now labels last
           → ProcessSteps stricter now labels last
@@ -242,3 +251,247 @@ mod _ (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) wher
             let it = right_of create_symbol _ s each.3 is in
             record { room = it.0; asks = it.1 };
       }
+
+  -- ## What is assumed of macOS holds of the stricter kernel
+
+  both : {a b : Bool} → a ≡ true → b ≡ true → (a && b) ≡ true
+  both one two = ap (λ x. x && _) one ∙ two
+
+  mod _ (image : Image) where
+
+    map_right : (call : Call) (s : Registers) (service : Service) → symbol_of call ≡ map_symbol
+        → service_for image call (argument s) ≡ some service
+        → Mmap.asks (argument s 0) (argument s 1) (argument s 2) (argument s 3) (argument s 4) (argument s 5) ≡ true
+    map_right exits _ _ named _ = absurd (grind_qf only named)
+    map_right maps_pages s service _ found = by (Mmap.asks (argument s 0) (argument s 1) (argument s 2) (argument s 3) (argument s 4) (argument s 5)) refl
+      where
+        by : (b : Bool) → Mmap.asks (argument s 0) (argument s 1) (argument s 2) (argument s 3) (argument s 4) (argument s 5) ≡ b → Mmap.asks (argument s 0) (argument s 1) (argument s 2) (argument s 3) (argument s 4) (argument s 5) ≡ true
+        by true is = is
+        by false refused = absurd (none-ne-some _ (sym (ap (λ b'. only_if b' (maps (argument s 1))) refused) ∙ found))
+    map_right unmaps_pages _ _ named _ = absurd (grind_qf only named)
+    map_right reads_file _ _ named _ = absurd (grind_qf only named)
+    map_right reads_nothing _ _ named _ = absurd (grind_qf only named)
+    map_right writes_file _ _ named _ = absurd (grind_qf only named)
+    map_right waits_on _ _ named _ = absurd (grind_qf only named)
+    map_right wakes_one _ _ named _ = absurd (grind_qf only named)
+    map_right wakes_all _ _ named _ = absurd (grind_qf only named)
+    map_right gives_way _ _ named _ = absurd (grind_qf only named)
+    map_right sets_action _ _ named _ = absurd (grind_qf only named)
+
+    unmap_right : (call : Call) (s : Registers) (service : Service) → symbol_of call ≡ unmap_symbol
+        → service_for image call (argument s) ≡ some service
+        → Munmap.asks (argument s 0) (argument s 1) ≡ true
+    unmap_right exits _ _ named _ = absurd (grind_qf only named)
+    unmap_right maps_pages _ _ named _ = absurd (grind_qf only named)
+    unmap_right unmaps_pages s service _ found = by (Munmap.asks (argument s 0) (argument s 1)) refl
+      where
+        by : (b : Bool) → Munmap.asks (argument s 0) (argument s 1) ≡ b → Munmap.asks (argument s 0) (argument s 1) ≡ true
+        by true is = is
+        by false refused = absurd (none-ne-some _ (sym (ap (λ b'. only_if b' (unmaps (range (argument s 0) (argument s 1)))) refused) ∙ found))
+    unmap_right reads_file _ _ named _ = absurd (grind_qf only named)
+    unmap_right reads_nothing _ _ named _ = absurd (grind_qf only named)
+    unmap_right writes_file _ _ named _ = absurd (grind_qf only named)
+    unmap_right waits_on _ _ named _ = absurd (grind_qf only named)
+    unmap_right wakes_one _ _ named _ = absurd (grind_qf only named)
+    unmap_right wakes_all _ _ named _ = absurd (grind_qf only named)
+    unmap_right gives_way _ _ named _ = absurd (grind_qf only named)
+    unmap_right sets_action _ _ named _ = absurd (grind_qf only named)
+
+  never_close : (call : Call) → ¬ (symbol_of call ≡ close_symbol)
+  never_close exits named = grind_qf only named
+  never_close maps_pages named = grind_qf only named
+  never_close unmaps_pages named = grind_qf only named
+  never_close reads_file named = grind_qf only named
+  never_close reads_nothing named = grind_qf only named
+  never_close writes_file named = grind_qf only named
+  never_close waits_on named = grind_qf only named
+  never_close wakes_one named = grind_qf only named
+  never_close wakes_all named = grind_qf only named
+  never_close gives_way named = grind_qf only named
+  never_close sets_action named = grind_qf only named
+
+  never_create : (call : Call) → ¬ (symbol_of call ≡ create_symbol)
+  never_create exits named = grind_qf only named
+  never_create maps_pages named = grind_qf only named
+  never_create unmaps_pages named = grind_qf only named
+  never_create reads_file named = grind_qf only named
+  never_create reads_nothing named = grind_qf only named
+  never_create writes_file named = grind_qf only named
+  never_create waits_on named = grind_qf only named
+  never_create wakes_one named = grind_qf only named
+  never_create wakes_all named = grind_qf only named
+  never_create gives_way named = grind_qf only named
+  never_create sets_action named = grind_qf only named
+
+  -- **Where the four are apart from the rest.** The assumptions speak of functions by name, and the kernel is asked by where a thread is, so
+  -- no other name may stand at one of the four, nor may any code.
+  abbrev pub is_ours : (pc : ℕ) → Bool
+  is_ours pc =
+      eqb pc (address_of map_symbol) || eqb pc (address_of close_symbol) || eqb pc (address_of unmap_symbol)
+        || eqb pc (address_of create_symbol)
+
+  pub record StandApart {quiet : Quiet} (image : Image) : Type 0 where
+    pub map_alone : (name : Name) → address_of name ≡ address_of map_symbol → name ≡ map_symbol
+    pub close_alone : (name : Name) → address_of name ≡ address_of close_symbol → name ≡ close_symbol
+    pub unmap_alone : (name : Name) → address_of name ≡ address_of unmap_symbol → name ≡ unmap_symbol
+    pub create_alone : (name : Name) → address_of name ≡ address_of create_symbol → name ≡ create_symbol
+    pub no_code : (pc word : ℕ) → HasWord image pc word → is_ours pc ≡ false
+    pub not_run : (rights : Rights) (cpu : Cpu Registers) → (darwin_chip quiet).MayRun image rights cpu → is_ours cpu.registers.pc ≡ false
+    pub mapping_elsewhere : is_ours quiet.asks_map ≡ false
+
+  mod _ {quiet : Quiet} (image : Image) (apart : StandApart {quiet = quiet} image) where
+    elsewhere : (s : Registers) → is_ours s.pc ≡ false → is_wrong s ≡ false
+    elsewhere s not_ours =
+        let each =
+          none_of_four (eqb s.pc (address_of map_symbol)) (eqb s.pc (address_of close_symbol)) (eqb s.pc (address_of unmap_symbol))
+            (eqb s.pc (address_of create_symbol)) not_ours in
+        rw (each.0, each.1, each.2, each.3) refl
+
+    one_is : (s : Registers) (name four : Name) (right : Bool) → s.pc ≡ address_of name
+        → ((other : Name) → address_of other ≡ address_of four → other ≡ four)
+        → (name ≡ four → (may_call four s.sp && right) ≡ true)
+        → wrong_at four right s ≡ false
+    one_is s name four right is alone fine = by (eqb s.pc (address_of four)) refl
+      where
+        by : (b : Bool) → eqb s.pc (address_of four) ≡ b → wrong_at four right s ≡ false
+        by false not_there = ap (λ x. x && not (may_call four s.sp && right)) not_there
+        by true there =
+            let same : address_of name ≡ address_of four = sym is ∙ grind_qf only there in
+            ap (λ x. eqb s.pc (address_of four) && not x) (fine (alone name same)) ∙ grind_qf only
+
+    -- At `name`'s function, where the call is right if it's one of the four.
+    at_name : (s : Registers) (name : Name) → s.pc ≡ address_of name
+        → (name ≡ map_symbol → (may_call map_symbol s.sp
+            && Mmap.asks (argument s 0) (argument s 1) (argument s 2) (argument s 3) (argument s 4) (argument s 5)) ≡ true)
+        → (name ≡ close_symbol → (may_call close_symbol s.sp
+            && Mprotect.asks (argument s 0) (argument s 1) (argument s 2)) ≡ true)
+        → (name ≡ unmap_symbol → (may_call unmap_symbol s.sp && Munmap.asks (argument s 0) (argument s 1)) ≡ true)
+        → (name ≡ create_symbol → (may_call create_symbol s.sp
+            && PthreadCreate.asks (argument s 0) (argument s 1) (argument s 2)) ≡ true)
+        → is_wrong s ≡ false
+    at_name s name is map close unmap create =
+        rw (one_is s name map_symbol _ is apart.map_alone map, one_is s name close_symbol _ is apart.close_alone close,
+            one_is s name unmap_symbol _ is apart.unmap_alone unmap, one_is s name create_symbol _ is apart.create_alone create) refl
+
+    -- At a function that is none of the four.
+    at_other : (s : Registers) (name : Name) → s.pc ≡ address_of name → ¬ (name ≡ map_symbol) → ¬ (name ≡ close_symbol)
+        → ¬ (name ≡ unmap_symbol) → ¬ (name ≡ create_symbol) → is_wrong s ≡ false
+    at_other s name is map close unmap create =
+        at_name s name is (λ it. absurd (map it)) (λ it. absurd (close it)) (λ it. absurd (unmap it)) (λ it. absurd (create it))
+
+    mod _ (more : More) (abi : Abi (wider more)) (host : Host (processor_of (wider more) abi)) where
+      abbrev new : Kernel (processor_of (wider more) abi)
+      new = (stricter more abi host).kernel
+
+      -- Where the call isn't wrong, the answer is the host's.
+      unchanged : (s : Registers) → is_wrong s ≡ false → new.service_at s ≡ host.kernel.service_at s
+      unchanged s right = ap (λ b. cond b (some wrong_answer) (host.kernel.service_at s)) right
+
+      -- A service that isn't a transfer is the host's.
+      was_host's : (s : Registers) (service : Service) → is_transfer service ≡ false → new.service_at s ≡ some service
+          → (is_wrong s ≡ false) × (host.kernel.service_at s ≡ some service)
+      was_host's s service plain asks = by (is_wrong s) refl
+        where
+          by : (b : Bool) → is_wrong s ≡ b → (is_wrong s ≡ false) × (host.kernel.service_at s ≡ some service)
+          by false right = (right, sym (unchanged s right) ∙ asks)
+          by true wrong =
+              let answered : some wrong_answer ≡ some service =
+                sym (ap (λ b. cond b (some wrong_answer) (host.kernel.service_at s)) wrong) ∙ asks in
+              let same : wrong_answer ≡ service = some-injective _ _ answered in
+              let transfer : is_transfer service ≡ true = sym (ap is_transfer same) in
+              absurd (false≢true (sym plain ∙ transfer))
+
+
+  mod _ {quiet : Quiet} (image : Image) (apart : StandApart {quiet = quiet} image)
+      (abi : Abi (wider (silent_steps quiet))) (host : Host (processor_of (wider (silent_steps quiet)) abi)) where
+    abbrev the_new : Kernel (processor_of (wider (silent_steps quiet)) abi)
+    the_new = (stricter (silent_steps quiet) abi host).kernel
+
+    pub still_darwin : IsDarwin abi host.kernel image address_of may_call
+        → IsDarwin abi (stricter (silent_steps quiet) abi host).kernel image address_of may_call
+    still_darwin it = record {
+      is_quiet = it.is_quiet;
+      asks_room = it.asks_room;
+      finds_error = it.finds_error;
+      is_not_run = λ rights cpu runs.
+          unchanged image apart (silent_steps quiet) abi host cpu.registers
+            (elsewhere image apart cpu.registers (apart.not_run rights cpu runs)) ∙ it.is_not_run rights cpu runs;
+      panics = λ registers word.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (elsewhere image apart registers (apart.no_code _ _ word)) ∙ it.panics registers word;
+      overflows = λ registers word.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (elsewhere image apart registers (apart.no_code _ _ word)) ∙ it.overflows registers word;
+      serves = λ registers call service is room found.
+          let right : is_wrong registers ≡ false =
+            at_name image apart registers (symbol_of call) is
+              (λ named. both (sym (ap (λ n. may_call n registers.sp) named) ∙ room) (map_right image call registers service named found))
+              (λ named. absurd (never_close call named))
+              (λ named. both (sym (ap (λ n. may_call n registers.sp) named) ∙ room) (unmap_right image call registers service named found))
+              (λ named. absurd (never_create call named)) in
+          unchanged image apart (silent_steps quiet) abi host registers right ∙ it.serves registers call service is room found;
+      resumes = it.resumes;
+      keeps_stack = it.keeps_stack;
+      new_stack_has_room = it.new_stack_has_room;
+    }
+
+    pub still_has_threads : HasThreads {quiet = quiet} abi host.kernel address_of may_call
+        → HasThreads {quiet = quiet} abi (stricter (silent_steps quiet) abi host).kernel address_of may_call
+    still_has_threads it = record {
+      serves_wait = λ registers is room asks.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_other image apart registers wait_symbol is (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it))) ∙ it.serves_wait registers is room asks;
+      serves_wake_one = λ registers is room asks.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_other image apart registers wake_symbol is (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it))) ∙ it.serves_wake_one registers is room asks;
+      serves_wake_all = λ registers is room asks.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_other image apart registers wake_symbol is (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it))) ∙ it.serves_wake_all registers is room asks;
+      serves_create = λ registers is room asks.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_name image apart registers create_symbol is
+              (λ it. absurd (grind_qf only it))
+              (λ it. absurd (grind_qf only it))
+              (λ it. absurd (grind_qf only it))
+              (λ _. both room asks)) ∙ it.serves_create registers is room asks;
+      is_created = λ before after result is room asks resumes.
+          it.is_created before after result is room (was_host's image apart (silent_steps quiet) abi host before starts_thread refl asks).1 resumes;
+      serves_map = λ registers is room asks.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_name image apart registers map_symbol is
+              (λ _. both room asks)
+              (λ it. absurd (grind_qf only it))
+              (λ it. absurd (grind_qf only it))
+              (λ it. absurd (grind_qf only it))) ∙ it.serves_map registers is room asks;
+      serves_mapping = λ registers is room asks.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (elsewhere image apart registers (ap is_ours is ∙ apart.mapping_elsewhere)) ∙ it.serves_mapping registers is room asks;
+      is_mapped = λ before after result is room asks resumes.
+          it.is_mapped before after result is room (was_host's image apart (silent_steps quiet) abi host before _ refl asks).1 resumes;
+      serves_close = λ registers is room asks.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_name image apart registers close_symbol is
+              (λ it. absurd (grind_qf only it))
+              (λ _. both room asks)
+              (λ it. absurd (grind_qf only it))
+              (λ it. absurd (grind_qf only it))) ∙ it.serves_close registers is room asks;
+      serves_exit = λ registers is room.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_other image apart registers exit_symbol is (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it))) ∙ it.serves_exit registers is room;
+      serves_yield = λ registers is room.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_other image apart registers yield_symbol is (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it)) (λ it. absurd (grind_qf only it))) ∙ it.serves_yield registers is room;
+      serves_unmap = λ registers is room asks.
+          unchanged image apart (silent_steps quiet) abi host registers
+            (at_name image apart registers unmap_symbol is
+              (λ it. absurd (grind_qf only it))
+              (λ it. absurd (grind_qf only it))
+              (λ _. both room asks)
+              (λ it. absurd (grind_qf only it))) ∙ it.serves_unmap registers is room asks;
+      returns = λ before after service result {symbol} comes is_plain is room asks resumes.
+          it.returns before after service result {symbol = symbol} comes is_plain is room
+            (was_host's image apart (silent_steps quiet) abi host before service is_plain asks).1 resumes;
+      keeps_stack = it.keeps_stack;
+      new_stack_has_room = it.new_stack_has_room;
+      begins = it.begins;
+    }
