@@ -42,3 +42,16 @@ from each crate's own description. The work belongs to [M7.8](../../../docs/STAT
 | --- | --- |
 | `assembly_theory`, `x64_routines`, `x64_assembly` | nothing that an ARM64 program uses today: they are about `asm fn`s of x86-64, and a program with one is refused for ARM64. If ARM64 gets them, `x64_assembly` needs its theorem |
 | `x64_performs`, `x86_processor`, `linux` | that what these say of x86-64's processor and of a process on Linux still holds with our `x64`, whose arithmetic on floats gives ARM64's NaN and not x86's. None of `prove.py`'s three lists for ARM64 reads them |
+
+## The calls that a thread's start and end make (`CallsReach`)
+
+`arm64/darwin/lemmas/Reached.antt` gives `CallsReach` for `mmap`, `mprotect`, `munmap` and `pthread_create`, with their arguments and the room
+below SP (`Strict.antt`). No program meets its premises yet:
+
+- `ImportStub` at the four words: that a linked program has the call's stub where the word stands, and what the stub reads loaded and
+  read-only.
+- `strict_is_sound`: the source's safety for a second kernel, which answers a wrong call of the four with something no sound thread gets.
+  `IsDarwin` and `HasThreads` are proved to hold of it. The other assumptions that `Stubs` and `IsStartWith` rest on aren't shown for it, only
+  read to speak of other functions.
+- `StandApart`: that no other name, no code and no mapping call stands at the four functions' addresses in a linked program.
+- `others`: the calls that aren't of a thread's start or end, as before.

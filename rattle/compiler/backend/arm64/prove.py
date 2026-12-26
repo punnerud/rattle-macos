@@ -693,7 +693,7 @@ WRONG_RACES = [
     # Threads in turns are a run of the original's process, and a safe source has no race.
     ("a store that lands where another thread reads plainly, if it is atomic", [("lets_write one a ≡ true → is_update one ≡ true)", "lets_write one a ≡ true → ¬ IsPlain one)")], "InProcess"),
     ("two atomics that are only known to share the byte where they meet", [("      → (b : ℕ) → lets_read (atomic part) b ||", "      → (b : ℕ) → b ≡ a → lets_read (atomic part) b ||")], "InProcess"),
-    ("a source that may mix sizes", [("of different sizes.\n    mod _ (never_mixes : ¬ MayMix source) where", "of different sizes.\n    mod _ (never_mixes : source ≡ source) where")], "InProcess"),
+    ("a source that may mix sizes", [("What is missing is the proof.\n    mod _ (never_mixes : ¬ MayMix source) where", "What is missing is the proof.\n    mod _ (never_mixes : source ≡ source) where")], "InProcess"),
     # Pages that a thread gives back.
     ("a thread may still use a page that is gone", [("    pub isnt_stable : (id : ThreadId) → now.stable id address ≡ false", "    pub isnt_stable : (id : ThreadId) → now.stable id address ≡ now.stable id address")], "Landed"),
     ("a page may be given back twice", [("× ((a : ℕ) → in_range (whole_pages part) a ≡ true → ¬ (IsGone host now a))", "× ((a : ℕ) → a ≡ a → ¬ (IsGone host now a))")], "Freed"),
@@ -1358,6 +1358,24 @@ WRONG_MACOS = [
         ("→ (run its_words ram turns).memory a ≡ ram a", "→ (run its_words ram turns).memory a ≡ 0")], "Sourced"),
     ("the example's new thread begins at its argument", "darwin/lemmas/HandedStarts.antt", [
         ("at_routine = sym (ap (λ x. x % 2 ^ 64) asks_routine);", "at_routine = sym (ap (λ x. x % 2 ^ 64) asks_argument);")], "HandedStarts"),
+    ("thread's calls: only a comment in `Reached`", "darwin/lemmas/Reached.antt", [
+        ("-- SPDX-License-Identifier: Apache-2.0\n", "-- SPDX-License-Identifier: Apache-2.0\n-- .\n")], None),
+    ("thread's calls: only a comment in `Strict`", "darwin/lemmas/Strict.antt", [
+        ("-- SPDX-License-Identifier: Apache-2.0\n", "-- SPDX-License-Identifier: Apache-2.0\n-- .\n")], None),
+    ("thread's calls: `mmap` is asked for the size in X2", "darwin/lemmas/Reached.antt", [
+        ("Here now t s (maps (size_asked s))\n  reaches_map", "Here now t s (maps (s.x 2 % 2 ^ 64))\n  reaches_map")], "Reached"),
+    ("thread's calls: `mprotect` closes a page more than X1 says", "darwin/lemmas/Reached.antt", [
+        ("Here now t s (closes (asked_for s)) × HasWholePages s", "Here now t s (closes (range (s.x 0 % 2 ^ 64) (s.x 1 % 2 ^ 64 + 16384))) × HasWholePages s")], "Reached"),
+    ("thread's calls: the mapping's stub is `mprotect`'s", "darwin/lemmas/Reached.antt", [
+        ("word_at a ≡ to_take → ImportStub (silent_steps quiet) abi host origin unasked a (address_of map_symbol))", "word_at a ≡ to_take → ImportStub (silent_steps quiet) abi host origin unasked a (address_of close_symbol))")], "Reached"),
+    ("thread's calls: the stub as the image has it, whatever memory holds now", "darwin/lemmas/Reached.antt", [
+        ("(still now.memory.ram kept it) is_stub in", "it.near is_stub in")], "Reached"),
+    ("thread's calls: the stricter kernel changes right calls too", "darwin/lemmas/Strict.antt", [
+        ("eqb s.pc (address_of name) && not (may_call name s.sp && right)", "eqb s.pc (address_of name)")], "Strict"),
+    ("thread's calls: no room below SP isn't a wrong call", "darwin/lemmas/Strict.antt", [
+        ("not (may_call name s.sp && right)", "not right")], "Strict"),
+    ("thread's calls: the stricter kernel answers a wrong call with an ordinary transfer", "darwin/lemmas/Strict.antt", [
+        ("lent = some record { bytes = range 0 1; returns_to = 0 };", "lent = none;")], "Strict"),
 ]
 
 
