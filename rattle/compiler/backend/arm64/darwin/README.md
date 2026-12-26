@@ -506,7 +506,7 @@ following.
 14. A failed call gives -1. `sigaction` may fail too, so the code before `main` has to look at what it gives, and end the
     process if SIGPIPE isn't ignored. After a failed `read`, `pread` or `write` the thread's `errno` is the number of the failure, above
     0 and below 2^31. The model has it beside the registers, as a part of the thread's state.
-15. A word of zeros ends the process as a panic does, and `BRK #1` as an overflow does.
+15. A word of zeros ends the process as a panic does, and `BRK #0` as an overflow does: the runtime's own overflow routine holds that word.
 16. `os_sync_wait_on_address` needs macOS 14.4.
 17. `__error` gives the place of the thread's `errno` and leaves it as it is. `OSAtomicAdd32` adds to a number in memory and
     gives the sum: with 0 it only reads. Both keep what 12 says, change none of the program's memory and are outside its
