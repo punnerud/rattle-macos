@@ -11,7 +11,7 @@ from Rattle.arm64_darwin.specs.Behaves use
 from Rattle.arm64_darwin.specs.ByName use int_answer
 from Rattle.arm64_darwin.specs.Called use Called, suiting
 from Rattle.arm64_darwin.specs.Lemmas.MacLayouts use
-    Place, built_at, compiled_at, copy_of, end_of_program, image_at, image_same, layouts_at,
+    Place, built_at, compiled_at, copy_of, end_of_program, given_image, given_keeps, image_at, layouts_at,
     linking_of, processor_at, quiet_of, space_at, symbol_at, the_host, there_at
 from Rattle.arm64_darwin.specs.Lemmas.NamedBuilt use NamedBuilt
 from Rattle.arm64_darwin.specs.Lemmas.NamedLinked use HasName, has_report, has_routine
@@ -23,7 +23,10 @@ from Rattle.arm64_loading.specs.Image use address_in
 from Rattle.arm64_loading.specs.Image use Image as Image_
 from Rattle.arm64_loading.specs.Started use CanStart
 from Rattle.arm64_theory.specs.Chip use HasWord
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong
 from Rattle.assembler.specs.Machine use load
+from Rattle.runtime_theory.specs.Lemmas.Copying use list_bytes
+from Rattle.runtime_theory.specs.Lemmas.Memory.FirstMemory.Strings use symbol_stays
 from Rattle.codegen.specs.Internal.Objects use FitsObjects
 from Rattle.runtime.specs.Made use
     HasNamedCall, HasNamedCalls, IsMacRuntime, IsOfWords, named_list
@@ -55,7 +58,7 @@ from Rattle.link.specs.Link use definitions_of
 from Rattle.object.specs.Code use Code, little_endian
 from Rattle.object.specs.Object use Definition, Object, symbol_of
 from Rattle.object.types use
-    LocalsEnd, Marker, Overflow, Panic, SystemCall, contents-Contents as Kinds, symbol-Symbol as Symbol
+    LocalsEnd, Marker, Overflow, Panic, PointersEnd, SystemCall, contents-Contents as Kinds, symbol-Symbol as Symbol
 from Rattle.runtime.specs.Darwin use c_function, overflow, panic
 from Rattle.runtime.specs.Named use brk, udf
 from Rattle.runtime.specs.Made use named_triple
@@ -81,6 +84,7 @@ from text.TextEquality use path_by_compare
 from X86.Std.List use ◌∈◌
 from native.List use drop, get_or, length
 from std.Bool use Bool, false, true
+from std.Logic use ◌⊎◌
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use Option, some, some-injective
 from std.Path use subst⁻¹, ap, refl, subst, sym, ◌∙◌, ◌≡◌
@@ -246,7 +250,8 @@ row_routine main definitions calls name row found =
 -- The objects that are linked are the program's and then the stubs of `names`.
 
 mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
-    (arguments variables : List (List ℕ)) where
+    (arguments variables : List (List ℕ))
+    (most : ℕ) where
   mod _ (has_tables : can.tables ≡ 2 ^ 28) (source : Behavior.Source) (choices : Choices)
       (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (called : List Called) where
     mod _ (fits : FitsObjects macos_calls source)
@@ -256,36 +261,42 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
           statics.compiled ids (holes_of (definitions_of objects)))
         (foreign : HoldsForeign (suiting address_of may_call called) source.program.foreign
           (definitions_of objects))
-        (has_addresses : (place : Place can image arguments variables) (space : Space)
+        (has_addresses : (place : Place can image arguments variables most) (space : Space)
           → IsSpace
-              (there_at can image arguments variables has_tables source choices address_of
+              (there_at can image arguments variables most has_tables source choices address_of
                 may_call called place)
               space
           → (suiting address_of may_call called).NeedsImage
               (linked_of
-                (there_at can image arguments variables has_tables source choices address_of
+                (there_at can image arguments variables most has_tables source choices address_of
                   may_call called place))
               (image_in choices
-                (there_at can image arguments variables has_tables source choices address_of
+                (there_at can image arguments variables most has_tables source choices address_of
                   may_call called place)
                 space)) where
-      mod _ (base : Place can image arguments variables)
-          (kernel : Kernel (processor_at can image arguments variables has_tables source choices
+      mod _ (base : Place can image arguments variables most)
+          (kernel : Kernel (processor_at can image arguments variables most has_tables source choices
             address_of may_call called fits code statics ids fills foreign has_addresses base))
           (spawns : Bool) (readable writable : (address : ℕ) → Bool) where
         mod _ (no_spawn : spawns ≡ false)
             (readable_is_low : (address : ℕ) → readable address ≡ true
               → (4096 ≤ address) × (address + 4096 < 2 ^ 47))
             (writable_is_read : (address : ℕ) → writable address ≡ true → readable address ≡ true)
-            (covers : (locals_size (linked_of (there_at can image arguments variables has_tables
+            (covers : (locals_size (linked_of (there_at can image arguments variables most has_tables
                   source choices address_of may_call called base))
                 + reserved_stack source.program + 16 + 4095) / 4096 * 4096
               ≤ source.config.thread_overhead)
             (sizes_fit : (source.config.stack_size ≤ 2 ^ 46)
-              × (locals_size (linked_of (there_at can image arguments variables has_tables source
+              × (locals_size (linked_of (there_at can image arguments variables most has_tables source
                     choices address_of may_call called base))
                   + reserved_stack source.program + 16
-                ≤ 2 ^ 45)) where
+                ≤ 2 ^ 45))
+            -- A place's size for a thread's stack is at most what the configuration says.
+            (most_fits : most ≤ source.config.stack_size)
+            -- `dyld` puts libSystem outside the program.
+            (library_is_past : (name : Name)
+              → (address_of name < image.program.base + image.program.offset (Marker PointersEnd))
+                ⊎ (end_of_program can image arguments variables most + 4096 ≤ address_of name)) where
           mod _
               -- What is linked: the program's definitions, and then the stubs of these names.
               (definitions : List Definition) (names : List (RefValue Text))
@@ -311,179 +322,179 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
                 → HasName names (codes "write$NOCANCEL"))
               (has_error : HasName names (codes "__error"))
               (has_add : HasName names (codes "OSAtomicAdd32")) where
-            abbrev pub mapped_at : Mapped
-            mapped_at =
-                there_at can image arguments variables has_tables source choices address_of
-                  may_call called base
+          mod _ (place : Place can image arguments variables most) where
+              abbrev pub mapped_at : Mapped
+              mapped_at =
+                  there_at can image arguments variables most has_tables source choices address_of
+                    may_call called place
 
-            abbrev symbols_at : Routine → Option Symbol
-            symbols_at =
-                symbol_at can image arguments variables has_tables source choices address_of
-                  may_call called fits code statics ids fills foreign has_addresses base
-
-            abbrev the_image : Image
-            the_image =
-                image_at can image arguments variables has_tables source choices address_of
-                  may_call called fits code statics ids fills foreign has_addresses base
-
-            stubbed : (j : ℕ) (other : RefValue Text) → j < length names
-                → IsIn (items mapped_at) (stub_for j (get_or names j other).now)
-            stubbed =
-                stubs_are_in definitions (definitions_of objects) names is_linked
-
-            room : image_end mapped_at + 8192 ≤ 2 ^ 47
-            room =
-                let it = base.is_stack in
-                omega only (it.is_above, it.has_room, it.is_low)
-
-            entry_of : (name : String)
-                → symbols_at (Routine.system_call name)
-                  ≡ some (Symbol.Runtime (call_named (codes name)))
-            entry_of name =
-                ap (λ (id : ℕ). some (Symbol.Runtime (SystemCall id)))
-                  ((compiled_at can image arguments variables has_tables source choices
-                      address_of may_call called fits code statics ids fills foreign
-                      has_addresses base).names_calls name)
-
-            in_program : {it : Definition} → IsIn object.definitions it → IsIn (items mapped_at) it
-            in_program inside = in_objects listed inside
-
-            routine_of_row : (name : String) (row : Table.Row) → of_program name ≡ true
-                → row_of name ≡ some row
-                → HasRoutineFor
-                    (quiet_of can image arguments variables has_tables source choices address_of
-                      may_call called)
-                    the_image address_of name (answer_of_row row) (symbol_of_row row)
-            routine_of_row name row is_called found =
-                let (it, inside, named, is) =
-                  row_routine main object.definitions runtime.calls name row found in
-                has_routine mapped_at
-                  (space_at can image arguments variables has_tables source choices address_of
-                    may_call called base)
-                  symbols_at image.are_near address_of is_address names stubbed (λ _ is. is) bound
-                  room
-                  (quiet_of can image arguments variables has_tables source choices address_of
-                    may_call called)
-                  main name (drop 1 (symbol_of_row row)) (answer_of_row row) it (in_program inside)
-                  named is (entry_of name) (has_rows name row is_called found) has_error has_add
-                  refl refl
-
-            routine_of_exit : of_program "exit" ≡ true
-                → HasRoutineFor
-                    (quiet_of can image arguments variables has_tables source choices address_of
-                      may_call called)
-                    the_image address_of "exit" int_answer (call_symbol exits)
-            routine_of_exit is_called =
-                let (it, inside, its) = from_any (runtime.exit refl) in
-                has_routine mapped_at
-                  (space_at can image arguments variables has_tables source choices address_of
-                    may_call called base)
-                  symbols_at image.are_near address_of is_address names stubbed (λ _ is. is) bound
-                  room
-                  (quiet_of can image arguments variables has_tables source choices address_of
-                    may_call called)
-                  main "exit" (codes "_exit") int_answer it (in_program inside) its.has_symbol
-                  its.is_code (entry_of "exit") (has_exit is_called) has_error has_add refl refl
-
-            routine_of_report : of_program "report" ≡ true → HasReportFor the_image address_of
-            routine_of_report is_called =
-                let (it, inside, its) = from_any (runtime.report refl) in
-                has_report mapped_at
-                  (space_at can image arguments variables has_tables source choices address_of
-                    may_call called base)
-                  symbols_at image.are_near address_of is_address names stubbed (λ _ is. is) bound
-                  room main it (in_program inside) its.has_symbol its.is_code (entry_of "report")
-                  (has_report_name is_called)
-
-            overflows_at : (pc : ℕ) → the_image.entry overflow_routine ≡ some pc
-                → HasWord the_image pc break_word
-            unfolding std.Option.bind
-            overflows_at pc is =
-                let (it, inside, its) = from_any runtime.overflow in
-                subst (λ (at : ℕ). HasWord the_image at break_word)
-                  (some-injective (address_of_symbol mapped_at (Symbol.Runtime Overflow)) pc is)
-                  (subst⁻¹ (λ (word : ℕ). HasWord the_image (address_of_symbol mapped_at (Symbol.Runtime Overflow)) word)
-                    overflow_word
-                    (overflow_traps mapped_at
-                      (space_at can image arguments variables has_tables source choices address_of
-                        may_call called base)
-                      symbols_at main it (in_program inside) its.has_symbol its.is_code))
-
-            panics_at : (pc : ℕ) → the_image.entry panic_routine ≡ some pc
-                → HasWord the_image pc 0
-            unfolding std.Option.bind
-            panics_at pc is =
-                let (it, inside, its) = from_any runtime.panic in
-                subst (λ (at : ℕ). HasWord the_image at 0)
-                  (some-injective (address_of_symbol mapped_at (Symbol.Runtime Panic)) pc is)
-                  (panic_traps mapped_at
-                    (space_at can image arguments variables has_tables source choices address_of
-                      may_call called base)
-                    symbols_at main it (in_program inside) its.has_symbol its.is_code)
-
-            -- The image is the same at every place.
-            same : (place : Place can image arguments variables)
-                → image_at can image arguments variables has_tables source choices address_of
+              abbrev symbols_at : Routine → Option Symbol
+              symbols_at =
+                  symbol_at can image arguments variables most has_tables source choices address_of
                     may_call called fits code statics ids fills foreign has_addresses place
-                  ≡ the_image
-            same place =
-                image_same can image arguments variables has_tables source choices address_of
-                  may_call called fits code statics ids fills foreign has_addresses base kernel
-                  spawns readable writable place
 
-            -- **What a built and linked program gives.**
-            pub named_built :
-                NamedBuilt
-                  {quiet = quiet_of can image arguments variables has_tables source choices
-                    address_of may_call called}
-                  {interface = interface_of
-                    (linking_of can image arguments variables has_tables source choices
-                      address_of may_call called fits code statics ids fills foreign
-                      has_addresses base)}
-                  (the_host can image arguments variables has_tables source choices address_of
-                    may_call called fits code statics ids fills foreign has_addresses base kernel
-                    spawns readable writable)
-                  (declaring source choices.tables.copies)
-                  (layouts_at can image arguments variables has_tables source choices address_of
-                    may_call called fits code statics ids fills foreign has_addresses base kernel
-                    spawns readable writable)
-                  address_of of_program (end_of_program can image arguments variables)
-                  (copy_of arguments variables)
-            named_built = record {
-              built = built_at can image arguments variables has_tables source choices address_of
+              abbrev the_image : Image
+              the_image =
+                  image_at can image arguments variables most has_tables source choices address_of
+                    may_call called fits code statics ids fills foreign has_addresses place
+
+              -- The program ends where it ended before the start wrote to the two symbols of the inputs.
+              end_same : image_end mapped_at ≡ address_in image (Marker LocalsEnd)
+              end_same =
+                  ap (λ (n : ℕ). image.program.base + n)
+                    (symbol_stays can.can_link image.program.offset
+                      (place.floor + list_bytes arguments variables - image.program.base)
+                      (place.floor - image.program.base) (Symbol.Marker LocalsEnd) refl)
+
+              -- The table that `dyld` filled in is below the stack, so the start has left it.
+              bound_at : (j : ℕ) (other : RefValue Text) → j < length names → j < 512
+                  → load 8 (image_end mapped_at + 8 * j) mapped_at.ram
+                    ≡ address_of (95 ∷ (get_or names j other).now)
+              bound_at j other inside few =
+                  let table = address_in image (Marker LocalsEnd) in
+                  ap (λ (at : ℕ). load 8 (at + 8 * j) mapped_at.ram) end_same
+                  ∙ load_cong 8 (table + 8 * j) (table + 8 * j) image.ram mapped_at.ram
+                      (λ i small. ap (◌% 256)
+                        (given_keeps can image arguments variables most place.floor
+                          (table + 8 * j + i)
+                          (omega only (small, few, place.is_stack.is_above,
+                              place.is_stack.has_room))))
+                  ∙ bound j other inside few
+
+              stubbed : (j : ℕ) (other : RefValue Text) → j < length names
+                  → IsIn (items mapped_at) (stub_for j (get_or names j other).now)
+              stubbed =
+                  stubs_are_in definitions (definitions_of objects) names is_linked
+
+              room : image_end mapped_at + 8192 ≤ 2 ^ 47
+              room =
+                  let it = place.is_stack in
+                  rw end_same (omega only (it.is_above, it.has_room, it.is_low))
+
+              entry_of : (name : String)
+                  → symbols_at (Routine.system_call name)
+                    ≡ some (Symbol.Runtime (call_named (codes name)))
+              entry_of name =
+                  ap (λ (id : ℕ). some (Symbol.Runtime (SystemCall id)))
+                    ((compiled_at can image arguments variables most has_tables source choices
+                        address_of may_call called fits code statics ids fills foreign
+                        has_addresses place).names_calls name)
+
+              in_program : {it : Definition} → IsIn object.definitions it → IsIn (items mapped_at) it
+              in_program inside = in_objects listed inside
+
+              routine_of_row : (name : String) (row : Table.Row) → of_program name ≡ true
+                  → row_of name ≡ some row
+                  → HasRoutineFor
+                      (quiet_of can image arguments variables most has_tables source choices address_of
+                        may_call called)
+                      the_image address_of name (answer_of_row row) (symbol_of_row row)
+              routine_of_row name row is_called found =
+                  let (it, inside, named, is) =
+                    row_routine main object.definitions runtime.calls name row found in
+                  has_routine mapped_at
+                    (space_at can image arguments variables most has_tables source choices address_of
+                      may_call called place)
+                    symbols_at (given_image can image arguments variables most place choices.tables.copies).are_near address_of is_address names stubbed (λ _ is. is) bound_at
+                    room
+                    (quiet_of can image arguments variables most has_tables source choices address_of
+                      may_call called)
+                    main name (drop 1 (symbol_of_row row)) (answer_of_row row) it (in_program inside)
+                    named is (entry_of name) (has_rows name row is_called found) has_error has_add
+                    refl refl
+
+              routine_of_exit : of_program "exit" ≡ true
+                  → HasRoutineFor
+                      (quiet_of can image arguments variables most has_tables source choices address_of
+                        may_call called)
+                      the_image address_of "exit" int_answer (call_symbol exits)
+              routine_of_exit is_called =
+                  let (it, inside, its) = from_any (runtime.exit refl) in
+                  has_routine mapped_at
+                    (space_at can image arguments variables most has_tables source choices address_of
+                      may_call called place)
+                    symbols_at (given_image can image arguments variables most place choices.tables.copies).are_near address_of is_address names stubbed (λ _ is. is) bound_at
+                    room
+                    (quiet_of can image arguments variables most has_tables source choices address_of
+                      may_call called)
+                    main "exit" (codes "_exit") int_answer it (in_program inside) its.has_symbol
+                    its.is_code (entry_of "exit") (has_exit is_called) has_error has_add refl refl
+
+              routine_of_report : of_program "report" ≡ true → HasReportFor the_image address_of
+              routine_of_report is_called =
+                  let (it, inside, its) = from_any (runtime.report refl) in
+                  has_report mapped_at
+                    (space_at can image arguments variables most has_tables source choices address_of
+                      may_call called place)
+                    symbols_at (given_image can image arguments variables most place choices.tables.copies).are_near address_of is_address names stubbed (λ _ is. is) bound_at
+                    room main it (in_program inside) its.has_symbol its.is_code (entry_of "report")
+                    (has_report_name is_called)
+
+              overflows_at : (pc : ℕ) → the_image.entry overflow_routine ≡ some pc
+                  → HasWord the_image pc break_word
+              unfolding std.Option.bind
+              overflows_at pc is =
+                  let (it, inside, its) = from_any runtime.overflow in
+                  subst (λ (at : ℕ). HasWord the_image at break_word)
+                    (some-injective (address_of_symbol mapped_at (Symbol.Runtime Overflow)) pc is)
+                    (subst⁻¹ (λ (word : ℕ). HasWord the_image (address_of_symbol mapped_at (Symbol.Runtime Overflow)) word)
+                      overflow_word
+                      (overflow_traps mapped_at
+                        (space_at can image arguments variables most has_tables source choices address_of
+                          may_call called place)
+                        symbols_at main it (in_program inside) its.has_symbol its.is_code))
+
+              panics_at : (pc : ℕ) → the_image.entry panic_routine ≡ some pc
+                  → HasWord the_image pc 0
+              unfolding std.Option.bind
+              panics_at pc is =
+                  let (it, inside, its) = from_any runtime.panic in
+                  subst (λ (at : ℕ). HasWord the_image at 0)
+                    (some-injective (address_of_symbol mapped_at (Symbol.Runtime Panic)) pc is)
+                    (panic_traps mapped_at
+                      (space_at can image arguments variables most has_tables source choices address_of
+                        may_call called place)
+                      symbols_at main it (in_program inside) its.has_symbol its.is_code)
+
+          -- **What a built and linked program gives.**
+          pub named_built :
+              NamedBuilt
+                {quiet = quiet_of can image arguments variables most has_tables source choices
+                  address_of may_call called}
+                {interface = interface_of
+                  (linking_of can image arguments variables most has_tables source choices
+                    address_of may_call called fits code statics ids fills foreign
+                    has_addresses base)}
+                (the_host can image arguments variables most has_tables source choices address_of
                   may_call called fits code statics ids fills foreign has_addresses base kernel
-                  spawns readable writable no_spawn readable_is_low writable_is_read covers
-                  sizes_fit;
-              of_macos = fits.has_calls;
-              no_pread = no_pread;
-              no_listed = no_listed;
-              overflows = λ place pc is.
-                  subst (λ (it : Image). HasWord it pc break_word) (sym (same place))
-                    (overflows_at pc
-                      (subst (λ (it : Image). it.entry overflow_routine ≡ some pc) (same place) is));
-              panics = λ place pc is.
-                  subst (λ (it : Image). HasWord it pc 0) (sym (same place))
-                    (panics_at pc
-                      (subst (λ (it : Image). it.entry panic_routine ≡ some pc) (same place) is));
-              rows = λ place name row is_called found.
-                  subst
-                    (λ (it : Image).
-                      HasRoutineFor
-                        (quiet_of can image arguments variables has_tables source choices
-                          address_of may_call called)
-                        it address_of name (answer_of_row row) (symbol_of_row row))
-                    (sym (same place)) (routine_of_row name row is_called found);
-              exit = λ place is_called.
-                  subst
-                    (λ (it : Image).
-                      HasRoutineFor
-                        (quiet_of can image arguments variables has_tables source choices
-                          address_of may_call called)
-                        it address_of "exit" int_answer (call_symbol exits))
-                    (sym (same place)) (routine_of_exit is_called);
-              reports = λ place is_called.
-                  subst (λ (it : Image). HasReportFor it address_of) (sym (same place))
-                    (routine_of_report is_called);
-              place_at = λ floor size is.
-                  (record { floor = floor; size = size; is_stack = is }, refl);
-            }
+                  spawns readable writable)
+                (declaring source choices.tables.copies)
+                (layouts_at can image arguments variables most has_tables source choices address_of
+                  may_call called fits code statics ids fills foreign has_addresses base kernel
+                  spawns readable writable library_is_past)
+                address_of of_program (end_of_program can image arguments variables most)
+                (copy_of arguments variables)
+          named_built = record {
+            built = built_at can image arguments variables most has_tables source choices address_of
+                may_call called fits code statics ids fills foreign has_addresses base kernel
+                spawns readable writable no_spawn readable_is_low writable_is_read covers
+                sizes_fit most_fits library_is_past;
+            of_macos = fits.has_calls;
+            no_pread = no_pread;
+            no_listed = no_listed;
+            overflows = overflows_at;
+            panics = panics_at;
+            rows = λ place name row is_called found. routine_of_row place name row is_called found;
+            exit = routine_of_exit;
+            reports = routine_of_report;
+            place_at = λ floor size is.
+                (record {
+                    floor = floor;
+                    size = size;
+                    is_stack = is;
+                    threads = 0;
+                    is_small = omega;
+                    is_covered = omega;
+                  },
+                  refl);
+          }
