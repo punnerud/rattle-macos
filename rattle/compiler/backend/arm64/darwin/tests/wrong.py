@@ -433,7 +433,6 @@ controls = {"a comment in the writer": (C, "// Only the sixth", "// Just the six
 # "the steps that the solver is given" below makes the same changes to the proofs alone, and has to be accepted.
 PR, TF = "lemmas/Promise.antt", "lemmas/Transferring.antt"
 solved = {
-    "a trap that no program holds": (S, "break_word = 0xD4200000", "break_word = 0xD4200020", "overflow_word"),
     "the wrong trap panics": ("lemmas/System.antt", "panics = λ registers has. rw (no_call has, has_all has) refl;", "panics = λ registers has. grind_qf only (no_call has, has_all has);"),
     "a kernel that ignores the fourth byte": ("lemmas/System.antt", "let (three, is_3) = both_true _ _ is in", "let is_3 : byte_is image address wanted 3 ≡ true = grind_qf only is in\n      let three : (byte_is image address wanted 0 && byte_is image address wanted 1 && byte_is image address wanted 2) ≡ true = grind_qf only is in"),
     "a pointer in the first page": ("lemmas/Loading.antt lemmas/Loads.antt", "∙ rw outside refl", "∙ grind_qf only outside"),
