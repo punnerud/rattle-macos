@@ -8,7 +8,7 @@ ghost { from Rattle.arm64_performs.specs.Spelled use AreListed, Listed };
 
 use crate::spell::{Long, Words, one, registers, three, two};
 use machine::{Float, Width};
-use x64::{FloatLaneOp, LaneOp, Mix, PackedOp, ShiftOp, Whole};
+use x64::{FloatLaneOp, FloatUn, LaneOp, Mix, PackedOp, ShiftOp, Whole};
 
 fn of_three(opcode: u32, d: u32, n: u32, m: u32) -> Option<Words>
     requires { (opcode < 2 ^ 32 - 2 ^ 22) × (d < 17) × (n < 17) × (m < 17) }
@@ -112,6 +112,21 @@ pub(crate) fn word(by: Whole, d: u32, first: u32, second: u32) -> Option<Words>
             c: 0x6EA0BA31,
             d: registers(0x6EA04400, d, first, 17),
         }),
+        Whole::Floats { op: FloatLaneOp::Max, f: Float::F64 } => {
+            three(registers(0x6EE0E400, 17, first, second), registers(0x6E601C00, 17, first, second), registers(0x4EA01C00, d, 17, 17))
+        }
+        Whole::Floats { op: FloatLaneOp::Min, f: Float::F64 } => {
+            three(registers(0x6EE0E400, 17, second, first), registers(0x6E601C00, 17, first, second), registers(0x4EA01C00, d, 17, 17))
+        }
+        Whole::Floats { op: FloatLaneOp::Of { op: FloatUn::Sqrt }, f: Float::F32 } => {
+            one(registers(0x6EA0F800, d, second, 1))
+        }
+        Whole::Floats { op: FloatLaneOp::Of { op: FloatUn::Sqrt }, f: Float::F64 } => {
+            one(registers(0x6EE0F800, d, second, 1))
+        }
+        Whole::Align { skip: 8 } => {
+            two(registers(0x4EC07800, 17, second, second), registers(0x4EC03800, d, 17, first))
+        }
         // `DUP`.
         Whole::Spread { w } => match w {
             Width::W8 => of_three(0x4E000400, d, second, 1),

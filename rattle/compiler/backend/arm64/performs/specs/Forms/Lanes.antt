@@ -5,7 +5,7 @@
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌
 from Rattle.arm64_performs.specs.Forms.Packed use distance_words, product_words, shift_32_words
 from Rattle.assembler.specs.Encoding use three_registers
-from Rattle.machine.types use Float, Width
+from Rattle.machine.types use Float, FloatUn, Width
 from Rattle.x64.types use ShiftOp, vector-FloatLaneOp as FloatLaneOp, vector-LaneOp as LaneOp, vector-Mix as Mix, vector-PackedOp as PackedOp, vector-Whole as Whole
 from native.Bool use eqb
 from std.Bool use cond, false, true, ◌||◌
@@ -60,6 +60,17 @@ abbrev pub word_of_three : Option ℕ → (d n m : ℕ) → Option ℕ
 word_of_three (some opcode) d n m = some (three_registers opcode d n m)
 word_of_three none _ _ _ = none
 
+-- x86's greatest and least of two floats are the second operand unless the first is strictly greater or less, so also
+-- for a NaN and for two zeros. `FCMGT` marks in V17 where it is, `BSL` takes the first operand there and else the second,
+-- and `ORR` moves the result. Halves only of double floats.
+abbrev pub chosen_words : (compare d first second : ℕ) → List ℕ
+chosen_words compare d first second =
+    [ compare, three_registers 0x6E601C00 17 first second, three_registers 0x4EA01C00 d 17 17 ]
+
+-- `PALIGNR` by 8 bytes: the upper half of the second operand and then the lower half of the first. `ZIP2` and `ZIP1`.
+abbrev pub aligned_words : (d first second : ℕ) → List ℕ
+aligned_words d first second = [ three_registers 0x4EC07800 17 second second, three_registers 0x4EC03800 d 17 first ]
+
 -- A64 has `FCMGT` and `FCMGE`, so x86's less and at most are asked the other way round.
 -- `BIC` clears in its first operand what the second has, and x86's `ANDNPS` the other way round.
 -- `DUP` names the size of the lanes by where its number has its lowest one.
@@ -75,6 +86,9 @@ lanes_word (Whole.Floats FloatLaneOp.Lt f) d first second =
     word_of_three (some (0x6EA0E400 + float_lane_size f)) d second first
 lanes_word (Whole.Floats FloatLaneOp.Le f) d first second =
     word_of_three (some (0x6E20E400 + float_lane_size f)) d second first
+-- `FSQRT` of both lanes, or of all four.
+lanes_word (Whole.Floats (FloatLaneOp.Of FloatUn.Sqrt) Float.F32) d _ second = word_of_three (some 0x6EA0F800) d second 1
+lanes_word (Whole.Floats (FloatLaneOp.Of FloatUn.Sqrt) Float.F64) d _ second = word_of_three (some 0x6EE0F800) d second 1
 lanes_word (Whole.Packed PackedOp.Cvtdq2ps) d _ second = word_of_three (some 0x4E20D800) d second 1
 lanes_word (Whole.Spread w) d _ second = word_of_three (some 0x4E000400) d second (spread_code w)
 lanes_word by d first second = word_of_three (lanes_opcode by) d first second
@@ -103,4 +117,9 @@ lanes_list (Whole.Packed PackedOp.Psadbw) d first second = some (distance_words 
 lanes_list (Whole.Packed PackedOp.Pmuludq) d first second = some (product_words d first second)
 lanes_list (Whole.ShiftBy ShiftOp.Shl Width.W32) d first second = some (shift_32_words true d first second)
 lanes_list (Whole.ShiftBy ShiftOp.Shr Width.W32) d first second = some (shift_32_words false d first second)
+lanes_list (Whole.Floats FloatLaneOp.Max Float.F64) d first second =
+    some (chosen_words (three_registers 0x6EE0E400 17 first second) d first second)
+lanes_list (Whole.Floats FloatLaneOp.Min Float.F64) d first second =
+    some (chosen_words (three_registers 0x6EE0E400 17 second first) d first second)
+lanes_list (Whole.Align 8) d first second = some (aligned_words d first second)
 lanes_list by d first second = in_one_word (lanes_word by d first second)

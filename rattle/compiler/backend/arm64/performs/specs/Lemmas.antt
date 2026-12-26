@@ -62,6 +62,7 @@ pub mod Several
 pub mod Held
 pub mod PackedWords
 pub mod PackedLanes
+pub mod PairedLanes
 pub mod ShiftingEach
 pub mod LaneRuns
 pub mod Spreading

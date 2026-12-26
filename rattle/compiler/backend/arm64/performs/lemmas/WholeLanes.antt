@@ -17,6 +17,7 @@ from Rattle.arm64_performs.specs.Lemmas.Lanes use LaneRun, by_lanes, by_mixing, 
 from Rattle.arm64_performs.specs.Lemmas.Memory use Quiet
 from Rattle.arm64_performs.specs.Lemmas.Packing use Pack, packs_are_sound
 from Rattle.arm64_performs.specs.Lemmas.PackedLanes use distances_run, products_run
+from Rattle.arm64_performs.specs.Lemmas.PairedLanes use align_runs, greatest_runs, least_runs
 from Rattle.arm64_performs.specs.Lemmas.Places use way_usable
 from Rattle.arm64_performs.specs.Lemmas.ShiftingEach use op_of, shift_32_runs, shift_64_runs
 from Rattle.arm64_performs.specs.Lemmas.Several use LaneRuns, are_words, tested_words_are_sound, walks
@@ -26,11 +27,11 @@ from Rattle.arm64_performs.specs.Lemmas.Vectors use fetches_vector
 from Rattle.arm64_performs.specs.Shown use permissions
 from Rattle.arm64_theory.specs.Lemmas.Steps use AreWords, HasWords, and_word, on
 from Rattle.assembler.specs.Follows use arrives
-from Rattle.machine.types use Vreg, Width
+from Rattle.machine.types use Float, Vreg, Width
 from Rattle.x64.specs.Exec use exec, meaning
 from Rattle.x64.specs.State use Core, State, address
 from Rattle.x64.types use
-    Coding, Mem-Type as Mem, Op-Type as Op, ShiftOp, Xm, vector-Mix as Mix, vector-PackedOp as PackedOp, vector-Whole as Whole
+    Coding, Mem-Type as Mem, Op-Type as Op, ShiftOp, Xm, vector-FloatLaneOp as FloatLaneOp, vector-Mix as Mix, vector-PackedOp as PackedOp, vector-Whole as Whole
 from RattleFunction.Processor use plain
 from RattleLemmas.Instructions use perform
 from RattleLemmas.Memory use allowed, can_read, load_bytes, update
@@ -88,6 +89,9 @@ one_run {value} d a b (some word) code same run =
 one_run _ _ _ none code never _ = absurd (none-ne-some code never)
 
 operation_runs : (by : Whole) (d a b : ℕ) (code : List ℕ) → lanes_list by d a b ≡ some code → LaneRuns (by_lanes by a) d a b code
+operation_runs (Whole.Floats FloatLaneOp.Max Float.F64) d a b code is = subst (LaneRuns _ d a b) (same_some is) (greatest_runs d a b)
+operation_runs (Whole.Floats FloatLaneOp.Min Float.F64) d a b code is = subst (LaneRuns _ d a b) (same_some is) (least_runs d a b)
+operation_runs (Whole.Align 8) d a b code is = subst (LaneRuns _ d a b) (same_some is) (align_runs d a b)
 operation_runs (Whole.Packed PackedOp.Psadbw) d a b code is = subst (LaneRuns _ d a b) (same_some is) (distances_run d a b)
 operation_runs (Whole.Packed PackedOp.Pmuludq) d a b code is = subst (LaneRuns _ d a b) (same_some is) (products_run d a b)
 operation_runs (Whole.ShiftBy ShiftOp.Shl Width.W32) d a b code is = subst (LaneRuns _ d a b) (same_some is) (shift_32_runs true d a b)

@@ -1,0 +1,244 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Operations of two floats, or of two halves, that A64 has no single word of its model for: greatest and least by
+-- `FCMGT`, `BSL` and `ORR`, and `PALIGNR` of 8 bytes by `ZIP2` and `ZIP1`.
+
+from Arm64.Decode use decode, decode_more, richer
+from Arm64.Floats use of_bits
+use Arm64.Richer as Richer
+from Arm64.Richer use FloatPair, Shuffle, Whole as ArmWhole
+from Arm64.RicherRuns use flipped, gathered, lane_at, mask_if, paired_floats, shuffled
+from Arm64.State use vector
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌
+from Rattle.arm64_performs.specs.Forms.Lanes use chosen_words, aligned_words
+from Rattle.arm64_performs.specs.Lemmas.Blending use reads-bsl
+from Rattle.arm64_performs.specs.Lemmas.LaneDecoding use AreSmall, is_fcmgt_64, is_orr, is_zip1_64, is_zip2_64, read_as
+from Rattle.arm64_performs.specs.Lemmas.LaneWords use Reads
+from Rattle.arm64_performs.specs.Lemmas.Lanes use float_lane_law, by_floats, Gives
+from Rattle.arm64_performs.specs.Lemmas.LaneRuns use LaneRun, by_lanes, seen
+from Rattle.arm64_performs.specs.Lemmas.PackedLanes use lands_at
+from Rattle.arm64_performs.specs.Lemmas.Several use LaneRuns
+from Rattle.arm64_performs.specs.Lemmas.Stepping use Stands
+from Rattle.assembler.specs.Encoding use three_registers
+from Rattle.machine.types use Float
+from Rattle.x64.specs.Packed use align_val, whole_val
+from Rattle.x64.specs.State use Core
+from Rattle.x64.types use vector-FloatLaneOp as FloatLaneOp, vector-Whole as Whole
+from Rattle.x64_theory.specs.Lemmas.Packed use align_law
+from RattleIeee.Compare use lt
+from RattleIeee.Float use binary32, binary64
+from RattleLemmas.Memory use update
+from RattleLemmas.Proofs.Bits.Masks use bit_and-lt-two-pow, bit_and_parts, bit_or_parts
+from native.Bits use bit_and-two-pow-sub-one, bit_and-zero, bit_and_comm, bit_or-zero, bit_or_comm, bit_or_self
+from native.Bool use eqb
+from native.Nat use mod-eq_of_lt
+from std.Bool use Bool, cond, false, true
+from std.List use [], ◌∷◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+-- ## Words
+
+mod _ (d n m : ℕ) (small : AreSmall d n m) where
+  bsl_word : Richer.decode_richer (three_registers 0x6E601C00 d n m) ≡ some (Richer.whole true ArmWhole.bsl d n m)
+  bsl_word = read_as 883 7 (Richer.whole true ArmWhole.bsl) d n m reads-bsl (omega, omega, refl) small
+
+  mod _ where
+    unfolding decode
+    bsl_passes : decode (three_registers 0x6E601C00 d n m) ≡ decode_more (three_registers 0x6E601C00 d n m)
+    bsl_passes = grind_qf only small
+
+  mod _ where
+    unfolding decode_more
+    bsl_follows : decode_more (three_registers 0x6E601C00 d n m) ≡ some (richer (Richer.whole true ArmWhole.bsl d n m))
+    bsl_follows = grind_qf only (small, bsl_word)
+
+  is_select : decode (three_registers 0x6E601C00 d n m) ≡ some (richer (Richer.whole true ArmWhole.bsl d n m))
+  is_select = bsl_passes ∙ bsl_follows
+
+-- ## Greatest and least
+
+-- A half of a mask and of what it selects.
+half : (c : Bool) (a b : ℕ) → a < 2 ^ 64 → b < 2 ^ 64
+    → bit_or (bit_and (mask_if c 64) a) (bit_and (2 ^ 64 - 1 - mask_if c 64) b) ≡ cond c a b
+half true a b one _ =
+    rw (bit_and_comm (2 ^ 64 - 1) a, bit_and-two-pow-sub-one 64 a, bit_and_comm 0 b, bit_and-zero b, bit_or-zero (a % 2 ^ 64))
+      (mod-eq_of_lt one)
+half false a b _ other =
+    rw (bit_and_comm 0 a, bit_and-zero a, bit_and_comm (2 ^ 64 - 1) b, bit_and-two-pow-sub-one 64 b, bit_or_comm 0 (b % 2 ^ 64),
+        bit_or-zero (b % 2 ^ 64))
+      (mod-eq_of_lt other)
+
+-- `BSL` with a mask of two halves takes each half from one operand or the other.
+picked : (c0 c1 : Bool) (a0 a1 b0 b1 : ℕ) → (a0 < 2 ^ 64) × (a1 < 2 ^ 64) × (b0 < 2 ^ 64) × (b1 < 2 ^ 64)
+    → let mask = mask_if c1 64 * 2 ^ 64 + mask_if c0 64 in
+      bit_or (bit_and mask (a1 * 2 ^ 64 + a0)) (bit_and (2 ^ 128 - 1 - mask) (b1 * 2 ^ 64 + b0))
+      ≡ cond c1 a1 b1 * 2 ^ 64 + cond c0 a0 b0
+picked c0 c1 a0 a1 b0 b1 (s0, s1, t0, t1) =
+    let m0 = mask_if c0 64 in
+    let m1 = mask_if c1 64 in
+    let small : (c : Bool) → mask_if c 64 < 2 ^ 64 = lane_fits in
+    let other : 2 ^ 128 - 1 - (m1 * 2 ^ 64 + m0) ≡ (2 ^ 64 - 1 - m1) * 2 ^ 64 + (2 ^ 64 - 1 - m0) =
+      omega only (small c0, small c1) in
+    let one = bit_and_parts 64 m1 a1 m0 a0 (small c0) s0 in
+    let two = bit_and_parts 64 (2 ^ 64 - 1 - m1) b1 (2 ^ 64 - 1 - m0) b0 (omega only (small c0)) t0 in
+    let both = bit_or_parts 64 (bit_and m1 a1) (bit_and (2 ^ 64 - 1 - m1) b1) (bit_and m0 a0) (bit_and (2 ^ 64 - 1 - m0) b0)
+      (bit_and-lt-two-pow 64 m0 a0 (small c0) s0) (bit_and-lt-two-pow 64 (2 ^ 64 - 1 - m0) b0 (omega only (small c0)) t0) in
+    rw (other, one, two) (both ∙ ap₂ (λ (high low : ℕ). high * 2 ^ 64 + low) (half c1 a1 b1 s1 t1) (half c0 a0 b0 s0 t0))
+  where
+    lane_fits : (c : Bool) → mask_if c 64 < 2 ^ 64
+    lane_fits true = omega
+    lane_fits false = omega
+
+mod _ where
+  unfolding gathered
+  two_halves : (f : ℕ → ℕ) → gathered 64 2 f ≡ f 1 % 2 ^ 64 * 2 ^ 64 + f 0 % 2 ^ 64
+  two_halves f = omega
+
+-- What x86 keeps of two doubles: the first where `first_wins` says so, and else the second.
+abbrev kept : (first_wins : ℕ → ℕ → Bool) → (x y : ℕ) → ℕ
+kept first_wins x y = cond (first_wins x y) x y
+
+selects : (first_wins : ℕ → ℕ → Bool) (mask a b : ℕ) → (a < 2 ^ 128) × (b < 2 ^ 128)
+    → mask ≡ by_floats Float.F64 (λ x y. mask_if (first_wins x y) 64) a b
+    → bit_or (bit_and mask a) (bit_and (2 ^ 128 - 1 - mask) b) ≡ by_floats Float.F64 (kept first_wins) a b
+selects first_wins mask a b (one, other) is =
+    let a0 = a % 2 ^ 64 in
+    let a1 = a / 2 ^ 64 % 2 ^ 64 in
+    let b0 = b % 2 ^ 64 in
+    let b1 = b / 2 ^ 64 % 2 ^ 64 in
+    let c0 = first_wins a0 b0 in
+    let c1 = first_wins a1 b1 in
+    let is_a : a ≡ a1 * 2 ^ 64 + a0 = omega only one in
+    let is_b : b ≡ b1 * 2 ^ 64 + b0 = omega only other in
+    let is_mask : mask ≡ mask_if c1 64 * 2 ^ 64 + mask_if c0 64 =
+      is ∙ two_halves _ ∙ ap₂ (λ (high low : ℕ). high * 2 ^ 64 + low) (mod-eq_of_lt (mask_fits c1)) (mod-eq_of_lt (mask_fits c0)) in
+    let result : by_floats Float.F64 (kept first_wins) a b ≡ kept first_wins a1 b1 * 2 ^ 64 + kept first_wins a0 b0 =
+      two_halves _ ∙ ap₂ (λ (high low : ℕ). high * 2 ^ 64 + low)
+        (mod-eq_of_lt (kept_fits c1 a1 b1 omega omega)) (mod-eq_of_lt (kept_fits c0 a0 b0 omega omega)) in
+    ap₂ (λ (x y : ℕ). bit_or (bit_and x y) (bit_and (2 ^ 128 - 1 - x) b)) is_mask is_a
+    ∙ ap (λ (y : ℕ). bit_or (bit_and (mask_if c1 64 * 2 ^ 64 + mask_if c0 64) (a1 * 2 ^ 64 + a0))
+        (bit_and (2 ^ 128 - 1 - (mask_if c1 64 * 2 ^ 64 + mask_if c0 64)) y)) is_b
+    ∙ picked c0 c1 a0 a1 b0 b1 (omega, omega, omega, omega)
+    ∙ sym result
+  where
+    mask_fits : (c : Bool) → mask_if c 64 < 2 ^ 64
+    mask_fits true = omega
+    mask_fits false = omega
+
+    kept_fits : (c : Bool) (x y : ℕ) → x < 2 ^ 64 → y < 2 ^ 64 → cond c x y < 2 ^ 64
+    kept_fits true _ _ one _ = one
+    kept_fits false _ _ _ other = other
+
+-- x86's comparisons, as `max` and `min` ask them.
+abbrev greater : (x y : ℕ) → Bool
+greater x y = lt (of_bits binary64 y) (of_bits binary64 x)
+
+abbrev less : (x y : ℕ) → Bool
+less x y = lt (of_bits binary64 x) (of_bits binary64 y)
+
+mod _ where
+  unfolding whole_val
+  greatest : Gives (by_floats Float.F64 (kept greater)) (Whole.Floats FloatLaneOp.Max Float.F64)
+  greatest = float_lane_law FloatLaneOp.Max (kept greater) Float.F64 (λ _ _. refl)
+  least : Gives (by_floats Float.F64 (kept less)) (Whole.Floats FloatLaneOp.Min Float.F64)
+  least = float_lane_law FloatLaneOp.Min (kept less) Float.F64 (λ _ _. refl)
+
+-- The three words: `FCMGT` of the registers `n` and `m`, which are the operands in one order or the other.
+chosen_runs : (by : Whole) (first_wins : ℕ → ℕ → Bool) → Gives (by_floats Float.F64 (kept first_wins)) by
+    → (d a b n m : ℕ) → ((a < 16) × (b < 17) → (n < 17) × (m < 17))
+    → ((cpu : Cpu Registers)
+        → by_floats Float.F64 (paired_floats FloatPair.fcmgt binary64) (vector cpu.registers n) (vector cpu.registers m)
+          ≡ by_floats Float.F64 (λ x y. mask_if (first_wins x y) 64) (vector cpu.registers a) (vector cpu.registers b))
+    → LaneRuns (by_lanes by a) d a b (chosen_words (three_registers 0x6EE0E400 17 n m) d a b)
+chosen_runs by first_wins gives d a b n m placed compared = record {
+  first = richer (Richer.floats FloatPair.fcmgt binary64 17 n m);
+  others = [ richer (Richer.whole true ArmWhole.bsl 17 a b), richer (Richer.whole true ArmWhole.orr d 17 17) ];
+  quiet = ((refl, λ _. refl, λ _. (refl, refl, refl, refl, refl)), ((refl, λ _. refl, λ _. (refl, refl, refl, refl, refl)),
+    ((refl, λ _. refl, λ _. (refl, refl, refl, refl, refl)), tt)));
+  means = λ small.
+      let order = placed (omega only small, omega only small) in
+      ((is_fcmgt_64 17 n m (omega only order), omega only (small, order)),
+    ((is_select 17 a b (omega only small), omega only small), ((is_orr d 17 17 (omega only small), omega only small), tt)));
+  lands = λ core cpu second small fits stands is_second.
+      let a_is : eqb a 17 ≡ false = grind_qf only small in
+      let b_is : eqb b 17 ≡ false = grind_qf only fits in
+      let itself : eqb d d ≡ true = grind_qf in
+      let va = vector cpu.registers a in
+      let vb = vector cpu.registers b in
+      let mask = by_floats Float.F64 (λ x y. mask_if (first_wins x y) 64) va vb in
+      let value = by_floats Float.F64 (kept first_wins) va vb in
+      let small_mask : mask % 2 ^ 128 % 2 ^ 128 ≡ mask = mask_small va vb in
+      let again : (x : ℕ) → x % 2 ^ 128 % 2 ^ 128 ≡ x % 2 ^ 128 = λ x. omega in
+      let chosen = selects first_wins mask va vb (omega, omega) refl in
+      lands_at d _ (λ x is_ours other. rw (other, (scratch x is_ours)) refl)
+        (rw (itself, a_is, b_is, compared cpu, small_mask, again (cpu.registers.q a), again (cpu.registers.q b), chosen)
+          (moved value (gives va vb ∙ ap₂ (whole_val by) (seen cpu.registers a (stands.vec a small.1)) (seen cpu.registers b is_second)))) stands;
+}
+  where
+    scratch : (x : ℕ) → x < 16 → eqb x 17 ≡ false
+    scratch x small = grind_qf only small
+
+    mask_small : (va vb : ℕ)
+        → by_floats Float.F64 (λ x y. mask_if (first_wins x y) 64) va vb % 2 ^ 128 % 2 ^ 128
+          ≡ by_floats Float.F64 (λ x y. mask_if (first_wins x y) 64) va vb
+    mask_small va vb =
+        let below : by_floats Float.F64 (λ x y. mask_if (first_wins x y) 64) va vb < 2 ^ 128 =
+          rw (two_halves (λ i. mask_if (first_wins (lane_at 64 va i) (lane_at 64 vb i)) 64)) omega in
+        omega only below
+
+    moved : (value : ℕ) → {other : ℕ} → value % 2 ^ 128 ≡ other
+        → bit_or (value % 2 ^ 128 % 2 ^ 128) (value % 2 ^ 128 % 2 ^ 128) % 2 ^ 128 ≡ other
+    moved value is = rw (bit_or_self (value % 2 ^ 128 % 2 ^ 128)) (omega only is)
+
+pub greatest_runs : (d a b : ℕ)
+    → LaneRuns (by_lanes (Whole.Floats FloatLaneOp.Max Float.F64) a) d a b
+        (chosen_words (three_registers 0x6EE0E400 17 a b) d a b)
+greatest_runs d a b = chosen_runs (Whole.Floats FloatLaneOp.Max Float.F64) greater greatest d a b a b (λ small. (omega only small, small.1)) (λ _. refl)
+
+pub least_runs : (d a b : ℕ)
+    → LaneRuns (by_lanes (Whole.Floats FloatLaneOp.Min Float.F64) a) d a b
+        (chosen_words (three_registers 0x6EE0E400 17 b a) d a b)
+least_runs d a b = chosen_runs (Whole.Floats FloatLaneOp.Min Float.F64) less least d a b b a (λ small. (small.1, omega only small)) (λ _. refl)
+
+-- ## `PALIGNR` by 8 bytes
+
+abbrev zipped_high : (b : ℕ) → ℕ
+zipped_high b = gathered 64 2 λ j. shuffled Shuffle.zip2 2 j (lane_at 64 (b % 2 ^ 128)) (lane_at 64 (b % 2 ^ 128))
+
+abbrev zipped_low : (first a : ℕ) → ℕ
+zipped_low first a = gathered 64 2 λ i. shuffled Shuffle.zip1 2 i (lane_at 64 (first % 2 ^ 128)) (lane_at 64 (a % 2 ^ 128))
+
+mod _ where
+  unfolding gathered
+  aligned_halves : (a b : ℕ) → zipped_low (zipped_high b) a ≡ a % 2 ^ 64 * 2 ^ 64 + b % 2 ^ 128 / 2 ^ 64
+  aligned_halves a b = omega
+
+mod _ where
+  unfolding whole_val
+  aligned_is : (a b : ℕ)
+      → (a % 2 ^ 64 * 2 ^ 64 + b % 2 ^ 128 / 2 ^ 64) % 2 ^ 128 ≡ whole_val (Whole.Align 8) (a % 2 ^ 128) (b % 2 ^ 128)
+  aligned_is a b =
+      let halves : (a % 2 ^ 64 * 2 ^ 64 + b % 2 ^ 128 / 2 ^ 64) % 2 ^ 128
+          ≡ ((a % 2 ^ 128) * 2 ^ 128 + b % 2 ^ 128) / 256 ^ 8 % 2 ^ 128 = omega in
+      halves ∙ sym (align_law 8 (a % 2 ^ 128) (b % 2 ^ 128) omega omega)
+
+pub align_runs : (d a b : ℕ)
+    → LaneRuns (by_lanes (Whole.Align 8) a) d a b (aligned_words d a b)
+align_runs d a b = record {
+  first = richer (Richer.shuffle Shuffle.zip2 3 17 b b);
+  others = [ richer (Richer.shuffle Shuffle.zip1 3 d 17 a) ];
+  quiet = ((refl, λ _. refl, λ _. (refl, refl, refl, refl, refl)), ((refl, λ _. refl, λ _. (refl, refl, refl, refl, refl)), tt));
+  means = λ small. ((is_zip2_64 17 b b (omega only small), omega only small),
+    ((is_zip1_64 d 17 a (omega only small), omega only small), tt));
+  lands = λ core cpu second small fits stands is_second.
+      let a_is : eqb a 17 ≡ false = grind_qf only small in
+      let itself : eqb d d ≡ true = grind_qf in
+      lands_at d _ (λ x is_ours other. rw (other, (scratch x is_ours)) refl)
+        (rw (itself, a_is)
+          (ap (◌% 2 ^ 128) (aligned_halves (cpu.registers.q a) (cpu.registers.q b))
+            ∙ aligned_is (cpu.registers.q a) (cpu.registers.q b)
+            ∙ ap₂ (whole_val (Whole.Align 8)) (seen cpu.registers a (stands.vec a small.1)) (seen cpu.registers b is_second))) stands;
+}
+  where
+    scratch : (x : ℕ) → x < 16 → eqb x 17 ≡ false
+    scratch x small = grind_qf only small
