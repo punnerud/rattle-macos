@@ -47,7 +47,7 @@ from each crate's own description. The work belongs to [M7.8](../../../docs/STAT
 
 `arm64/darwin/lemmas/Composed.antt`. `start_runs`: every run of a process that has just loaded the file has got to `main`
 having shown nothing, or is still in the start, or has ended there, having shown at most a beginning of one of three fixed
-texts on file 2. `every_run_from_dyld`: with `named_program_follows` on top, from `main` on the process does what the
+texts on file 2. `every_run_from_dyld`: with `named_program_follows_at_main` on top, from `main` on the process does what the
 source's `main` says. Both accepted with the proof store, not from nothing.
 
 - **No program meets the premises on the built program**, so `every_run_from_dyld` isn't shown to speak of any. No
@@ -81,7 +81,7 @@ sections isn't covered. Nothing is said of the thread register at `main`, nor of
 
 ## Calls by name on a Mac
 
-The theorem about a whole program that calls by name (`named_program_follows`, `arm64/darwin/lemmas/NamedProgram.antt`)
+The theorem about a whole program that calls by name (`named_program_follows_at_main`, `arm64/darwin/lemmas/NamedProgram.antt`)
 is proved for one thread, under premises that no theorem about a built program meets yet: the table at its head says who
 is to meet each. That the runtime's `report` is the 37 words that are proved (`NamedReport.antt`) is read off a built
 program and not shown. Proved, for the routines that call by name: `report` (`NamedReport.antt`), where libSystem
