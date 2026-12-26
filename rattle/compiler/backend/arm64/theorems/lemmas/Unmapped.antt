@@ -2,25 +2,56 @@
 
 -- What is mapped lies apart from what is loaded, all along the process. So a page that is unmapped isn't the program's own either.
 
-from Prim.Native.Nat use ℕ
+from Prim.Native.Nat use ℕ, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌, ◌%◌
 from Rattle.arm64_theorems.specs.Lemmas.Landed use Goes, goes_twice
-from RattleFunction.Processor use Processor
+from RattleFunction.Processor use Processor, Rights, atomic, plain, reads, updates, writes
 use RattleLanguage.Bytes
 from RattleLanguage.Bytes use in_range
+from RattleLanguage.Options use any, is_some
 from RattleMemory.Memory use ThreadId
-from RattleThreads.Kernel use Service, whole_pages
+from RattleThreads.Buffers use Action, Log, Patch, Permits, Store, after_action, after_move, assigned, lets_write, loads, locks, patched, seen_by, stores, written_by
+from RattleThreads.Kernel use Service, found_in, whole_pages
 use RattleThreads.Machine
 from RattleThreads.Machine use
-    Host, KernelStep, Label, Phase, Process, ProcessStep, UserStep, abandons, acts, begins, by_kernel, by_user, clobbers, clobbers_early, copies,
-    ends, enters, flushes, flushes_early, gathers, grants_pages, grants_stack, grants_thread, has_advised, has_closed, has_copied, has_discarded,
-    has_set_up, has_told, has_yielded, in_kernel, keeps_pages, leaves, moves_pages, refuses_move, refuses_pages, refuses_stack,
-    refuses_closing, refuses_thread, removes_pages, replies, reserves_pages, resumes, retires, retries, sends, set_up, settles, skips_sleep, sleeps,
-    starts_closing, starts_discard, stops_sleeping, takes_advice, tells_size, uses_stack, wakes_some, withdraws
-from RattleThreads.Runs use IsSound, ProcessSteps, stays, then_steps
-from std.Bool use Bool, false, not, true, ◌&&◌, ◌||◌
-from std.List use [], ◌∷◌
-from std.Option use none
-from std.Path use refl, ◌≡◌
+    Host, KernelStep, Label, MayBeAlone, Phase, Process, ProcessStep, Task, UserStep, abandons, absent, acts, begins, by_kernel, by_user,
+    clobbers, clobbers_early, copies, ends, entered, enters, executing, flushes, flushes_early, gathers, grants_pages, grants_stack, grants_thread,
+    has_advised, has_closed, has_copied, has_discarded, has_set_up, has_told, has_yielded, in_kernel, keeps_pages, leaves, moves_pages, ready,
+    refuses_closing, refuses_move, refuses_pages, refuses_stack, refuses_thread, removes_pages, replies, reserves_pages, resumes, retires, retries,
+    sends, set_up, settles, skips_sleep, sleeps, starts_closing, starts_discard, stops_sleeping, takes_advice, tells_size, uses_stack, wakes_some,
+    with_action, with_task, withdraws, woken_up
+from RattleThreads.Proofs.Endless.Timeline use assigned_other, assigned_same
+from RattleThreads.Runs use IsSound, MayWrite, ProcessSteps, is_buffered, stays, then_steps
+from native.Bool use eqb, ltb
+from native.Decide use ℕ_discrete
+from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, none, some
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+
+abbrev is_executing : {processor : Processor} → Task processor → Bool
+is_executing (executing _ _) = true
+is_executing _ = false
+
+no_instruction : {processor : Processor} {task : Task processor} {start : processor.Registers} {log : Log}
+    → is_executing task ≡ false → task ≡ executing start log → ⊥
+no_instruction isnt is = false≢true (sym isnt ∙ ap is_executing is)
+
+-- Waking a thread puts none in an instruction.
+woken_up_back : {processor : Processor} (task : Task processor) {start : processor.Registers} {log : Log}
+    → woken_up task ≡ executing start log → task ≡ executing start log
+woken_up_back (ready _) is = is
+woken_up_back (executing _ _) is = is
+woken_up_back (in_kernel _ _ _) is = absurd (no_instruction refl is)
+woken_up_back absent is = is
+
+found : {A : Type 0} (test : A → Bool) (before : List A) (it : A) (after : List A) → test it ≡ true → any test (before ++ it ∷ after) ≡ true
+found test [] it after is = ap (λ b. b || any test after) is
+found test (first ∷ rest) it after is = ap (λ b. test first || b) (found test rest it after is) ∙ or_true (test first)
+  where
+    or_true : (b : Bool) → b || true ≡ true
+    or_true true = refl
+    or_true false = refl
 
 mod _ {processor : Processor} (host : Host processor) where
   -- `leaving` pages are out of use, but the system hasn't got them back yet.
@@ -136,3 +167,334 @@ mod _ {processor : Processor} (host : Host processor) where
 
   pub stay : (now : Process processor) → Goes host now now
   stay _ = ([], stays)
+
+  -- ## What is loaded and can't be written stays as it is
+  --
+  -- The table of imports is such a place: dyld fills it in and makes its segment read-only (`__DATA_CONST`, `SG_READ_ONLY`), and the model's
+  -- `is_loaded_writable` leaves it out. A thread's way through the stub of an import reads it, so `CallsReach` is given that it holds what it
+  -- held. This is proved over any run, not assumed: one induction on the steps, with the source's safety (`sound`) at each state. It doesn't
+  -- use `CallsReach`, which only says where a thread can come to, so there is no circle.
+  --
+  -- * **The kernel.** The process model lets `copies`, `clobbers`, `clobbers_early` and `uses_stack` (`refinement/threads/src/Machine.antt`)
+  --   store into any buffer that the call names, with no look at whether it may be written. macOS would say `EFAULT`. Here the source's safety
+  --   is what rules it out: what is stored waits in a buffer, and `IsSound.buffer` says that a buffered byte is one that may be written.
+  -- * **`mprotect`.** `is_loaded_writable` is a field of the host, which no step changes. The only `mprotect` that the model serves closes pages
+  --   (`PROT_NONE`, `serves_close` in `darwin/specs/Threads.antt`), and `IsSound.closing` lets it have mapped pages only, which are never loaded
+  --   ones. One that would make the table writable could only come from foreign C.
+  abbrev pub IsFixed : (address : ℕ) → Type 0
+  IsFixed address = (host.is_loaded address ≡ true) × (host.is_loaded_writable address ≡ false)
+
+  -- No thread that is in an instruction holds a loaded byte as its own.
+  abbrev pub IsUnheld : Process processor → Type 0
+  IsUnheld now = (address : ℕ) → host.is_loaded address ≡ true → (t : ThreadId) (start : processor.Registers) (log : Log)
+      → now.tasks t ≡ executing start log → now.stable t address ≡ false
+
+  pub record IsAside (now : Process processor) : Type 0 where
+    pub pages : IsApart now
+    pub unheld : IsUnheld now
+
+  pub record Kept (now next : Process processor) : Type 0 where
+    pub aside : IsAside next
+    pub ram : (address : ℕ) → IsFixed address → next.memory.ram address ≡ now.memory.ram address
+
+  mod _ (now : Process processor) (id : ThreadId) (sound : IsSound host now id) (aside : IsAside now) where
+    -- A byte that may be written is mapped, or is one that is loaded to be written.
+    not_fixed : (address : ℕ) → IsFixed address → MayWrite host now id address → ⊥
+    not_fixed address (loaded, read_only) may = split (host.is_loaded_writable address) (now.mapped address) refl refl
+      where
+        split : (x y : Bool) → host.is_loaded_writable address ≡ x → now.mapped address ≡ y → ⊥
+        split true _ is _ = false≢true (sym read_only ∙ is)
+        split false true _ is =
+            let mapped : now.mapped address || now.leaving address ≡ true = ap (λ b. b || now.leaving address) is in
+            false≢true (sym (aside.pages address mapped) ∙ loaded)
+        split false false writable mapped = false≢true (sym (ap₂ (λ x y. x || y) writable mapped) ∙ may.is_mapped)
+
+    -- Nor does an instruction write one: it is neither loaded to be written nor the thread's own.
+    not_written : (start : processor.Registers) (log : Log) → now.tasks id ≡ executing start log
+        → (rights : Rights) (bytes : ℕ → ℕ) → MayBeAlone host (now.stable id) start log rights bytes
+        → (action : Action) → Permits rights action → (address : ℕ) → IsFixed address → written_by action address ≡ none
+    not_written start log is_at rights bytes alone action permits address (loaded, read_only) =
+        go (written_by action address) refl
+      where
+        lets_there : (rights : Rights) (action : Action) → Permits rights action → is_some (written_by action address) ≡ true
+            → lets_write rights address ≡ true
+        lets_there (plain _ _) _ permits put = permits.1 address put
+        lets_there (atomic (reads _)) (loads _) _ never = absurd (false≢true never)
+        lets_there (atomic (reads _)) (stores _) never _ = absurd never
+        lets_there (atomic (reads _)) (locks _ _) never _ = absurd never
+        lets_there (atomic (writes _)) (loads _) never _ = absurd never
+        lets_there (atomic (writes _)) (stores _) permits put = sym (permits.0 address) ∙ put
+        lets_there (atomic (writes _)) (locks _ _) never _ = absurd never
+        lets_there (atomic (updates _)) (loads _) never _ = absurd never
+        lets_there (atomic (updates _)) (stores _) never _ = absurd never
+        lets_there (atomic (updates _)) (locks _ _) permits put = sym (permits.1 address) ∙ put
+
+        go : (put : Option ℕ) → written_by action address ≡ put → put ≡ none
+        go none _ = refl
+        go (some n) is =
+            let may = alone.can_write address (lets_there rights action permits (ap is_some is)) in
+            let unheld = aside.unheld address loaded id start log is_at in
+            absurd (false≢true (sym (ap₂ (λ x y. x || y) read_only unheld) ∙ may))
+
+    acted_ram : (action : Action) (address : ℕ) → written_by action address ≡ none
+        → (after_action now.memory id action).ram address ≡ now.memory.ram address
+    acted_ram (loads _) _ _ = refl
+    acted_ram (stores _) _ _ = refl
+    acted_ram (locks _ new) address is = ap (λ put. elim put [ some n ↦ n | none ↦ now.memory.ram address ]) is
+
+    -- A store that lands was in the thread's buffer.
+    lands : (patch : Patch) → ((address : ℕ) → is_some (patch address) ≡ true → is_buffered now.memory id address ≡ true)
+        → (address : ℕ) → IsFixed address → patched patch now.memory.ram address ≡ now.memory.ram address
+    lands patch buffered address fixed = go (patch address) refl
+      where
+        go : (put : Option ℕ) → patch address ≡ put → patched patch now.memory.ram address ≡ now.memory.ram address
+        go none is = ap (λ put. elim put [ some n ↦ n | none ↦ now.memory.ram address ]) is
+        go (some n) is = absurd (not_fixed address fixed (sound.buffer address (buffered address (ap is_some is))))
+
+    -- What holds no more bytes than before, and no more threads in an instruction, keeps them apart.
+    held : (next : Process processor)
+        → ((t : ThreadId) (start : processor.Registers) (log : Log) → next.tasks t ≡ executing start log → now.tasks t ≡ executing start log)
+        → ((t : ThreadId) (a : ℕ) → next.stable t a ≡ true → now.stable t a ≡ true)
+        → IsUnheld next
+    held next back fewer a loaded t start log is = go (next.stable t a) refl
+      where
+        go : (has : Bool) → next.stable t a ≡ has → next.stable t a ≡ false
+        go false same = same
+        go true same = absurd (false≢true (sym (aside.unheld a loaded t start log (back t start log is)) ∙ fewer t a same))
+
+    -- A thread's own step, after which the others are where they were.
+    own_held : (next : Process processor) → ((t : ThreadId) → ¬ (t ≡ id) → next.tasks t ≡ now.tasks t)
+        → ((t : ThreadId) → ¬ (t ≡ id) → next.stable t ≡ now.stable t)
+        → ((start : processor.Registers) (log : Log) → next.tasks id ≡ executing start log
+            → (a : ℕ) → host.is_loaded a ≡ true → next.stable id a ≡ false)
+        → IsUnheld next
+    own_held next there same own a loaded t start log is = elim (ℕ_discrete t id) [
+      | yes it ↦ subst (λ t. next.stable t a ≡ false) (sym it) (own start log (subst (λ t. next.tasks t ≡ executing start log) it is) a loaded)
+      | no differs ↦ ap (λ has. has a) (same t differs) ∙ aside.unheld a loaded t start log (sym (there t differs) ∙ is)
+    ]
+
+    -- The thread's task is `task`, which is no instruction, and no thread holds a byte more.
+    leaves_off : (next : Process processor) (task : Task processor) → next.tasks ≡ assigned now.tasks id task
+        → ((start : processor.Registers) (log : Log) → task ≡ executing start log → ⊥)
+        → next.stable ≡ now.stable → IsUnheld next
+    leaves_off next task tasks_is none_in same =
+        own_held next
+          (λ t differs. ap (λ (tasks : ThreadId → Task processor). tasks t) tasks_is ∙ assigned_other now.tasks id task t differs)
+          (λ t _. ap (λ (stable : ThreadId → ℕ → Bool). stable t) same)
+          (λ start log is. absurd (none_in start log
+              (sym (assigned_same now.tasks id task) ∙ sym (ap (λ (tasks : ThreadId → Task processor). tasks id) tasks_is) ∙ is)))
+
+    by_user_kept : {task : Task processor} {label : Label} {next : Process processor} → now.tasks id ≡ task
+        → UserStep host now id task label next → Kept now next
+    by_user_kept _ (begins {start = start} _) = record {
+      aside = record {
+        pages = aside.pages;
+        unheld = own_held (record (with_task now id (executing start [])) { stable = assigned now.stable id now.mapped })
+          (assigned_other now.tasks id (executing start []))
+          (assigned_other now.stable id now.mapped)
+          λ _ _ _ a loaded. ap (λ (has : ℕ → Bool). has a) (assigned_same now.stable id now.mapped) ∙ unmapped a loaded (now.mapped a) refl;
+      };
+      ram = λ _ _. refl;
+    }
+      where
+        unmapped : (a : ℕ) → host.is_loaded a ≡ true → (has : Bool) → now.mapped a ≡ has → now.mapped a ≡ false
+        unmapped a _ false is = is
+        unmapped a loaded true is =
+            absurd (false≢true (sym (aside.pages a (ap (λ b. b || now.leaving a) is)) ∙ loaded))
+    by_user_kept is_at (acts {start = start} {log = log} action _ alone) =
+        let (rights, bytes, may, _, _, _, _) = sound.instruction start log is_at in
+        let permits = (alone rights bytes may).1 in
+        record {
+          aside = record {
+            pages = aside.pages;
+            unheld = own_held (with_task (with_action now id action) id (executing start (action ∷ log)))
+              (assigned_other (with_action now id action).tasks id (executing start (action ∷ log)))
+              (λ _ _. refl)
+              λ _ _ _ a loaded. aside.unheld a loaded id start log is_at;
+          };
+          ram = λ a fixed. acted_ram action a (not_written start log is_at rights bytes may action permits a fixed);
+        }
+    by_user_kept is_at (retires {start = start} {log = log} last registers _ may_retire) =
+        let (rights, bytes, may, _, _, _, _) = sound.instruction start log is_at in
+        let permits = (may_retire rights bytes may).0 in
+        record {
+          aside = record {
+            pages = aside.pages;
+            unheld = own_held (with_task (with_action now id last) id (ready registers))
+              (assigned_other (with_action now id last).tasks id (ready registers))
+              (λ _ _. refl)
+              λ start log is. absurd (no_instruction refl
+                  (sym (assigned_same (with_action now id last).tasks id (ready registers)) ∙ is));
+          };
+          ram = λ a fixed. acted_ram last a (not_written start log is_at rights bytes may last permits a fixed);
+        }
+    by_user_kept _ (enters {registers = registers} {service = service} _) = record {
+      aside = record {
+        pages = aside.pages;
+        unheld = leaves_off (with_task now id (in_kernel registers (found_in (seen_by now.memory id) service) entered)) (in_kernel registers (found_in (seen_by now.memory id) service) entered) refl (λ _ _. no_instruction refl) refl;
+      };
+      ram = λ _ _. refl;
+    }
+    by_user_kept _ (resumes {after = after} _) = record {
+      aside = record { pages = aside.pages; unheld = leaves_off (with_task now id (ready after)) (ready after) refl (λ _ _. no_instruction refl) refl };
+      ram = λ _ _. refl;
+    }
+    by_user_kept _ leaves = record {
+      aside = record { pages = aside.pages; unheld = leaves_off (with_task now id absent) absent refl (λ _ _. no_instruction refl) refl };
+      ram = λ _ _. refl;
+    }
+
+    -- A step of a service: the thread stays in the kernel, and `after` is what it leaves but for that thread's task.
+    kernel_kept : (after : Process processor) (registers : processor.Registers) (service : Service) (phase : Phase)
+        → IsApart after
+        → ((address : ℕ) → IsFixed address → after.memory.ram address ≡ now.memory.ram address)
+        → ((t : ThreadId) (start : processor.Registers) (log : Log) → after.tasks t ≡ executing start log → now.tasks t ≡ executing start log)
+        → ((t : ThreadId) (a : ℕ) → after.stable t a ≡ true → now.stable t a ≡ true)
+        → Kept now (with_task after id (in_kernel registers service phase))
+    kernel_kept after registers service phase pages ram back fewer = record {
+      aside = record {
+        pages = pages;
+        unheld = held (with_task after id (in_kernel registers service phase))
+          (λ t start log is. elim (ℕ_discrete t id) [
+            | yes it ↦ absurd (no_instruction refl (
+                sym (assigned_same after.tasks id (in_kernel registers service phase))
+                ∙ ap (assigned after.tasks id (in_kernel registers service phase)) (sym it) ∙ is))
+            | no differs ↦ back t start log (sym (assigned_other after.tasks id (in_kernel registers service phase) t differs) ∙ is)
+          ])
+          fewer;
+      };
+      ram = ram;
+    }
+
+    -- One that leaves memory, tasks and what threads hold as they were.
+    quiet_kept : (after : Process processor) (registers : processor.Registers) (service : Service) (phase : Phase)
+        → IsApart after
+        → after.memory.ram ≡ now.memory.ram → after.tasks ≡ now.tasks → after.stable ≡ now.stable
+        → Kept now (with_task after id (in_kernel registers service phase))
+    quiet_kept after registers service phase pages ram tasks stable =
+        kernel_kept after registers service phase pages
+          (λ a _. ap (λ (ram : ℕ → ℕ). ram a) ram)
+          (λ t _ _ is. ap (λ (tasks : ThreadId → Task processor). tasks t) (sym tasks) ∙ is)
+          (λ t a is. ap (λ (stable : ThreadId → ℕ → Bool). stable t a) (sym stable) ∙ is)
+
+    woken_back : (w : Bool) (task : Task processor) (start : processor.Registers) (log : Log)
+        → cond w (woken_up task) task ≡ executing start log → task ≡ executing start log
+    woken_back false _ _ _ is = is
+    woken_back true task _ _ is = woken_up_back task is
+
+    by_service : {registers : processor.Registers} {service : Service} {phase next : Phase} {after : Process processor}
+        → now.tasks id ≡ in_kernel registers service phase
+        → KernelStep host now id registers service phase next after
+        → IsApart after
+        → Kept now (with_task after id (in_kernel registers service next))
+    by_service _ reserves_pages pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (refuses_pages _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (keeps_pages _ _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (refuses_move _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ takes_advice pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (has_advised _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (has_discarded _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (has_closed _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (refuses_closing _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (refuses_thread _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ set_up pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (has_set_up _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (tells_size _ _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (has_told _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ refuses_stack pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ ends pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (sleeps _ _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ retries pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ settles pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (skips_sleep _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (stops_sleeping _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (has_yielded _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ gathers pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ sends pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (replies _ _ _ _ _ _ _ _ _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (has_copied _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ abandons pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ withdraws pages = quiet_kept _ _ _ _ pages refl refl refl
+    -- What the kernel stores waits in the thread's buffer: memory changes when it lands.
+    by_service _ (uses_stack _ _ _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (copies _ _ _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (clobbers _ _ _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (clobbers_early _ _ _) pages = quiet_kept _ _ _ _ pages refl refl refl
+    by_service _ (wakes_some is_woken _ _ _ _) pages =
+        kernel_kept _ _ _ _ pages (λ _ _. refl)
+          (λ t start log is. woken_back (is_woken t) (now.tasks t) start log is)
+          (λ _ _ it. it)
+    by_service _ (removes_pages _ _) pages = kernel_kept _ _ _ _ pages (λ _ _. refl) (λ _ _ _ is. is) (λ t a it. grind_qf only it)
+    by_service _ (starts_discard _) pages = kernel_kept _ _ _ _ pages (λ _ _. refl) (λ _ _ _ is. is) (λ t a it. grind_qf only it)
+    by_service _ (starts_closing _) pages = kernel_kept _ _ _ _ pages (λ _ _. refl) (λ _ _ _ is. is) (λ t a it. grind_qf only it)
+    by_service _ (grants_thread child _ _ _) pages =
+        kernel_kept _ _ _ _ pages (λ _ _. refl)
+          (λ t start log is. elim (ℕ_discrete t now.task_count) [
+            | yes it ↦ absurd (no_instruction refl (
+                sym (assigned_same now.tasks now.task_count (ready child))
+                ∙ ap (assigned now.tasks now.task_count (ready child)) (sym it) ∙ is))
+            | no differs ↦ sym (assigned_other now.tasks now.task_count (ready child) t differs) ∙ is
+          ])
+          (λ _ _ it. it)
+    by_service _ (grants_pages {size = size} start _ _ _ free) pages =
+        kernel_kept _ _ _ _ pages
+          (λ a fixed. zeroed (in_range (whole_pages (RattleLanguage.Bytes.range start size)) a) a refl fixed)
+          (λ _ _ _ is. is) (λ _ _ it. it)
+      where
+        zeroed : (inside : Bool) (a : ℕ) → in_range (whole_pages (RattleLanguage.Bytes.range start size)) a ≡ inside → IsFixed a
+            → cond (in_range (whole_pages (RattleLanguage.Bytes.range start size)) a) 0 (now.memory.ram a) ≡ now.memory.ram a
+        zeroed false a is _ = ap (λ b. cond b 0 (now.memory.ram a)) is
+        zeroed true a is fixed = absurd (false≢true (
+            sym (grind_qf only (free a is)) ∙ fixed.0))
+    by_service _ (grants_stack {probe = probe} bytes outside) pages =
+        kernel_kept _ _ _ _ pages
+          (λ a fixed. stacked (in_range (RattleThreads.Machine.stack_above host probe) a) a refl fixed)
+          (λ _ _ _ is. is) (λ _ _ it. grind_qf only it)
+      where
+        stacked : (inside : Bool) (a : ℕ) → in_range (RattleThreads.Machine.stack_above host probe) a ≡ inside → IsFixed a
+            → cond (in_range (RattleThreads.Machine.stack_above host probe) a) (bytes a) (now.memory.ram a) ≡ now.memory.ram a
+        stacked false a is _ = ap (λ b. cond b (bytes a) (now.memory.ram a)) is
+        stacked true a is fixed = absurd (false≢true (sym (outside a is).0 ∙ fixed.0))
+    by_service is_at (moves_pages {part = part} {size = size} start _ _ _ free) pages =
+        kernel_kept _ _ _ _ pages
+          (λ a fixed. moved a fixed
+            (in_range (whole_pages (RattleLanguage.Bytes.range start size)) a) (in_range (whole_pages part) a) refl refl)
+          (λ _ _ _ is. is) (λ _ _ it. grind_qf only it)
+      where
+        -- Neither end of the move has a loaded byte: the new pages are free, and the old are mapped.
+        moved : (a : ℕ) → IsFixed a → (to from : Bool)
+            → in_range (whole_pages (RattleLanguage.Bytes.range start size)) a ≡ to → in_range (whole_pages part) a ≡ from
+            → after_move (whole_pages part) (whole_pages (RattleLanguage.Bytes.range start size)) 0 now.memory.ram a ≡ now.memory.ram a
+        moved a fixed true _ is _ = absurd (false≢true (
+            sym (grind_qf only (free a is)) ∙ fixed.0))
+        moved a fixed false true _ was =
+            let may = (sound.remapping _ part size is_at).is_mapped a was in
+            let mapped : now.mapped a || now.leaving a ≡ true = grind_qf only may in
+            absurd (false≢true (sym (aside.pages a mapped) ∙ fixed.0))
+        moved a _ false false is was = ap₂ (λ x y. cond x
+            (cond (ltb (a - (whole_pages (RattleLanguage.Bytes.range start size)).start) (whole_pages part).size)
+              (now.memory.ram ((whole_pages part).start + (a - (whole_pages (RattleLanguage.Bytes.range start size)).start))) 0)
+            (cond y 0 (now.memory.ram a))) is was
+
+    one_kept : {label : Label} {next : Process processor} → ProcessStep host now id label next → Kept now next
+    one_kept (by_user is_at step) = by_user_kept is_at step
+    one_kept (by_kernel is_at step) = by_service is_at step (by_kernel_step now id aside.pages sound is_at step)
+    one_kept (flushes oldest rest is) = record {
+      aside = record { pages = aside.pages; unheld = aside.unheld };
+      ram = lands oldest.patch λ a has.
+          ap (any (λ (it : Store). is_some (it.patch a))) is ∙ ap (λ b. b || any (λ (it : Store). is_some (it.patch a)) rest) has;
+    }
+    one_kept (flushes_early older patch newer _ is _) = record {
+      aside = record { pages = aside.pages; unheld = aside.unheld };
+      ram = lands patch λ a has.
+          ap (any (λ (it : Store). is_some (it.patch a))) is ∙ found (λ (it : Store). is_some (it.patch a)) older _ newer has;
+    }
+
+  mod _ (first : Process processor)
+      (sound : (now : Process processor) → Goes host first now → now.ended ≡ none → (id : ThreadId) → IsSound host now id) where
+    pub stays_aside : {now last : Process processor} → Goes host first now → IsAside now → Goes host now last → Kept now last
+    stays_aside _ aside ([], stays) = record { aside = aside; ram = λ _ _. refl }
+    stays_aside {now} from aside (label ∷ labels, then_steps {next = next} id goes_on step rest) =
+        let one = one_kept now id (sound now from goes_on id) aside step in
+        let more = stays_aside {now = next} (goes_twice host from ([ label ], then_steps id goes_on step stays)) one.aside (labels, rest) in
+        record { aside = more.aside; ram = λ a fixed. more.ram a fixed ∙ one.ram a fixed }
