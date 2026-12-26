@@ -390,3 +390,14 @@ mod _ {objects : List Object} {names : List Name} {file : Bytes} {process : Proc
                     (loaded.has_library name).2))
         ]
       ]
+
+  -- The same, as `MacLayouts.layouts_at` asks it of the image that the writer made.
+  pub past_the_page : (name : Name)
+      → (process.address_of name < linked_image.program.base + linked_image.program.offset (Marker PointersEnd))
+        ⊎ (address_of linked_image (Marker LocalsEnd) + 4096 ≤ process.address_of name)
+  unfolding address_in
+  past_the_page name =
+      elim (library_is_past name) [
+        | inl before ↦ inl before
+        | inr after ↦ inr (omega only (after))
+      ]
