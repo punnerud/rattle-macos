@@ -2,8 +2,9 @@
 #
 # Three jobs build the programs (four each), then four jobs time the same binaries, so that there is more than
 # one machine. The compiler of Rattle MPE is not built here: it is downloaded from a release of this repository
-# and checked against the SHA-256 given. The default is the binary that docs/BENCHMARKS.md measured
-# (commit f7703d76b), which has to be attached to a release with the tag below before the first run.
+# (asset rattle-aarch64-macos) and checked against the SHA-256 given. The library, the runtime's C half and
+# build.sh come from the checkout, so the job also takes the commit that the compiler was built from, and stops
+# if those folders differ between that commit and the checkout. No input has a default: say which release.
 name: benchmarks
 
 on:
@@ -12,11 +13,12 @@ on:
       rattle_tag:
         description: Release of this repository that has the asset rattle-aarch64-macos
         required: true
-        default: rattle-bench-f7703d76b
       rattle_sha256:
         description: SHA-256 of that asset
         required: true
-        default: 81cd0c456e0468dccbca4616b06430cfe09d03e8314f783d0ab9d2931fe07f72
+      rattle_commit:
+        description: Full commit id that the compiler was built from
+        required: true
 
 permissions:
   contents: read
@@ -39,6 +41,16 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           persist-credentials: false
+      - name: The compiler and the checkout's library belong together
+        env:
+          RATTLE_COMMIT: ${{ inputs.rattle_commit }}
+        run: |
+          git fetch --no-tags --depth=1 origin "$RATTLE_COMMIT"
+          if ! git diff --quiet "$RATTLE_COMMIT" HEAD -- rattle/library rattle/compiler/backend/runtime/darwin; then
+            git diff --stat "$RATTLE_COMMIT" HEAD -- rattle/library rattle/compiler/backend/runtime/darwin
+            echo "::error::The compiler of $RATTLE_COMMIT does not belong to this checkout: rattle/library or the runtime's C half differ. Run the workflow on a branch or tag where they are the same, or release a compiler of this commit."
+            exit 1
+          fi
       - name: Fetch the pinned tools
         env:
           RATTLE_TAG: ${{ inputs.rattle_tag }}
