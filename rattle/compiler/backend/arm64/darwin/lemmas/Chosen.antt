@@ -160,9 +160,9 @@ mod _ (image : Image) (is_unmap is_map is_other is_create is_close is_mapping : 
 
   pub mapping_at : (a : ℕ) → a < 2 ^ 64 → is_barrier a ≡ false → is_unmap a ≡ false → is_map a ≡ false → is_other a ≡ false
       → is_create a ≡ false → is_close a ≡ false → is_mapping a ≡ true → chosen a ≡ to_map
-  mapping_at a low one two three four five is =
+  mapping_at a low one two three four five six is =
       let below : ltb a (2 ^ 64) ≡ true = grind_qf only low in
-      rw (below, one, two, three, four, five, is) refl
+      rw (below, one, two, three, four, five, six, is) refl
 
   -- **Where a call of `pthread_create` is said to be, the word is that call's**, if nothing that comes before it is there.
   pub creates_at : (a : ℕ) → a < 2 ^ 64 → is_barrier a ≡ false → is_unmap a ≡ false → is_map a ≡ false → is_other a ≡ false
