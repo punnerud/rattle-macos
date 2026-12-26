@@ -214,8 +214,8 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
                             (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
                             (arrives (rw is_after (ends_still (λ _. refl) site core (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f))))) cpu c8 refl shown
                               (omega only (shown.rip, site.is_low, end))
-                              (back cpu.registers.n cpu.registers.z cpu.registers.c cpu.registers.v (eqb 17 d.n) _
-                                (grind_qf only small))
+                              (let d17 : eqb 17 d.n ≡ false = grind_qf only small in
+                                rw d17 (flags_read cpu.registers.n cpu.registers.z cpu.registers.c cpu.registers.v))
                               (record {
                                 gpr = λ n is_ours.
                                     let n16 : eqb n 16 ≡ false = grind_qf only is_ours in
@@ -231,6 +231,7 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
           ] ] ] ] ] ] ]
         ]
       where
+        -- `msr` reads back the four flags that `mrs` wrote into x17.
         flags_read : (n z c v : Bool)
             → let w = cond n 1 0 * 2 ^ 31 + cond z 1 0 * 2 ^ 30 + cond c 1 0 * 2 ^ 29 + cond v 1 0 * 2 ^ 28 in
               (eqb (w / 2 ^ 31 % 2) 1 ≡ n) × (eqb (w / 2 ^ 30 % 2) 1 ≡ z)
@@ -252,12 +253,5 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
         flags_read true true true false = (refl, refl, refl, refl)
         flags_read true true true true = (refl, refl, refl, refl)
 
-        -- `msr` reads back the four flags that `mrs` wrote into x17, which the result's
-        -- register is not.
-        back : (n z c v other : Bool) (chose : ℕ) → other ≡ false
-            → let w = cond other chose (cond n 1 0 * 2 ^ 31 + cond z 1 0 * 2 ^ 30 + cond c 1 0 * 2 ^ 29 + cond v 1 0 * 2 ^ 28) in
-              (eqb (w / 2 ^ 31 % 2) 1 ≡ n) × (eqb (w / 2 ^ 30 % 2) 1 ≡ z)
-              × (eqb (w / 2 ^ 29 % 2) 1 ≡ c) × (eqb (w / 2 ^ 28 % 2) 1 ≡ v)
-        back n z c v other chose is_not = rw is_not (flags_read n z c v)
 
 
