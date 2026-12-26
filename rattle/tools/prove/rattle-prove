@@ -754,8 +754,7 @@ compile_runtime() {
 # With --objects or --no-link it only writes that MIR, and the sources are compiled after it.
 verdict_output=$output
 if [ "$target" = aarch64-macos ] && ! contains --mir "${verdict_options[*]-}"; then
-  # A verdict's own program has the runtime that names no calls of macOS, so such a program is linked from the MIR.
-  if [ -n "$objects_list" ] || [ $no_link = 1 ] || [ ${#system_words[@]} != 0 ]; then
+  if [ -n "$objects_list" ] || [ $no_link = 1 ]; then
     verdict_output=$output.mir
     verdict_options+=(--mir)
   else
