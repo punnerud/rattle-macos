@@ -23,6 +23,7 @@ from Rattle.machine.types use Float
 from Rattle.x64.specs.Packed use align_val, whole_val
 from Rattle.x64.specs.State use Core
 from Rattle.x64.types use vector-FloatLaneOp as FloatLaneOp, vector-Whole as Whole
+from Rattle.x64_theory.specs.Lemmas.Floats use on_lane
 from Rattle.x64_theory.specs.Lemmas.Packed use align_law
 from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use lt
@@ -138,7 +139,7 @@ abbrev less : (x y : ℕ) → Bool
 less x y = lt (of_bits binary64 x) (of_bits binary64 y)
 
 mod _ where
-  unfolding whole_val
+  unfolding whole_val on_lane
   greatest : Gives (by_floats Float.F64 (kept greater)) (Whole.Floats FloatLaneOp.Max Float.F64)
   greatest = float_lane_law FloatLaneOp.Max (kept greater) Float.F64 (λ _ _. refl)
   least : Gives (by_floats Float.F64 (kept less)) (Whole.Floats FloatLaneOp.Min Float.F64)

@@ -20,12 +20,12 @@ from Rattle.arm64_performs.specs.Lemmas.Sites use Site, Sound, are_ours, goes, r
 from Rattle.arm64_performs.specs.Lemmas.Stepping use stands
 from Rattle.arm64_processor.specs.Chip use arm64_chip, cpu_of, machine_of
 from Rattle.arm64_theory.specs.Lemmas.FloatValues use chooses_word, limit, limit_is
-from Rattle.arm64_theory.specs.Lemmas.Steps use AreWords, HasWords, and_word, no_words, then
+from Rattle.arm64_theory.specs.Lemmas.Steps use AreWords, Goes, HasWords, and_word, no_words, then
 from Rattle.assembler.specs.Encoding use three_registers
 from Rattle.assembler.specs.Follows use arrives
 from Rattle.assembler.specs.Instructions use Double, Single
 from Rattle.assembler.types use instruction-Precision as Precision
-from Rattle.assembler.specs.Machine use truncated_word
+from Rattle.assembler.specs.Machine use execute, truncated_word
 from Rattle.machine.types use Float, Reg, Size, Vreg
 from Rattle.x64.specs.Exec use exec, meaning
 from Rattle.x64.specs.Floats use to_int
@@ -42,6 +42,7 @@ from RattleLemmas.Processor use at, set_gpr
 from RattleLemmas.Widths use bits, w64, width_of
 from RattleLists.Cases use by_test, guarded, same_some
 from RattleX86Floats.Results use truncate_value
+from native.Bool use eqb
 from native.List use length
 from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌∷◌
