@@ -181,9 +181,9 @@ pub record Returns (service : Service) (before : Registers) (result : ℤ) (afte
   pub keeps_doubles :
       (number : ℕ) → 8 ≤ number → number < 16 → after.q number % 2 ^ 64 ≡ before.q number % 2 ^ 64
 
--- `BRK #1`. The other trap, a word of zeros, is `UDF #0`.
+-- `BRK #0`, the word of the runtime's overflow trap. The other trap, a word of zeros, is `UDF #0`.
 abbrev pub break_word : ℕ
-break_word = 0xD4200020
+break_word = 0xD4200000
 
 -- Where the two are that a routine calls after a failure: apart from each other and from the program.
 pub record FindsError (quiet : Quiet) (image : Image) : Type 0 where

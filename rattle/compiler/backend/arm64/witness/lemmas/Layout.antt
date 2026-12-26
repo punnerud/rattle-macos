@@ -94,9 +94,9 @@ is_own_slot slot inside =
           rw (a, b, c, d, e, f, g) (omega only between)
     ]
 
--- `BRK #1`, as the runtime has for a stack that overflows. The backend's own trap is another.
+-- `BRK #0`, as the runtime has for a stack that overflows.
 abbrev pub trap_code : Code
-trap_code = record { bytes = [ 32, 0, 32, 212 ]; relocations = [] }
+trap_code = record { bytes = [ 0, 0, 32, 212 ]; relocations = [] }
 
 pub trap_fits : FitsSlot trap_code
 trap_fits = record {
@@ -107,7 +107,7 @@ trap_fits = record {
   are_bytes = each;
 }
   where
-    each : (i : ℕ) → get_or [ 32, 0, 32, 212 ] i 0 < 256
+    each : (i : ℕ) → get_or [ 0, 0, 32, 212 ] i 0 < 256
     each zero = omega only
     each (suc zero) = omega only
     each (suc (suc zero)) = omega only

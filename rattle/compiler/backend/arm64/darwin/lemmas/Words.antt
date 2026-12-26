@@ -5,6 +5,7 @@
 
 from Prim.Native.Nat use ℕ
 from std.List use List, [], ◌∷◌
+from Rattle.runtime.specs.Named use brk
 
 -- ## The inputs
 
@@ -171,7 +172,7 @@ ask_words to_table rest = address_words to_table (
 abbrev pub place_words : (rest : List ℕ) → List ℕ
 place_words rest =
     0x34000040  -- CBZ W0, past the trap
-    ∷ 0xD4200020  -- BRK #1
+    ∷ brk
     ∷ 0x910003EC  -- MOV X12, SP
     ∷ 0xD2A00031  -- MOV X17, #65536
     ∷ 0xCB110184  -- SUB X4, X12, X17
@@ -179,7 +180,7 @@ place_words rest =
     ∷ 0xD28007ED  -- MOV X13, #63
     ∷ 0x9ACD2631  -- LSR X17, X17, X13
     ∷ 0xB4000051  -- CBZ X17, past the trap
-    ∷ 0xD4200020  -- BRK #1
+    ∷ brk
     ∷ rest
 
 -- X15 is the least that X4 may be. The thread pointer in X14 is 0, as thread locals stay in the image.
@@ -203,5 +204,5 @@ open_words to_table to_main size reserve = ask_words to_table (
       ∷ 0xF8000090  -- STUR X16, [X4]
       ∷ jump_words to_main (
           0xD61F01A0  -- BR X13
-          ∷ 0xD4200020  -- BRK #1, since `_exit` doesn't return
+          ∷ brk  -- since `_exit` doesn't return
           ∷ size ∷ 1 ∷ 0 ∷ 0 ∷ 0 ∷ reserve ∷ []))))

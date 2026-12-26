@@ -79,6 +79,10 @@ source's `main` says. Both accepted with the proof store, not from nothing.
 - **A run may stay in the start for ever**, as far as these theorems know. The original's theorem on x86-64 says more
   (`threads/src/Theorem.antt`: `FollowsSource` from the loader's state, by `Prepares`).
 - Requests are counted from `main`: the start's own `mmap` of the main stack isn't taken for the source's.
+- Until 2026-12-26 Darwin's spec named `BRK #1` as the trap of an overflow, a word that no built program holds, so no
+  built program could meet a premise that asks for it. It now names `BRK #0`, the word of the runtime's overflow routine
+  (`overflow_word` in `lemmas/System.antt`); `tests/rattle-mac/overflow_trap.py` runs a built program into it. That
+  Darwin ends a process by SIGTRAP at this word is assumed; the test is evidence, not a proof.
 - One thread only. The theorem of threads (`source_theorem`, with its premise `ClosesKeep`) isn't put on the start.
 
 | Premise | Who is to meet it | State |

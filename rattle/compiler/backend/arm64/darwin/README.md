@@ -509,7 +509,7 @@ following.
     **The words for `read` and `write` in a program with threads assume more** (`../order/lemmas/Calls.antt`): the two give -1 with
     `errno` 1 to 4095, or a count no greater than asked and below 2^63. `Replying.antt` shows that these are the answers that
     Linux's rows for the two calls allow.
-15. A word of zeros ends the process as a panic does, and `BRK #1` as an overflow does.
+15. A word of zeros ends the process as a panic does, and `BRK #0` as an overflow does: the runtime's own overflow routine holds that word.
 16. `os_sync_wait_on_address` needs macOS 14.4.
 17. `__error` gives the place of the thread's `errno` and leaves it as it is. `OSAtomicAdd32` adds to a number in memory and
     gives the sum: with 0 it only reads. Both keep what 12 says, change none of the program's memory and are outside its

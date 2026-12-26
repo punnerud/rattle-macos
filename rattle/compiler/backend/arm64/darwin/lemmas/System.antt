@@ -24,6 +24,7 @@ from Rattle.arm64_darwin.specs.Chip use
     Silent, add_symbol, adds_zero, asks_error, closes_map, darwin_chip, detaches_itself,
     error_symbol, opens_map, place_of, silent_symbol, tells_id, tells_self, tells_task
 from Rattle.arm64_darwin.specs.MachO use Name
+from Rattle.runtime.specs.Named use brk
 from Rattle.arm64_darwin.specs.System use
     Call, IsDarwin, Returns, argument, break_word, exits, gives_way, maps_pages, reads_file,
     reads_nothing, service_for, sets_action, symbol_of, unmaps_pages, waits_on, wakes_all,
@@ -64,6 +65,10 @@ pub record AreOutside (address_of : Name → ℕ) (image : Image) : Type 0 where
 pub traps : (decode 0 ≡ none) × (decode break_word ≡ none)
 unfolding decode Arm64.Decode.decode_more Arm64.Richer.decode_richer
 traps = (refl, refl)
+
+-- The word that Darwin is assumed to end as an overflow is the one that the runtime's overflow routine holds.
+pub overflow_word : break_word ≡ brk
+overflow_word = refl
 
 abbrev pub is_byte : Option ℕ → ℕ → Bool
 is_byte none _ = false
