@@ -50,6 +50,9 @@ is proved for one thread, under premises that no theorem about a built program m
 is to meet each. That the runtime's `report` is the 37 words that are proved (`NamedReport.antt`), and the one call
 that the link fills in, is shown (`report_agrees`, `report_code` and `has_report` of `NamedWords.antt`), as for a call by
 name (`words_agree`, `by_name_code`, `has_named`); that the built file has them there is the link's theorem.
+The premise that no run asks for another call, for pages or for a thread (`keeps`) is met for a program that the build
+says "macOS calls covered by the theorem: yes" of (`check_covered`, `NamedCovered.antt`). The check is of every function,
+also those that `main` can't reach, so a program that links code which can start a thread or asks for pages gets "no".
 Proved, for the routines that call by name: `report` (`NamedReport.antt`), where libSystem
 answers as `IsReporting` says; `read`, `write` and `exit` whole (`NamedMoves.antt`, `NamedExit.antt` of `arm64/darwin/lemmas`), where libSystem behaves
 as `IsDarwin` says and answers as `IsAssumedBeyond` does; and a covered row's call (`NamedRows.antt`), where it behaves
