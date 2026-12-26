@@ -1072,6 +1072,16 @@ WRONG_ROUTINES = [
     ("a program that calls `exit` and gets no routine for it", "runtime", MACOS,
      "    if !wanted.has(id) {\n        return Vec::new();\n    }\n    let answer = syscalls::Answer::Int;",
      "    if wanted.has(id) {\n        return Vec::new();\n    }\n    let answer = syscalls::Answer::Int;", "exit_if_wanted"),
+    # More wrong versions of `named_calls` and `code_of` than WRONG_STEPS takes, which has one row for each function: a
+    # wanted row without a routine (`openat`, whose names differ), two rows' routines under each other's symbols, and a
+    # reference one word late.
+    ("a wanted call that is looked for by libSystem's name", "runtime", MACOS, "if wanted.has(ItemId::root(call.0)) {\n",
+     "if wanted.has(ItemId::root(call.1)) {\n", "runtime/proofs/Answers/MacObject.antt"),
+    ("two calls' routines under each other's symbols", "runtime", MACOS, "Runtime::SystemCall(ItemId::root(call.0));",
+     "Runtime::SystemCall(ItemId::root(match call.0 { \"getpid\" => \"getuid\", \"getuid\" => \"getpid\", other => other }));",
+     "runtime/proofs/Answers/MacObject.antt"),
+    ("a reference a word after its instruction", "runtime", MACOS, "Relocation::new(reference.offset, field,",
+     "Relocation::new(reference.offset.wrapping_add(4), field,", "runtime/proofs/Answers/Darwin.antt"),
     ("a start that ends in something else", "runtime", MACOS, "asm.append(&code_of(&begin::ends(), main));",
      "asm.append(&code_of(&begin::ends(), main));\n        asm.append(&crate::breakpoint());", "runtime/proofs/Answers/OwnStart.antt"),
     # The claim is about how many words the frame has. That they keep C's registers isn't said yet: M7.6.
@@ -1189,15 +1199,9 @@ WRONG_STEPS = [
      "pushed::spawn_itself(code_reserve(reserve) / 2)"),
     (MACOS, "macos_arm64-named_object", "&spawn_code(reserve), at)",
      "&spawn_code(reserve / 2), at)"),
-    # A routine for another function of libSystem than its row's, a wanted row without a routine, and two rows' routines
-    # under each other's symbols.
+    # A routine for another function of libSystem than its row's. WRONG_ROUTINES has more rows for this function.
     (MACOS, "macos_arm64-named_calls", "&syscalls::by_name(call.1, call.2), main)",
      "&syscalls::by_name(call.0, call.2), main)"),
-    (MACOS, "macos_arm64-named_calls", "if wanted.has(ItemId::root(call.0)) {\n",
-     "if wanted.has(ItemId::root(call.0)) && call.0 != \"getpid\" {\n"),
-    (MACOS, "macos_arm64-named_calls", "Runtime::SystemCall(ItemId::root(call.0));",
-     "Runtime::SystemCall(ItemId::root(match call.0 { \"getpid\" => \"getuid\", \"getuid\" => \"getpid\", other => other }));"),
-    (MACOS, "macos_arm64-code_of", "words::Field::Branch26 => Field::Branch26,", "words::Field::Branch26 => Field::AdrpAdd,"),
     # `exit` by libSystem's `exit`, which runs `atexit` handlers, and not its `_exit`.
     (MACOS, "macos_arm64-exit_if_wanted", 'syscalls::by_name("_exit", answer)', 'syscalls::by_name("exit", answer)'),
     (MACOS, "macos_arm64-report_if_wanted", "&reporting(), main)",
