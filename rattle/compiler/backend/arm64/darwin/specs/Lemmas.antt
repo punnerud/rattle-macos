@@ -162,3 +162,7 @@ pub mod Judged
 
 -- A thread at the stub of an import meets what `CallsReach` asks of `mmap`, `mprotect`, `munmap` and `pthread_create`.
 pub mod Reached
+
+-- A run has the right arguments at `mmap`, `mprotect`, `munmap` and `pthread_create`: the source's safety, had for a kernel that answers a wrong
+-- call with a claim that no sound thread makes.
+pub mod Strict
