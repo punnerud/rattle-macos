@@ -264,11 +264,11 @@ abbrev pub the_main : Symbol
 the_main = Symbol.Static 0
 
 abbrev pub start_code : Code
-start_code = the_start the_main (2 ^ 23) 0 65536
+start_code = the_start the_main (2 ^ 23) (2 ^ 28) 65536
 
 abbrev pub start_facts : AreBytes start_code.bytes × All Good start_code.relocations × length start_code.bytes ≤ 24576
       × AreInside start_code.relocations (length start_code.bytes)
-start_facts = start_tidy the_main (2 ^ 23) 0 65536
+start_facts = start_tidy the_main (2 ^ 23) (2 ^ 28) 65536
 
 pub linked_code : List ℕ
 linked_code = relocate address_in code_at start_code.relocations start_code.bytes
@@ -920,7 +920,7 @@ points_of place target d few low near keeps_page keeps_add clear page add =
 -- ## What each reference of the start finds
 
 abbrev pub the_stack : View
-the_stack = begin.maps_stack 0 (parts.reserved 65536) 128
+the_stack = begin.maps_stack (2 ^ 28) (parts.reserved 65536) 128
 
 pub found_signal : function_at (foreign_id (codes "signal")) ≡ stub_at 0
 unfolding child_id mix
@@ -1486,8 +1486,8 @@ mod _ (at : ℕ) (loaded : IsLoaded the_linked at (code_in begin.fills_pointers 
 abbrev pub the_quiet : Quiet
 the_quiet = quiet_of example_address (on_stack example_stack)
 
-pub the_is_start : IsStart [] [] the_main (2 ^ 23) 0 65536 start_code
-the_is_start = is_start the_main (2 ^ 23) 0 65536 (omega only []) (omega only [])
+pub the_is_start : IsStart [] [] the_main (2 ^ 23) (2 ^ 28) 65536 start_code
+the_is_start = is_start the_main (2 ^ 23) (2 ^ 28) 65536 (omega only []) (omega only [])
 
 mod _ (abi : Running.Abi example_chip) where
   pub far : (address : ℕ) → 2 ^ 46 ≤ address → in_code address ≡ false
@@ -1539,10 +1539,10 @@ mod _ (abi : Running.Abi example_chip) where
 
   abbrev pub the_found :
       HasFragment the_linked code_at
-        (begin.starts [] [] the_main (begin.default_of (2 ^ 23)) 0 (parts.reserved 65536) 128)
+        (begin.starts [] [] the_main (begin.default_of (2 ^ 23)) (2 ^ 28) (parts.reserved 65536) 128)
   the_found = the_is_start.meets the_linked code_at loaded_start
 
-  pub linking : IsLinked the_quiet the_main the_linked code_at start_code (2 ^ 23) 0 65536 the_is_start loaded_start
+  pub linking : IsLinked the_quiet the_main the_linked code_at start_code (2 ^ 23) (2 ^ 28) 65536 the_is_start loaded_start
       the_host.image the_process.bytes the_process.address_of
   linking = record {
     has_code = has_code;
@@ -1567,7 +1567,7 @@ mod _ (abi : Running.Abi example_chip) where
     has_trap = tail_word 56 omega;
   }
 
-  pub pointing : HasPointers the_quiet the_main the_linked code_at start_code (2 ^ 23) 0 65536 the_is_start
+  pub pointing : HasPointers the_quiet the_main the_linked code_at start_code (2 ^ 23) (2 ^ 28) 65536 the_is_start
       loaded_start the_host.image the_process.bytes the_host.is_loaded the_host.is_loaded_writable
       (in_range the_process.stack)
   pointing = record {
@@ -1600,7 +1600,7 @@ mod _ (abi : Running.Abi example_chip) where
         | false ↦ λ same _. absurd (cc only same)
       ] is refl
 
-  pub the_premises : StartPremises the_quiet the_main the_linked code_at start_code (2 ^ 23) 0 65536
+  pub the_premises : StartPremises the_quiet the_main the_linked code_at start_code (2 ^ 23) (2 ^ 28) 65536
       the_is_start loaded_start abi the_host
   the_premises = record {
     file = file_of file_bytes;
@@ -1641,6 +1641,6 @@ mod _ (abi : Running.Abi example_chip) where
     may_room = λ _ _ is. is;
     is_darwin = keeps_darwin abi the_image image_outside image_threads code_is_low;
     is_started = keeps_started abi the_image image_outside image_threads code_is_low;
-    closes_pages = closes_of_threads the_quiet the_main the_linked code_at start_code (2 ^ 23) 0 65536 the_is_start
+    closes_pages = closes_of_threads the_quiet the_main the_linked code_at start_code (2 ^ 23) (2 ^ 28) 65536 the_is_start
         loaded_start (keeps_threads abi the_image image_outside image_threads code_is_low);
   }
