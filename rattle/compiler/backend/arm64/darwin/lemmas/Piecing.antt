@@ -358,6 +358,7 @@ pub finished_tidy : {most : ℕ} {fragment : Fragment} (piece : Piece most fragm
     → AreBytes (finished (piece.next empty)).bytes
       × All Good (finished (piece.next empty)).relocations
       × length (finished (piece.next empty)).bytes ≤ most
+      × AreInside (finished (piece.next empty)).relocations (length (finished (piece.next empty)).bytes)
 finished_tidy piece short fine =
     let d = piece.next empty in
     let t = piece.tidies empty tidy_empty in
@@ -365,7 +366,8 @@ finished_tidy piece short fine =
     let valid = piece.valid empty valid_empty fine (omega only short) in
     (relocated_bytes (label_offset d.labels) 0 d.jumps d.code.bytes t.are_bytes,
       t.are_good,
-      omega only (length-relocate (label_offset d.labels) 0 d.jumps d.code.bytes valid.jumps, grown))
+      omega only (length-relocate (label_offset d.labels) 0 d.jumps d.code.bytes valid.jumps, grown),
+      rw (length-relocate (label_offset d.labels) 0 d.jumps d.code.bytes valid.jumps) valid.relocations)
 
 pub meets_of : {most : ℕ} {fragment : Fragment} (piece : Piece most fragment)
     → most < 2 ^ 27

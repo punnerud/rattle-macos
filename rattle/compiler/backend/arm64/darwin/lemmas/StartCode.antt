@@ -31,7 +31,7 @@ from RattleLanguage.Options use all
 from native.Bool use eqb
 from Rattle.runtime_words.specs.Words use AreWords
 from Rattle.arm64_darwin.specs.Lemmas.Piecing use
-    Good, Piece, binds, finished, is, jumps, labels, meets_of, nothing, places, refers, joined, number_bytes, seq, when
+    Good, Piece, binds, finished, finished_tidy, is, jumps, labels, meets_of, nothing, places, refers, joined, number_bytes, seq, when
 from Rattle.arm64_darwin.specs.Lemmas.WordCheck use around, checked
 from Rattle.object.specs.Lemmas.Relocate use length-little_endian
 from RattleIntegers.Integer use negsuc, pos
@@ -184,6 +184,14 @@ mod _ (main : Symbol) (stack tables reserve : ℕ) where
 
   pub default_fits : begin.default_of stack < 2 ^ 64
   default_fits = grind_qf
+
+  pub start_tidy : AreBytes the_start.bytes × All Good the_start.relocations × length the_start.bytes ≤ 24576
+        × AreInside the_start.relocations (length the_start.bytes)
+  unfolding replicate
+  start_tidy =
+      let is = finished_tidy start_piece (omega only []) refl in
+      let short : length the_start.bytes ≤ 24576 = grind_qf only (is.2) in
+      (is.0, is.1, short, is.3)
 
   pub is_start : room + 16384 < 2 ^ 64 → tables < 2 ^ 64
       → IsStart [] [] main stack tables reserve the_start
