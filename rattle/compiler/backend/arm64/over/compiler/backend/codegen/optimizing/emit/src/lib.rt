@@ -68,6 +68,8 @@ pub enum Declined {
     Assemble,
     /// An instruction has no words where a later one reads its flags.
     Flags,
+    /// An instruction has no words. It says which operation that is.
+    Unworded(&'static str),
 }
 
 pub fn emit(

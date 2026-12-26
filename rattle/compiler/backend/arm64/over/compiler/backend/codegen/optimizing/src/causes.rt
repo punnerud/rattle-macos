@@ -31,6 +31,13 @@ pub fn of_decline(declined: Declined, tables: &Tables) -> Cause {
     }
 }
 
+pub fn lacks_words(declined: Declined) -> bool {
+    matches!(
+        declined,
+        Declined::Optimizing(o3_pipeline::Declined::Emit(o3_emit::Declined::Unworded(_)))
+    )
+}
+
 /// For a function that was compiled. `None` if no pass left anything out.
 pub fn of_plain_code(tables: &Tables) -> Option<(Loss, Cause)> {
     if let Some(pass) = tables.passes.refused_simplified() {
@@ -186,6 +193,10 @@ fn emitting(declined: o3_emit::Declined, tables: &Tables) -> Cause {
         Declined::Scan => Cause {
             pass: "emission",
             reason: "the code writes a reserved register, or calls what has to be in line",
+        },
+        Declined::Unworded(operation) => Cause {
+            pass: "assembly",
+            reason: operation,
         },
         Declined::Assemble => Cause {
             pass: "assembly",

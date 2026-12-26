@@ -31,6 +31,11 @@ pub fn of_decline(declined: Declined, tables: &Tables) -> Cause {
     }
 }
 
+/// x86-64 has bytes for every instruction.
+pub fn lacks_words(_declined: Declined) -> bool {
+    false
+}
+
 /// For a function that was compiled. `None` if no pass left anything out.
 pub fn of_plain_code(tables: &Tables) -> Option<(Loss, Cause)> {
     if let Some(pass) = tables.passes.refused_simplified() {

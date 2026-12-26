@@ -133,10 +133,24 @@ impl ProvedBackend for Optimizing {
         layouts: &'a Layouts<'a>,
         signatures: &'a Signatures<'a>,
     ) -> Option<Compiled> {
-        match self.worker.compile(id, function, layouts, signatures) {
+        let mut without_words = None;
+        let mut outcome = self.worker.compile(id, function, layouts, signatures);
+        if let Err(declined) = outcome {
+            let cause = self.worker.cause_of(declined);
+            if self.worker.lacks_words(declined) {
+                let scalar = self.worker.compile_without_vectors(id, function, layouts, signatures);
+                if scalar.is_ok() {
+                    without_words = Some(cause);
+                    outcome = scalar;
+                }
+            }
+        }
+        match outcome {
             Ok(compiled) => {
                 self.report.optimized = self.report.optimized.saturating_add(1);
-                if let Some((loss, cause)) = self.worker.unsimplified() {
+                if let Some(cause) = without_words {
+                    self.report.add(id, Loss::PartlySimplified, cause);
+                } else if let Some((loss, cause)) = self.worker.unsimplified() {
                     self.report.add(id, loss, cause);
                 }
                 let spilled = self.worker.spilled() as usize;

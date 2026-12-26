@@ -118,12 +118,37 @@ fn refusal(lines: &[Line], before: &[Flags]) -> Declined
                 // With no flag read it has words, so it is the flags that stop it.
                 return match try_encode(false, &inst, &mut bytes, 0) {
                     Some(_) => Declined::Flags,
-                    None => Declined::Assemble,
+                    None => Declined::Unworded(operation_of(&inst)),
                 };
             }
         }
     }
     Declined::Assemble
+}
+
+/// For the note.
+fn operation_of(inst: &Inst) -> &'static str {
+    match inst {
+        Inst::Op { op, .. } => match op {
+            x64::Op::FloatToInt { .. } => "no words for a float to integer conversion",
+            x64::Op::FloatArith { .. } => "no words for a float operation",
+            x64::Op::Vector { by: x64::Whole::Floats { op: x64::FloatLaneOp::Add | x64::FloatLaneOp::Sub | x64::FloatLaneOp::Mul | x64::FloatLaneOp::Div, .. }, .. } => "no words for vector float arithmetic",
+            x64::Op::Vector { by: x64::Whole::Floats { op: x64::FloatLaneOp::Eq | x64::FloatLaneOp::Lt | x64::FloatLaneOp::Le | x64::FloatLaneOp::Ne, .. }, .. } => "no words for vector float comparison",
+            x64::Op::Vector { by: x64::Whole::Floats { op: x64::FloatLaneOp::Min, .. }, .. } => "no words for vector float min",
+            x64::Op::Vector { by: x64::Whole::Floats { op: x64::FloatLaneOp::Max, .. }, .. } => "no words for vector float max",
+            x64::Op::Vector { by: x64::Whole::Floats { op: x64::FloatLaneOp::Of { .. }, .. }, .. } => "no words for vector float square root or rounding",
+            x64::Op::Vector { by: x64::Whole::Packed { .. }, .. } => "no words for a packed vector operation",
+            x64::Op::Vector { by: x64::Whole::Align { .. }, .. } => "no words for a vector byte shift (palignr)",
+            x64::Op::Vector { by: x64::Whole::ShiftBy { .. } | x64::Whole::ShiftAll { .. }, .. } => "no words for a vector shift by a register",
+            x64::Op::Vector { by: x64::Whole::Lanes { .. } | x64::Whole::Spread { .. }, .. } => "no words for a vector integer operation",
+            x64::Op::MixLanes { .. } => "no words for a fused vector operation",
+            x64::Op::Pshufd { .. } => "no words for a vector shuffle",
+            x64::Op::Wide { .. } => "no words for a multiplication or division",
+            _ => "no words for one of its instructions",
+        },
+        Inst::Sync { .. } => "no words for an atomic operation",
+        _ => "no words for one of its instructions",
+    }
 }
 
 fn plan(lines: &[Line], labels: usize, before: &[Flags], bytes: &mut [u8]) -> Option<Plan>

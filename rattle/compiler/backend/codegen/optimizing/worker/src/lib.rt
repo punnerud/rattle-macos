@@ -112,6 +112,35 @@ impl Worker {
         )
     }
 
+    /// `compile` with the vectorizer off. ARM64 has no words for some of the operations that it makes.
+    pub fn compile_without_vectors<'a, level l>(
+        &mut self,
+        id: ItemId,
+        function: &'a Function<'a>,
+        layouts: &'a Layouts<'a>,
+        signatures: &'a Signatures<'a>,
+    ) -> Result<Compiled, Declined>
+    where
+        l >= 1,
+        logic l
+        ensures has_shapes { IfOk result λ _. MayLower function.now layouts.now }
+        ensures has_bytes { IfOk result λ it. 0 < length it.code.bytes }
+        ensures is_compiled {
+            IfOk result λ it. IsCompiled id function.now layouts.now signatures.now it.code it.slots
+        }
+    {
+        let kept = self.options;
+        self.options.vectorizes = false;
+        let compiled = self.compile(id, function, layouts, signatures);
+        self.options = kept;
+        compiled
+    }
+
+    /// Whether the function was declined for an instruction that has no words.
+    pub fn lacks_words(&self, declined: Declined) -> bool {
+        causes::lacks_words(declined)
+    }
+
     /// Why `compile` has just declined a function.
     pub fn cause_of(&self, declined: Declined) -> Cause {
         causes::of_decline(declined, &self.tables)
