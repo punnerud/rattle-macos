@@ -1,0 +1,185 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- **The addresses that the linker writes into the start.** The start's loaded text is its words with each reference
+-- filled in, so the `adrp` and `add` of an address are there to be read. `locals_end` and `settings` of
+-- `Joining.IsLinked` are proved here from the start's fragment; the linker's theorem isn't asked for more.
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌%◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌, bit_and, bit_or
+from Rattle.arm64_darwin.specs.Lemmas.Asking use Points
+from Rattle.arm64_darwin.specs.Lemmas.Masks use low_is_set, page_is_set
+from Rattle.arm64_darwin.specs.Lemmas.SpawnCode use low_word, page_word, points_at
+from Rattle.arm64_darwin.specs.Lemmas.Tying use Clear, bytes_of_is, keeps_apart, size_of_words
+from Rattle.arm64_theory.specs.Chip use HasWord
+from Rattle.arm64_theory.specs.Lemmas.Steps use HasWords, and_word, has_words, no_words, then
+from Rattle.assembler.specs.Encoding use code_bytes
+from Rattle.assembler.specs.Follows use HasCode
+from Rattle.assembler.specs.Lemmas.Appends use code_bytes-append, split_text
+from Rattle.assembler.specs.Loaded use Detours, HasText, IsLoaded, Linked, routed, through
+from Rattle.object.specs.Code use
+    Code, fill, little_endian, overwrite, pages, relocate, set_bits, word_at as read_at
+from Rattle.object.specs.Lemmas.Relocate use fill-after, fill-append, length-fill
+from Rattle.object.types use AdrpAdd, relocation-Field as Field, relocation-Relocation as Relocation, symbol-Symbol as Symbol
+from Rattle.runtime.specs.Written use bytes_of
+from RattleFunction.Processor use Image
+from RattleLemmas.Digits use read_le
+from native.List use length
+from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
+from std.Option use Option, none, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+-- `adrp x9` and `add x9, x9, #0`, as the start has them before the linker fills them in.
+abbrev pub blank_address : List ℕ
+blank_address = [ 0x90000009, 0x91000129 ]
+
+-- What the linker makes of the two.
+abbrev pub filled_address : (place target : ℕ) → List ℕ
+filled_address place target =
+    [ page_word 9 (pages place target), low_word 9 (target % 4096) ]
+
+filled_raw : (place target : ℕ)
+    → fill AdrpAdd 0 place target (code_bytes blank_address)
+      ≡ code_bytes
+        [ bit_or (bit_and (0x90000000 + 9) 0x9F00001F)
+            (bit_and (pages place target % 4 * 2 ^ 29 + pages place target / 4 % 2 ^ 19 * 32) 0x60FFFFE0),
+          bit_or (bit_and 0x91000129 0xFFC003FF) (bit_and (target % 4096 * 2 ^ 10) 0x3FFC00) ]
+unfolding code_bytes little_endian overwrite read_le set_bits read_at
+filled_raw _ _ = refl
+
+pub filled_two : (place target : ℕ)
+    → fill AdrpAdd 0 place target (code_bytes blank_address)
+      ≡ code_bytes (filled_address place target)
+filled_two place target =
+    let count = pages place target in
+    let number = target % 4096 in
+    let first = page_is_set 9 (count % 4) (count / 4 % 2 ^ 19) (omega only, omega only, omega only) refl in
+    let second = low_is_set 0x91000129 number (omega only) refl (omega only, omega only) in
+    let other : 0x91000129 + number * 2 ^ 10 ≡ low_word 9 number = omega only in
+    filled_raw place target
+    ∙ rw (first, second ∙ other) refl
+
+-- A detour changes nothing of an address.
+same_field : (gap : Option ℕ) → through gap AdrpAdd ≡ AdrpAdd
+same_field none = refl
+same_field (some _) = refl
+
+mod _ (address : Symbol → ℕ) (detours : Detours) (base : ℕ) where
+  in_turn : (before after : List (Relocation Symbol)) (bytes : List ℕ)
+      → relocate address base (map (routed detours base) (before ++ after)) bytes
+        ≡ relocate address base (map (routed detours base) after)
+          (relocate address base (map (routed detours base) before) bytes)
+  in_turn [] _ _ = refl
+  in_turn (first ∷ rest) after bytes =
+      in_turn rest after
+        (fill (through (detours (base + first.offset)) first.field) first.offset (base + first.offset)
+          (address first.target) bytes)
+
+-- Two words that are the filled `adrp` and `add` of `goal` point there.
+pointed : {image : Image} (place goal : ℕ)
+    → place < 2 ^ 47
+    → goal < 2 ^ 47
+    → (place < goal + 2 ^ 31) × (goal < place + 2 ^ 31)
+    → HasWords image place (filled_address place goal)
+    → Points image place 9 goal
+pointed {image} place goal place_low goal_low near (then has_page (then has_add _)) =
+    let whole_place : 0 + place ≡ place = omega only in
+    let whole_goal : 0 + goal ≡ goal = omega only in
+    subst (λ (p : ℕ). Points image p 9 goal) whole_place
+      (subst (λ (g : ℕ). Points image (0 + place) 9 g) whole_goal
+        (points_at 0 place 9 goal (omega only) (omega only)
+          (omega only (place_low), omega only (goal_low)) near
+          (subst⁻¹ (λ (p : ℕ). HasWord image p (page_word 9 (pages place goal))) whole_place has_page)
+          (subst⁻¹ (λ (p : ℕ). HasWord image (p + 4) (low_word 9 (goal % 4096))) whole_place has_add)))
+
+mod _ {image : Image} {linked : Linked} {base : ℕ} {code : Code}
+    (has_code : HasCode image linked) (loaded : IsLoaded linked base code) where
+  -- The words of an address in a loaded routine, wherever its other relocations are calls and addresses away from them.
+  pub points_to : (front back : List ℕ) (target : Symbol) (before after : List (Relocation Symbol))
+      → code.bytes ≡ bytes_of (front ++ blank_address ++ back)
+      → code.relocations
+        ≡ before
+          ++ (record { offset = 4 * length front; field = AdrpAdd; target = target } ∷ after)
+      → Clear (4 * length front) (4 * length front + 8) before
+      → Clear (4 * length front) (4 * length front + 8) after
+      → base + 4 * length front < 2 ^ 47
+      → (base + 4 * length front < linked.address target + 2 ^ 31)
+        × (linked.address target < base + 4 * length front + 2 ^ 31)
+      → Points image (base + 4 * length front) 9 (linked.address target)
+  points_to front back target before after is same clear_before clear_after place_low near =
+      let first = code_bytes front in
+      let middle = code_bytes blank_address in
+      let last = code_bytes back in
+      let front_size = size_of_words front in
+      let two : length middle ≡ 8 = size_of_words blank_address in
+      let parts : code.bytes ≡ first ++ middle ++ last =
+        is ∙ bytes_of_is (front ++ blank_address ++ back)
+        ∙ code_bytes-append (front ++ blank_address) back
+        ∙ ap (λ (more : List ℕ). more ++ last) (code_bytes-append front blank_address) in
+      let one = keeps_apart linked.address loaded.detours base before first middle last
+            (subst⁻¹ (λ (n : ℕ). Clear n (n + length middle) before) front_size
+              (subst⁻¹ (λ (n : ℕ). Clear (4 * length front) (4 * length front + n) before) two
+                clear_before)) in
+      let new_first = one.0 in
+      let new_last = one.1 in
+      let new_size : length new_first ≡ 4 * length front = one.2 ∙ front_size in
+      let place = base + 4 * length front in
+      let goal = linked.address target in
+      let filled = fill AdrpAdd 0 place goal middle in
+      let filled_is : filled ≡ code_bytes (filled_address place goal) = filled_two place goal in
+      let eight : length filled ≡ 8 =
+        ap length filled_is ∙ size_of_words (filled_address place goal) in
+      let there : fill (through (loaded.detours (base + 4 * length front)) AdrpAdd) (4 * length front)
+              place goal (new_first ++ middle ++ new_last)
+            ≡ new_first ++ filled ++ new_last =
+        ap (λ (field : Field). fill field (4 * length front) place goal (new_first ++ middle ++ new_last))
+          (same_field (loaded.detours (base + 4 * length front)))
+        ∙ ap (λ (bytes : List ℕ). fill AdrpAdd (4 * length front) place goal bytes)
+          (append_assoc new_first middle new_last)
+        ∙ ap (λ (offset : ℕ). fill AdrpAdd offset place goal (new_first ++ (middle ++ new_last)))
+          {x = 4 * length front} {y = length new_first + 0} (omega only (new_size))
+        ∙ fill-after 0 place goal (middle ++ new_last) AdrpAdd new_first
+        ∙ ap (λ (bytes : List ℕ). new_first ++ bytes)
+          (fill-append 0 place goal middle AdrpAdd new_last (omega only two))
+        ∙ sym (append_assoc new_first filled new_last) in
+      let kept = keeps_apart linked.address loaded.detours base after new_first filled new_last
+            (subst⁻¹ (λ (n : ℕ). Clear n (n + length filled) after) new_size
+              (subst⁻¹ (λ (n : ℕ). Clear (4 * length front) (4 * length front + n) after) eight
+                clear_after)) in
+      let outer = kept.0 in
+      let tail = kept.1 in
+      let outer_size : length outer ≡ 4 * length front = kept.2 ∙ new_size in
+      let whole : relocate linked.address base (map (routed loaded.detours base) code.relocations)
+              code.bytes
+            ≡ outer ++ filled ++ tail =
+        ap (λ (all : List (Relocation Symbol)).
+            relocate linked.address base (map (routed loaded.detours base) all) code.bytes)
+          same
+        ∙ in_turn linked.address loaded.detours base before
+          (record { offset = 4 * length front; field = AdrpAdd; target = target } ∷ after)
+          code.bytes
+        ∙ ap (λ (bytes : List ℕ).
+              relocate linked.address base
+                (map (routed loaded.detours base)
+                  (record { offset = 4 * length front; field = AdrpAdd; target = target } ∷ after))
+                bytes)
+          (ap (λ (bytes : List ℕ).
+              relocate linked.address base (map (routed loaded.detours base) before) bytes)
+            parts
+          ∙ one.3)
+        ∙ ap (λ (bytes : List ℕ).
+              relocate linked.address base (map (routed loaded.detours base) after) bytes)
+          there
+        ∙ kept.3 in
+      let text : HasText linked.text base (outer ++ filled ++ tail) =
+        subst (HasText linked.text base) whole loaded.has_text in
+      let at = (split_text outer filled (split_text (outer ++ filled) tail text).0).1 in
+      let moved : base + length outer ≡ place = omega only outer_size in
+      let found : HasText linked.text place (code_bytes (filled_address place goal)) =
+        subst (λ (bytes : List ℕ). HasText linked.text place bytes) filled_is
+          (subst (λ (where_ : ℕ). HasText linked.text where_ filled) moved at) in
+      let fit_page : page_word 9 (pages place goal) < 2 ^ 32 = omega only in
+      let fit_add : low_word 9 (goal % 4096) < 2 ^ 32 = omega only in
+      let words = has_words image linked (filled_address place goal) place has_code found
+            (and_word fit_page (and_word fit_add no_words)) in
+      let goal_low : goal < 2 ^ 47 =
+        omega only ((linked.has_symbol target).1, linked.in_user_space) in
+      pointed (place) goal (omega only (place_low)) (omega only (goal_low)) near words
