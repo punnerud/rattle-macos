@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self'; connect-src 'self'; style-src 'self'; img-src data:">
+<title>Rattle programs in your browser (experimental, not verified)</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="module" src="app.js"></script>
+</head>
+<body>
+<header>
+<h1>Rattle programs in your browser</h1>
+<p>Rattle is a Rust-like language with proofs. <a href="https://github.com/punnerud/rattle-mpe">Rattle MPE</a> is a port of it to macOS. It has an experimental command that builds a program as WebAssembly. The programs below were built with it.</p>
+<div class="warning">
+<p><strong>Experimental, not verified.</strong> Nothing here says that a module does what its source says.</p>
+<p>There are no threads and no sockets. You can't compile your own code on this page.</p>
+</div>
+<p>How the command works: <a href="https://github.com/punnerud/rattle-mpe/blob/main/rattle/tools/rattle-wasm/README.md">the rattle-wasm README</a>.</p>
+<noscript><p><strong>You need JavaScript to run the programs.</strong></p></noscript>
+</header>
+<main>
+{{EXAMPLES}}
+<section class="card" id="selftest" aria-labelledby="selftest-title">
+<h2 id="selftest-title">Self-test</h2>
+<p>This runs {{INCLUDED}} of the {{TOTAL}} program tests in your browser. It compares each status and output with what the test declares.</p>
+<p>{{LEFT_OUT}}</p>
+<button type="button" class="run" disabled>Run all tests</button>
+<button type="button" class="stop" disabled>Stop</button>
+<progress value="0" max="1" hidden aria-label="Tests run"></progress>
+<p class="status" role="status"></p>
+<ul id="failures"></ul>
+</section>
+</main>
+<footer>
+<p>The generator and the files that run a module are those of <a href="https://github.com/raysaeed/RattleForge">RattleForge</a> (<code>tools/rattle-wasm</code>, commit <code>c0fd74f</code>), which has them from <a href="https://github.com/mikamika06/rattle-wasm">mikamika06/rattle-wasm</a>. The reuse of freed memory is by <a href="https://github.com/midagedev">midagedev</a>. Apache-2.0.</p>
+<p>Licence and notices: <a href="licenses/LICENSE.txt">licence</a>, <a href="licenses/NOTICE.txt">notice of Rattle MPE</a>, <a href="licenses/rattle-wasm-NOTICE.txt">notice of rattle-wasm</a>, <a href="licenses/RATTLEFORGE-CHANGES.md">RattleForge's changes</a>, <a href="licenses/rattle-wasm-changes.md">changes made for Rattle MPE</a>.</p>
+</footer>
+</body>
+</html>
