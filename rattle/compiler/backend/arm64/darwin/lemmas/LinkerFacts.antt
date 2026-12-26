@@ -7,37 +7,42 @@
 from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌%◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌, bit_and, bit_or
 from Rattle.arm64_darwin.specs.Chip use Quiet
 from Rattle.arm64_darwin.specs.Lemmas.Asking use Points
-from Rattle.arm64_darwin.specs.Lemmas.Joining use found, stack_at
-from Rattle.arm64_darwin.specs.Lemmas.Linked use linked_base, linked_image, linked_ram
+from Rattle.arm64_darwin.specs.Lemmas.Joining use found, stack_at, HasPointers, pointing_at
+from Rattle.arm64_darwin.specs.Lemmas.Linked use linked_base, linked_image, linked_ram, small_locals
 from Rattle.arm64_darwin.specs.Dyld use IsLoaded as IsProcess, Process
 from Rattle.arm64_darwin.specs.Lemmas.Image use HasSmallLocals
-from Rattle.object.specs.Code use has_near
+from Rattle.object.specs.Code use
+    has_near, Code, fill, little_endian, overwrite, pages, relocate, set_bits, word_at as read_at
 from Rattle.link.specs.Types.SectionSizes use Sizes
 from Rattle.link.specs.Internal.Layout use address_in
 from Rattle.link.specs.Lemmas.References use has_near-item
 from Rattle.link.specs.Lemmas.Addresses use address_in-last
 from Rattle.link.specs.Internal.Sections use in_pages, locals_end as sizes_end, padded_total
 from Rattle.limits.specs.TheConstants use MAX_OFFSET
-from Rattle.arm64_darwin.specs.Lemmas.Linked use small_locals
 from Rattle.arm64_darwin.specs.Lemmas.Loads use is_loaded, process_at
 from Rattle.arm64_darwin.specs.MachO use File, page
-from Rattle.link.specs.Link use is_code
-from Rattle.object.specs.Contents use pointers_of, relocations_of
+from Rattle.link.specs.Link use is_code, definitions_of
+from Rattle.object.specs.Contents use pointers_of, relocations_of, size_of
 from Rattle.object.specs.Types.Contents use Contents
-from Rattle.object.types use contents-Contents as Kinds
-from Rattle.runtime_theory.specs.Items use all_entries, text_range
-from Rattle.runtime_theory.specs.Lemmas.Memory.Items use Mapped, has_no_pointer
-from Rattle.runtime_theory.specs.Starting use filled_in
+from Rattle.object.types use
+    contents-Contents as Kinds, AdrpAdd, relocation-Field as Field,
+    relocation-Relocation as Relocation, symbol-Marker as Markers, symbol-Runtime as Runtimes,
+    symbol-Symbol as Symbol
+from Rattle.runtime_theory.specs.Items use
+    all_entries, text_range, is_present, linked_of, pointers_range,
+    settings_range
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
+    Mapped, has_no_pointer, Owns, bounds_range, may_be_written, has_entries, item_is_inside, owns_bounds, owns_settings,
+    same_owner
+from Rattle.runtime_theory.specs.Starting use filled_in, Entry
 from RattleLists.Cases use by_test
-from RattleLanguage.Bytes use in_range
+from RattleLanguage.Bytes use in_range, Range, range
 from Rattle.arm64_darwin.specs.Writing use file_of, first_address
 from Rattle.base.specs.Text use Bytes
-from Rattle.link.specs.Link use definitions_of
 from Rattle.link.specs.Memory use initial_bytes, pointer_entries
 from Rattle.link.specs.Placement use start_of_item
 from Rattle.macho_image.specs.Image use IsLinked
 from Rattle.macho_image.specs.Writing use Name
-from Rattle.object.specs.Contents use size_of
 from Rattle.object.specs.Object use Definition, Object
 from Rattle.runtime_theory.specs.Fitting use Spans
 from Rattle.runtime_theory.specs.Lemmas.Memory.Lists use IsIn, get_or-zeros
@@ -49,16 +54,10 @@ from Rattle.arm64_darwin.specs.Lemmas.Tying use Clear, bytes_of_is, keeps_apart,
 from Rattle.arm64_theory.specs.Chip use HasWord
 from Rattle.arm64_theory.specs.Lemmas.Steps use HasWords, and_word, has_words, no_words, then
 from Rattle.assembler.specs.Encoding use code_bytes
-from Rattle.assembler.specs.Follows use HasCode
+from Rattle.assembler.specs.Follows use HasCode, AllPass
 from Rattle.assembler.specs.Lemmas.Appends use code_bytes-append, split_text
 from Rattle.assembler.specs.Loaded use Detours, HasText, IsLoaded, Linked, routed, through
-from Rattle.object.specs.Code use
-    Code, fill, little_endian, overwrite, pages, relocate, set_bits, word_at as read_at
 from Rattle.object.specs.Lemmas.Relocate use fill-after, fill-append, length-fill
-from Rattle.object.types use
-    AdrpAdd, relocation-Field as Field,
-    relocation-Relocation as Relocation, symbol-Marker as Markers, symbol-Runtime as Runtimes,
-    symbol-Symbol as Symbol
 use Rattle.runtime.specs.Begin as begin
 use Rattle.runtime.specs.Darwin as parts
 from Rattle.runtime.specs.Made use IsStart
@@ -66,40 +65,85 @@ from Rattle.runtime.specs.Written use bytes_of, code_in
 from RattleFunction.Processor use Image
 from RattleLemmas.Digits use read_le
 from native.List use drop, get_or, length, length-append, replicate, take
-from std.Bool use true
+from Rattle.runtime.specs.Inputs use bounds_symbol
+from Rattle.runtime_theory.specs.Lemmas.Start use IsListed
+from std.Bool use true, false, Bool, ◌||◌
 from std.Logic use inl, inr
 from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
 from std.Option use Option, none, some
+from RattleLanguage.Options use is_some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
 -- `adrp x9` and `add x9, x9, #0`, as the start has them before the linker fills them in.
-abbrev pub blank_address : List ℕ
-blank_address = [ 0x90000009, 0x91000129 ]
+abbrev pub blank_address : (d : ℕ) → List ℕ
+blank_address d = [ 0x90000000 + d, 0x91000000 + 33 * d ]
 
 -- What the linker makes of the two.
-abbrev pub filled_address : (place target : ℕ) → List ℕ
-filled_address place target =
-    [ page_word 9 (pages place target), low_word 9 (target % 4096) ]
+abbrev pub filled_address : (d place target : ℕ) → List ℕ
+filled_address d place target =
+    [ page_word d (pages place target), low_word d (target % 4096) ]
 
-filled_raw : (place target : ℕ)
-    → fill AdrpAdd 0 place target (code_bytes blank_address)
+-- The linker fills them in. The start names registers 9, 10 and 11.
+abbrev pub Fills : ℕ → Type 0
+Fills d = (place target : ℕ)
+    → fill AdrpAdd 0 place target (code_bytes (blank_address d))
+      ≡ code_bytes (filled_address d place target)
+
+filled_raw9 : (place target : ℕ)
+    → fill AdrpAdd 0 place target (code_bytes (blank_address 9))
       ≡ code_bytes
         [ bit_or (bit_and (0x90000000 + 9) 0x9F00001F)
             (bit_and (pages place target % 4 * 2 ^ 29 + pages place target / 4 % 2 ^ 19 * 32) 0x60FFFFE0),
           bit_or (bit_and 0x91000129 0xFFC003FF) (bit_and (target % 4096 * 2 ^ 10) 0x3FFC00) ]
 unfolding code_bytes little_endian overwrite read_le set_bits read_at
-filled_raw _ _ = refl
+filled_raw9 _ _ = refl
 
-pub filled_two : (place target : ℕ)
-    → fill AdrpAdd 0 place target (code_bytes blank_address)
-      ≡ code_bytes (filled_address place target)
-filled_two place target =
+pub filled_two9 : Fills 9
+filled_two9 place target =
     let count = pages place target in
     let number = target % 4096 in
     let first = page_is_set 9 (count % 4) (count / 4 % 2 ^ 19) (omega only, omega only, omega only) refl in
     let second = low_is_set 0x91000129 number (omega only) refl (omega only, omega only) in
     let other : 0x91000129 + number * 2 ^ 10 ≡ low_word 9 number = omega only in
-    filled_raw place target
+    filled_raw9 place target
+    ∙ rw (first, second ∙ other) refl
+
+filled_raw10 : (place target : ℕ)
+    → fill AdrpAdd 0 place target (code_bytes (blank_address 10))
+      ≡ code_bytes
+        [ bit_or (bit_and (0x90000000 + 10) 0x9F00001F)
+            (bit_and (pages place target % 4 * 2 ^ 29 + pages place target / 4 % 2 ^ 19 * 32) 0x60FFFFE0),
+          bit_or (bit_and 0x9100014a 0xFFC003FF) (bit_and (target % 4096 * 2 ^ 10) 0x3FFC00) ]
+unfolding code_bytes little_endian overwrite read_le set_bits read_at
+filled_raw10 _ _ = refl
+
+pub filled_two10 : Fills 10
+filled_two10 place target =
+    let count = pages place target in
+    let number = target % 4096 in
+    let first = page_is_set 10 (count % 4) (count / 4 % 2 ^ 19) (omega only, omega only, omega only) refl in
+    let second = low_is_set 0x9100014a number (omega only) refl (omega only, omega only) in
+    let other : 0x9100014a + number * 2 ^ 10 ≡ low_word 10 number = omega only in
+    filled_raw10 place target
+    ∙ rw (first, second ∙ other) refl
+
+filled_raw11 : (place target : ℕ)
+    → fill AdrpAdd 0 place target (code_bytes (blank_address 11))
+      ≡ code_bytes
+        [ bit_or (bit_and (0x90000000 + 11) 0x9F00001F)
+            (bit_and (pages place target % 4 * 2 ^ 29 + pages place target / 4 % 2 ^ 19 * 32) 0x60FFFFE0),
+          bit_or (bit_and 0x9100016b 0xFFC003FF) (bit_and (target % 4096 * 2 ^ 10) 0x3FFC00) ]
+unfolding code_bytes little_endian overwrite read_le set_bits read_at
+filled_raw11 _ _ = refl
+
+pub filled_two11 : Fills 11
+filled_two11 place target =
+    let count = pages place target in
+    let number = target % 4096 in
+    let first = page_is_set 11 (count % 4) (count / 4 % 2 ^ 19) (omega only, omega only, omega only) refl in
+    let second = low_is_set 0x9100016b number (omega only) refl (omega only, omega only) in
+    let other : 0x9100016b + number * 2 ^ 10 ≡ low_word 11 number = omega only in
+    filled_raw11 place target
     ∙ rw (first, second ∙ other) refl
 
 -- A detour changes nothing of an address.
@@ -119,27 +163,28 @@ mod _ (address : Symbol → ℕ) (detours : Detours) (base : ℕ) where
           (address first.target) bytes)
 
 -- Two words that are the filled `adrp` and `add` of `goal` point there.
-pointed : {image : Image} (place goal : ℕ)
+pointed : {image : Image} (d place goal : ℕ)
+    → d < 31
     → place < 2 ^ 47
     → goal < 2 ^ 47
     → (place < goal + 2 ^ 31) × (goal < place + 2 ^ 31)
-    → HasWords image place (filled_address place goal)
-    → Points image place 9 goal
-pointed {image} place goal place_low goal_low near (then has_page (then has_add _)) =
+    → HasWords image place (filled_address d place goal)
+    → Points image place d goal
+pointed {image} d place goal few place_low goal_low near (then has_page (then has_add _)) =
     let whole_place : 0 + place ≡ place = omega only in
     let whole_goal : 0 + goal ≡ goal = omega only in
-    subst (λ (p : ℕ). Points image p 9 goal) whole_place
-      (subst (λ (g : ℕ). Points image (0 + place) 9 g) whole_goal
-        (points_at 0 place 9 goal (omega only) (omega only)
+    subst (λ (p : ℕ). Points image p d goal) whole_place
+      (subst (λ (g : ℕ). Points image (0 + place) d g) whole_goal
+        (points_at 0 place d goal (omega only) few
           (omega only (place_low), omega only (goal_low)) near
-          (subst⁻¹ (λ (p : ℕ). HasWord image p (page_word 9 (pages place goal))) whole_place has_page)
-          (subst⁻¹ (λ (p : ℕ). HasWord image (p + 4) (low_word 9 (goal % 4096))) whole_place has_add)))
+          (subst⁻¹ (λ (p : ℕ). HasWord image p (page_word d (pages place goal))) whole_place has_page)
+          (subst⁻¹ (λ (p : ℕ). HasWord image (p + 4) (low_word d (goal % 4096))) whole_place has_add)))
 
 mod _ {image : Image} {linked : Linked} {base : ℕ} {code : Code}
     (has_code : HasCode image linked) (loaded : IsLoaded linked base code) where
   -- The words of an address in a loaded routine, wherever its other relocations are calls and addresses away from them.
-  pub points_to : (front back : List ℕ) (target : Symbol) (before after : List (Relocation Symbol))
-      → code.bytes ≡ bytes_of (front ++ blank_address ++ back)
+  pub points_to : (d : ℕ) → d < 31 → Fills d → (front back : List ℕ) (target : Symbol) (before after : List (Relocation Symbol))
+      → code.bytes ≡ bytes_of (front ++ blank_address d ++ back)
       → code.relocations
         ≡ before
           ++ (record { offset = 4 * length front; field = AdrpAdd; target = target } ∷ after)
@@ -148,17 +193,17 @@ mod _ {image : Image} {linked : Linked} {base : ℕ} {code : Code}
       → base + 4 * length front < 2 ^ 47
       → (base + 4 * length front < linked.address target + 2 ^ 31)
         × (linked.address target < base + 4 * length front + 2 ^ 31)
-      → Points image (base + 4 * length front) 9 (linked.address target)
-  points_to front back target before after is same clear_before clear_after place_low near =
+      → Points image (base + 4 * length front) d (linked.address target)
+  points_to d few two_words front back target before after is same clear_before clear_after place_low near =
       let first = code_bytes front in
-      let middle = code_bytes blank_address in
+      let middle = code_bytes (blank_address d) in
       let last = code_bytes back in
       let front_size = size_of_words front in
-      let two : length middle ≡ 8 = size_of_words blank_address in
+      let two : length middle ≡ 8 = size_of_words (blank_address d) in
       let parts : code.bytes ≡ first ++ middle ++ last =
-        is ∙ bytes_of_is (front ++ blank_address ++ back)
-        ∙ code_bytes-append (front ++ blank_address) back
-        ∙ ap (λ (more : List ℕ). more ++ last) (code_bytes-append front blank_address) in
+        is ∙ bytes_of_is (front ++ blank_address d ++ back)
+        ∙ code_bytes-append (front ++ blank_address d) back
+        ∙ ap (λ (more : List ℕ). more ++ last) (code_bytes-append front (blank_address d)) in
       let one = keeps_apart linked.address loaded.detours base before first middle last
             (subst⁻¹ (λ (n : ℕ). Clear n (n + length middle) before) front_size
               (subst⁻¹ (λ (n : ℕ). Clear (4 * length front) (4 * length front + n) before) two
@@ -169,9 +214,9 @@ mod _ {image : Image} {linked : Linked} {base : ℕ} {code : Code}
       let place = base + 4 * length front in
       let goal = linked.address target in
       let filled = fill AdrpAdd 0 place goal middle in
-      let filled_is : filled ≡ code_bytes (filled_address place goal) = filled_two place goal in
+      let filled_is : filled ≡ code_bytes (filled_address d place goal) = two_words place goal in
       let eight : length filled ≡ 8 =
-        ap length filled_is ∙ size_of_words (filled_address place goal) in
+        ap length filled_is ∙ size_of_words (filled_address d place goal) in
       let there : fill (through (loaded.detours (base + 4 * length front)) AdrpAdd) (4 * length front)
               place goal (new_first ++ middle ++ new_last)
             ≡ new_first ++ filled ++ new_last =
@@ -218,16 +263,16 @@ mod _ {image : Image} {linked : Linked} {base : ℕ} {code : Code}
         subst (HasText linked.text base) whole loaded.has_text in
       let at = (split_text outer filled (split_text (outer ++ filled) tail text).0).1 in
       let moved : base + length outer ≡ place = omega only outer_size in
-      let found : HasText linked.text place (code_bytes (filled_address place goal)) =
+      let found : HasText linked.text place (code_bytes (filled_address d place goal)) =
         subst (λ (bytes : List ℕ). HasText linked.text place bytes) filled_is
           (subst (λ (where_ : ℕ). HasText linked.text where_ filled) moved at) in
-      let fit_page : page_word 9 (pages place goal) < 2 ^ 32 = omega only in
-      let fit_add : low_word 9 (goal % 4096) < 2 ^ 32 = omega only in
-      let words = has_words image linked (filled_address place goal) place has_code found
+      let fit_page : page_word d (pages place goal) < 2 ^ 32 = omega only (few) in
+      let fit_add : low_word d (goal % 4096) < 2 ^ 32 = omega only (few) in
+      let words = has_words image linked (filled_address d place goal) place has_code found
             (and_word fit_page (and_word fit_add no_words)) in
       let goal_low : goal < 2 ^ 47 =
         omega only ((linked.has_symbol target).1, linked.in_user_space) in
-      pointed (place) goal (omega only (place_low)) (omega only (goal_low)) near words
+      pointed d place goal few (omega only (place_low)) (omega only (goal_low)) near words
 
 -- ## The start's two addresses in `maps_stack`
 
@@ -256,14 +301,14 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
   inside =
       let front = take 76 stack_words in
       let back = drop 78 stack_words in
-      let is : stack_part.bytes ≡ bytes_of (front ++ blank_address ++ back) = refl in
-      let size : length stack_part.bytes ≡ 4 * length (front ++ blank_address ++ back) =
-        ap length (is ∙ bytes_of_is (front ++ blank_address ++ back))
-        ∙ size_of_words (front ++ blank_address ++ back) in
+      let is : stack_part.bytes ≡ bytes_of (front ++ (blank_address 9) ++ back) = refl in
+      let size : length stack_part.bytes ≡ 4 * length (front ++ (blank_address 9) ++ back) =
+        ap length (is ∙ bytes_of_is (front ++ (blank_address 9) ++ back))
+        ∙ size_of_words (front ++ (blank_address 9) ++ back) in
       let count : length front ≡ 76 = refl in
-      let whole : length (front ++ blank_address ++ back) ≡ length front + 2 + length back =
-        length-append (front ++ blank_address) back
-        ∙ ap (λ (n : ℕ). n + length back) (length-append front blank_address) in
+      let whole : length (front ++ (blank_address 9) ++ back) ≡ length front + 2 + length back =
+        length-append (front ++ (blank_address 9)) back
+        ∙ ap (λ (n : ℕ). n + length back) (length-append front (blank_address 9)) in
       omega only (loaded_stack.is_inside, size, count, whole)
 
   pub locals_end : Points image (at_stack + 276) 9 (linked.address (Symbol.Marker Markers.LocalsEnd))
@@ -271,7 +316,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
   locals_end =
       let goal = linked.address (Symbol.Marker Markers.LocalsEnd) in
       let bounds = linked.has_symbol (Symbol.Marker Markers.LocalsEnd) in
-      points_to has_code loaded_stack (take 69 stack_words) (drop 71 stack_words)
+      points_to has_code loaded_stack 9 (omega only) filled_two9 (take 69 stack_words) (drop 71 stack_words)
         (Symbol.Marker Markers.LocalsEnd) (take 4 stack_part.relocations) (drop 5 stack_part.relocations)
         refl refl
         (inl refl, inl (omega only), (inl refl, inl (omega only), (inl refl, inl (omega only),
@@ -285,7 +330,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
   settings =
       let goal = linked.address (Symbol.Runtime Runtimes.Settings) in
       let bounds = linked.has_symbol (Symbol.Runtime Runtimes.Settings) in
-      points_to has_code loaded_stack (take 76 stack_words) (drop 78 stack_words)
+      points_to has_code loaded_stack 9 (omega only) filled_two9 (take 76 stack_words) (drop 78 stack_words)
         (Symbol.Runtime Runtimes.Settings) (take 5 stack_part.relocations) (drop 6 stack_part.relocations)
         refl refl
         (inl refl, inl (omega only), (inl refl, inl (omega only), (inl refl, inl (omega only),
@@ -411,3 +456,197 @@ image_is_small {objects} linked it is_item near symbol =
           (rw (is_item.is_at it) near)) in
     omega only (total_fits, address_in-last linked.is_layout symbol,
       locals_end_is_within linked.layout.sizes linked.has_pages)
+
+-- ## The list of pointers, as the start needs it
+
+-- A list that may be read and written by one test may be by any that passes more.
+pub more_pass : {allows more : (address : ℕ) → Bool} {part : Range}
+    → ((address : ℕ) → allows address ≡ true → more address ≡ true)
+    → AllPass allows part → AllPass more part
+more_pass wider pass = record {
+  each = λ address above below. wider address (pass.each address above below);
+  is_low = pass.is_low;
+}
+
+pub listed_more : {readable writable reads writes : (address : ℕ) → Bool} (ram : ℕ → ℕ)
+    (base end : ℕ) (entries : List Entry) (address : ℕ)
+    → ((at : ℕ) → readable at ≡ true → reads at ≡ true)
+    → ((at : ℕ) → writable at ≡ true → writes at ≡ true)
+    → IsListed readable writable ram base end entries address
+    → IsListed reads writes ram base end entries address
+listed_more _ _ _ [] _ _ _ listed = listed
+listed_more ram base end (entry ∷ others) address more_read more_written
+    (may, holds_words, bounds, listed) =
+    ((more_pass more_read may.0, more_pass more_read may.1, more_pass more_written may.2),
+      holds_words, bounds,
+      listed_more ram base end others (address + 24) more_read more_written listed)
+
+-- `Joining.HasPointers` of a program that is mapped as the loader of `theorems` maps it: the start finds the load
+-- address and the two ends of the linker's list, the list is every item's pointers, and no pointer lies where the start
+-- has to keep the memory as it is.
+mod _ (mapped : Mapped) (quiet : Quiet) (main : Symbol) (base : ℕ) (start : Code)
+    (stack tables reserve : ℕ) (is_start : IsStart [] [] main stack tables reserve start)
+    (loaded_start : IsLoaded (linked_of mapped) base start) where
+  abbrev fill_part : Code
+  fill_part = code_in begin.fills_pointers main
+
+  abbrev fill_words : List ℕ
+  fill_words = begin.fills_pointers.words
+
+  abbrev at_fill : ℕ
+  at_fill = pointing_at quiet main (linked_of mapped) base start stack tables reserve is_start loaded_start
+
+  loaded_fill : IsLoaded (linked_of mapped) at_fill fill_part
+  loaded_fill =
+      (found quiet main (linked_of mapped) base start stack tables reserve is_start loaded_start).meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.first.0
+
+  -- The part is at least up to the third address.
+  fill_inside : (mapped.program.base ≤ at_fill) × (at_fill + 24 ≤ mapped.top)
+  unfolding native.List.replicate
+  fill_inside =
+      let front = take 4 fill_words in
+      let back = drop 6 fill_words in
+      let is : fill_part.bytes ≡ bytes_of (front ++ blank_address 11 ++ back) = refl in
+      let size : length fill_part.bytes ≡ 4 * length (front ++ blank_address 11 ++ back) =
+        ap length (is ∙ bytes_of_is (front ++ blank_address 11 ++ back))
+        ∙ size_of_words (front ++ blank_address 11 ++ back) in
+      let count : length front ≡ 4 = refl in
+      let whole : length (front ++ blank_address 11 ++ back) ≡ length front + 2 + length back =
+        length-append (front ++ blank_address 11) back
+        ∙ ap (λ (n : ℕ). n + length back) (length-append front (blank_address 11)) in
+      omega only (loaded_fill.is_inside, size, count, whole)
+
+  mod _ (image : Image) (has_code : HasCode image (linked_of mapped))
+      (is_small : mapped.top < mapped.program.base + 2 ^ 31) where
+    pub finds_base_at :
+        Points image at_fill 9 ((linked_of mapped).address (Symbol.Marker Markers.LoadAddress))
+    unfolding native.List.replicate
+    finds_base_at =
+        let linked = linked_of mapped in
+        let bounds = linked.has_symbol (Symbol.Marker Markers.LoadAddress) in
+        let whole : at_fill + 4 * 0 ≡ at_fill = omega only in
+        subst (λ (p : ℕ). Points image p 9 (linked.address (Symbol.Marker Markers.LoadAddress))) whole
+          (points_to has_code loaded_fill 9 (omega only) filled_two9 [] (drop 2 fill_words)
+            (Symbol.Marker Markers.LoadAddress) [] (drop 1 fill_part.relocations)
+            refl refl tt (inr refl, inr (omega only), (inr refl, inr (omega only), tt))
+            (omega only (fill_inside, linked.in_user_space))
+            (omega only (fill_inside, bounds, is_small)))
+
+    pub finds_start_at :
+        Points image (at_fill + 8) 10
+          ((linked_of mapped).address (Symbol.Marker Markers.PointersStart))
+    unfolding native.List.replicate
+    finds_start_at =
+        let linked = linked_of mapped in
+        let bounds = linked.has_symbol (Symbol.Marker Markers.PointersStart) in
+        points_to has_code loaded_fill 10 (omega only) filled_two10 (take 2 fill_words)
+          (drop 4 fill_words) (Symbol.Marker Markers.PointersStart)
+          (take 1 fill_part.relocations) (drop 2 fill_part.relocations)
+          refl refl (inr refl, inl (omega only), tt) (inr refl, inr (omega only), tt)
+          (omega only (fill_inside, linked.in_user_space))
+          (omega only (fill_inside, bounds, is_small))
+
+    pub finds_end_at :
+        Points image (at_fill + 16) 11
+          ((linked_of mapped).address (Symbol.Marker Markers.PointersEnd))
+    unfolding native.List.replicate
+    finds_end_at =
+        let linked = linked_of mapped in
+        let bounds = linked.has_symbol (Symbol.Marker Markers.PointersEnd) in
+        points_to has_code loaded_fill 11 (omega only) filled_two11 (take 4 fill_words)
+          (drop 6 fill_words) (Symbol.Marker Markers.PointersEnd)
+          (take 2 fill_part.relocations) (drop 3 fill_part.relocations)
+          refl refl (inr refl, inl (omega only), (inr refl, inl (omega only), tt)) tt
+          (omega only (fill_inside, linked.in_user_space))
+          (omega only (fill_inside, bounds, is_small))
+
+    -- What is asked of the memory before the start writes, and of the pages.
+    mod _ (ram : (address : ℕ) → ℕ) (readable writable stacked : (address : ℕ) → Bool)
+        (same : (address : ℕ) → in_range (pointers_range mapped) address ≡ true
+            → ram address ≡ mapped.ram address)
+        (reads : (address : ℕ) → is_present mapped address ≡ true → readable address ≡ true)
+        (writes : (address : ℕ) → may_be_written mapped address ≡ true → writable address ≡ true)
+        (list_reads : (address : ℕ) → in_range (pointers_range mapped) address ≡ true
+            → readable address ≡ true)
+        (stack_apart : (address : ℕ) → in_range (pointers_range mapped) address ≡ true
+            → stacked address ≡ false)
+        (image_spares : (address : ℕ) → is_some (image.bytes address) ≡ true
+            → (it : Definition) → Owns mapped it address → pointers_of it.contents ≡ []) where
+      pointers_listed : IsListed readable writable ram
+          ((linked_of mapped).address (Symbol.Marker Markers.LoadAddress))
+          ((linked_of mapped).address (Symbol.Marker Markers.PointersEnd)) (all_entries mapped)
+          ((linked_of mapped).address (Symbol.Marker Markers.PointersStart))
+      pointers_listed =
+          listed_more ram _ _ (all_entries mapped) _ reads writes
+            (has_entries mapped ram same)
+
+      list_apart : (address : ℕ)
+          → (linked_of mapped).address (Symbol.Marker Markers.PointersStart) ≤ address
+          → address < (linked_of mapped).address (Symbol.Marker Markers.PointersEnd)
+          → (readable address ≡ true) × (stacked address ≡ false)
+            × (in_range (range ((linked_of mapped).address (Symbol.Runtime Runtimes.Settings)) 24)
+                address ≡ false)
+            × (in_range (range ((linked_of mapped).address bounds_symbol) 48) address ≡ false)
+      list_apart address above below =
+          let in_list : in_range (pointers_range mapped) address ≡ true =
+            grind_qf only (above, below) in
+          let not_an_item : (it : Definition) → Owns mapped it address → ⊥ = λ it owns.
+            absurd (grind_qf only
+              (owns.is_inside, item_is_inside mapped owns.is_item, in_list)) in
+          let no_settings : in_range (range ((linked_of mapped).address (Symbol.Runtime Runtimes.Settings)) 24) address ≡ false =
+            by_test (in_range (range ((linked_of mapped).address (Symbol.Runtime Runtimes.Settings)) 24) address)
+              (λ yes.
+                let whole : in_range (settings_range mapped) address ≡ true = grind_qf only (yes) in
+                absurd (not_an_item _ (owns_settings mapped address whole)))
+              λ no. no in
+          let no_bounds : in_range (bounds_range mapped) address ≡ false =
+            by_test (in_range (bounds_range mapped) address)
+              (λ yes. absurd (not_an_item _ (owns_bounds mapped address yes)))
+              λ no. no in
+          (list_reads address in_list, stack_apart address in_list, no_settings, no_bounds)
+
+      no_pointer_here : (memory : (address : ℕ) → ℕ) (address : ℕ)
+          → (is_some (image.bytes address)
+              || in_range (range ((linked_of mapped).address (Symbol.Runtime Runtimes.Settings)) 24)
+                  address
+              || in_range (range ((linked_of mapped).address bounds_symbol) 48) address) ≡ true
+          → filled_in ((linked_of mapped).address (Symbol.Marker Markers.LoadAddress))
+              (all_entries mapped) memory address
+            ≡ memory address
+      no_pointer_here memory address kept =
+          let is_base : (linked_of mapped).address (Symbol.Marker Markers.LoadAddress)
+              ≡ mapped.program.base =
+            omega only mapped.program.has_bounds.first in
+          let none : (it : Definition) → Owns mapped it address → pointers_of it.contents ≡ [] =
+            λ it owns.
+              by_test (is_some (image.bytes address))
+                (λ in_image. image_spares address in_image it owns)
+                λ not_image.
+                  by_test (in_range (range ((linked_of mapped).address (Symbol.Runtime Runtimes.Settings)) 24) address)
+                    (λ yes.
+                      let whole : in_range (settings_range mapped) address ≡ true =
+                        grind_qf only (yes) in
+                      let is_it = same_owner mapped owns (owns_settings mapped address whole) in
+                      rw (is_it, mapped.has_settings.1.1) refl)
+                    λ no.
+                      let yes : in_range (bounds_range mapped) address ≡ true =
+                        grind_qf only (kept, not_image, no) in
+                      let is_it = same_owner mapped owns (owns_bounds mapped address yes) in
+                      rw (is_it, mapped.input_bounds.2.1) refl in
+          rw is_base (has_no_pointer mapped address none memory)
+
+      pub has_pointers : HasPointers quiet main (linked_of mapped) base start stack tables reserve
+          is_start loaded_start image ram readable writable stacked
+      has_pointers = record {
+        entries = all_entries mapped;
+        finds_base = finds_base_at;
+        finds_start = finds_start_at;
+        finds_end = finds_end_at;
+        listed = pointers_listed;
+        end_is_low =
+            omega only
+              (((linked_of mapped).has_symbol (Symbol.Marker Markers.PointersEnd)).1,
+                (linked_of mapped).in_user_space);
+        list_is_apart = list_apart;
+        spares = no_pointer_here;
+      }
