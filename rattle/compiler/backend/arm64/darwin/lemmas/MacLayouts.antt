@@ -191,15 +191,30 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
 
   -- ## The image with what `main` is given
 
-  -- The start copies the arguments and the environment to `floor`, so the image of a place has them there, and the
-  -- two symbols of the inputs with them. Nothing of the program is there.
+  -- The start copies the arguments and the environment to `floor`, into pages of zeros, so the image of a place has
+  -- them there, and the two symbols of the inputs with them. Nothing of the program is there.
+  abbrev pub cleared : (floor : ℕ) → ℕ → ℕ
+  cleared floor address =
+      cond (in_range (range floor (copy_of arguments variables)) address) 0 (image.ram address)
+
   abbrev pub given_ram : (floor : ℕ) → ℕ → ℕ
-  given_ram floor = with_copy arguments variables floor image.ram
+  given_ram floor = with_copy arguments variables floor (cleared floor)
+
+  pub cleared_are : (floor address : ℕ) → cleared floor address < 256
+  cleared_are floor address =
+      by_test (in_range (range floor (copy_of arguments variables)) address)
+        (λ inside. rw inside omega)
+        (λ outside. rw outside (image.are_bytes address))
 
   pub given_keeps : (floor address : ℕ) → address < floor → given_ram floor address ≡ image.ram address
   given_keeps floor address below =
-      copy_keeps (λ (at : ℕ). ltb at floor) image.ram image.ram arguments variables floor
-        (λ at is. inl (grind_qf only (is))) (λ _ _. refl) address (grind_qf only (below))
+      copy_keeps (λ (at : ℕ). ltb at floor) image.ram (cleared floor) arguments variables floor
+        (λ at is. inl (grind_qf only (is)))
+        (λ at is.
+          let outside : in_range (range floor (copy_of arguments variables)) at ≡ false =
+            grind_qf only (is) in
+          rw outside refl)
+        address (grind_qf only (below))
 
   mod _ (place : Place) (instances : Instances) where
     pub program_below : end_of_program + 4096 ≤ place.floor
@@ -265,7 +280,7 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
     abbrev pub copied_image : Image objects
     copied_image = record {
       ram = given_ram place.floor;
-      are_bytes = copy_are arguments variables place.floor image.ram image.are_bytes;
+      are_bytes = copy_are arguments variables place.floor (cleared place.floor) (cleared_are place.floor);
       program = given_program;
       top = image.top;
       top_is_above = image.top_is_above;

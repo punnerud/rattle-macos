@@ -36,15 +36,17 @@ from RattleIntegers.Integer use negsuc, pos, ℤ
 from RattleFunction.Processor use Cpu, Image, Processor, Rights, plain
 from native.Bits use zero-bit_or
 from RattleLanguage.Bytes use Range, end_of, in_range, range
-from RattleLanguage.Options use is_some
+from RattleLanguage.Options use any, is_some
 from RattleThreads.Kernel use Service, closes, maps, whole_pages
+from RattleThreads.Runs use is_buffered
+from RattleFunction.Proofs.Blocks use by_test
 from RattleThreads.Machine use
     Host, Process, answered, entered, grants_pages, has_closed, refuses_closing, refuses_pages,
     reserves_pages, starts_closing, working
 from std.Bool use Bool, cond, false, false≢true, not, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌∷◌
 from std.Logic use inl, inr, ◌⊎◌
-from std.Option use some
+from std.Option use Option, none, some
 from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
 
 -- Stores that wait change the two memories alike.
@@ -55,6 +57,20 @@ through_alike [] _ _ _ same = same
 through_alike (first ∷ rest) one other address same =
     through_alike rest (patched first.patch one) (patched first.patch other) address
       λ i. patched first.patch (λ _. same i) address
+
+none_keeps : (patched_to : Option ℕ) (old : ℕ) → is_some patched_to ≡ false
+    → elim patched_to [ some n ↦ n | none ↦ old ] ≡ old
+none_keeps none _ _ = refl
+none_keeps (some _) _ never = absurd (false≢true (sym never))
+
+-- Where no store waits, memory shows what is in it.
+through_free : (buffer : List Store) (ram : ℕ → ℕ) (address : ℕ)
+    → any (λ (it : Store). is_some (it.patch address)) buffer ≡ false
+    → through buffer ram address ≡ ram address
+through_free [] _ _ _ = refl
+through_free (first ∷ rest) ram address free =
+    through_free rest (patched first.patch ram) address (grind_qf only (free))
+    ∙ none_keeps (first.patch address) (ram address) (grind_qf only (free))
 
 mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
     (abi : Running.Abi (starting_chip moves_sp quiet))
@@ -79,6 +95,9 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
                  in_range (whole_pages (range start size)) address || now.mapped address)
         → ((address : ℕ) → in_range (whole_pages (range start size)) address ≡ false
             → view host later address ≡ view host now address)
+        -- The kernel gives pages of zeros.
+        → ((address : ℕ) → in_range (whole_pages (range start size)) address ≡ true
+            → view host later address ≡ 0)
         → Given size now later (pos start)
 
   -- The answer is in, and only the thread's own stores may still reach memory.
@@ -92,14 +111,14 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
       (more.0, more.1 ∙ keeps.same_mapped, more.2 ∙ keeps.sees)
 
   -- What the thread's stores do meanwhile changes neither.
-  given_drained : {size : ℕ} {result : ℤ} {now other later : Now}
+  pub given_drained : {size : ℕ} {result : ℤ} {now other later : Now}
       → other.mapped ≡ now.mapped → view host other ≡ view host now
       → Given size other later result
       → Given size now later result
   given_drained pages_same bytes_same (refused same_pages same_view) =
       refused (same_pages ∙ pages_same) (same_view ∙ bytes_same)
   given_drained {size = size} pages_same bytes_same
-        (granted {start} aligned low high fresh pages outside) =
+        (granted {start} aligned low high fresh pages outside zeroed) =
       granted aligned low high
         (λ address inside.
           ap (λ (mapped : ℕ → Bool). host.is_loaded address || mapped address)
@@ -108,12 +127,27 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
         (pages ∙ ap (λ (mapped : ℕ → Bool). λ (address : ℕ).
              in_range (whole_pages (range start size)) address || mapped address) pages_same)
         (λ address is_out. outside address is_out ∙ ap (λ f. f address) bytes_same)
+        zeroed
+
+  -- No store waits for a page that isn't there yet.
+  abbrev pub Fits_stores : Now → Type 0
+  Fits_stores now =
+      (address : ℕ) → is_buffered now.memory 0 address ≡ true
+      → host.is_loaded_writable address || now.mapped address ≡ true
 
   given_working : {registers : Registers} {size : ℕ} {result : ℤ} {now later : Now}
+      → ((address : ℕ) → host.is_loaded_writable address ≡ true → host.is_loaded address ≡ true)
+      → Fits_stores now
       → Served host registers (maps size) working now result later
       → Given size now later result
-  given_working (drains keeps rest) = given_drained keeps.same_mapped keeps.sees (given_working rest)
-  given_working {size = size} {now = now}
+  given_working writable fits (drains keeps rest) =
+      given_drained keeps.same_mapped keeps.sees (
+        given_working writable
+          (λ address is_in. ap (λ (pages : ℕ → Bool).
+                host.is_loaded_writable address || pages address) keeps.same_mapped
+            ∙ keeps.fits address is_in)
+          rest)
+  given_working {size = size} {now = now} writable fits
         (moves (grants_pages start aligned low high fresh) rest) =
       let still_so = given_stays rest in
       subst⁻¹ (λ (answer : ℤ). Given size now _ answer) still_so.0
@@ -122,14 +156,35 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
           still_so.1
           (λ address is_out.
             ap (λ (f : ℕ → ℕ). f address) still_so.2
-            ∙ through_alike (now.memory.buffers 0) _ now.memory.ram address (grind_qf only (is_out))))
+            ∙ through_alike (now.memory.buffers 0) _ now.memory.ram address (grind_qf only (is_out)))
+          (λ address inside.
+            let free : is_buffered now.memory 0 address ≡ false =
+              by_test (is_buffered now.memory 0 address)
+                (λ yes.
+                  absurd (false≢true (
+                    sym (grind_qf only (fresh address inside, fits address yes,
+                        writable address))
+                    ∙ refl)))
+                (λ no. no) in
+            ap (λ (f : ℕ → ℕ). f address) still_so.2
+            ∙ through_free (now.memory.buffers 0) _ address free
+            ∙ ap (λ (b : Bool). cond b 0 (now.memory.ram address)) inside))
 
   pub given_entered : {registers : Registers} {size : ℕ} {result : ℤ} {now later : Now}
+      → ((address : ℕ) → host.is_loaded_writable address ≡ true → host.is_loaded address ≡ true)
+      → Fits_stores now
       → Served host registers (maps size) entered now result later
       → Given size now later result
-  given_entered (drains keeps rest) = given_drained keeps.same_mapped keeps.sees (given_entered rest)
-  given_entered (moves reserves_pages rest) = given_drained refl refl (given_working rest)
-  given_entered {size = size} {now = now} (moves (refuses_pages error) rest) =
+  given_entered writable fits (drains keeps rest) =
+      given_drained keeps.same_mapped keeps.sees (
+        given_entered writable
+          (λ address is_in. ap (λ (pages : ℕ → Bool).
+                host.is_loaded_writable address || pages address) keeps.same_mapped
+            ∙ keeps.fits address is_in)
+          rest)
+  given_entered writable fits (moves reserves_pages rest) =
+      given_drained refl refl (given_working writable fits rest)
+  given_entered {size = size} {now = now} _ _ (moves (refuses_pages error) rest) =
       let still_so = given_stays rest in
       subst⁻¹ (λ (answer : ℤ). Given size now _ answer) still_so.0
         (refused still_so.1 still_so.2)
@@ -682,6 +737,7 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
       → (base % 4 ≡ 0) × (base + 4096 < 2 ^ 47)
       → ImageIsRead host.image readable
       → ((address : ℕ) → is_some (host.image.bytes address) ≡ true → host.is_loaded address ≡ true)
+      → ((address : ℕ) → host.is_loaded_writable address ≡ true → host.is_loaded address ≡ true)
       → Within host now.mapped (plain readable writable)
       → AllPass writable (range settings 24)
       → ((before : Registers) → before.pc ≡ mapping → before.sp ≡ sp
@@ -739,6 +795,8 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
           → view host next ≡ after.bytes
           → ((address : ℕ) → in_range (range start (main_room k reserve + copy_room size)) address ≡ false
               → bytes address ≡ ram address)
+          → ((address : ℕ) → in_range (range start (main_room k reserve + copy_room size)) address ≡ true
+              → bytes address ≡ 0)
           → Knows (base + 392) sp
               [ (4, start + main_room k reserve), (15, start + (reserve + 16384)), (14, 0), (5, 0), (0, start + main_room k reserve), (3, x19), (12, x21), (13, x20), (28, start), (27, main_room k reserve), (19, x19), (20, x20), (21, x21), (22, size), (24, k), (25, other) ]
               (stored 8 (settings + 16) other
@@ -754,7 +812,7 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
         near_close closed_at {above = above} above_finds above_has above_low first off_word off_means slots table_words spelled_t tops top_reserve
         spelled_r lasts are_small is_d is_reserve are_small_t is_tables are_small_r is_end bounds
         (tables_small, x19_small, x20_small, x21_small, other_small) (off_small, set_low)
-        (is_aligned, is_low) image_is_read image_loaded within can_write serves_map serves_close back_map back_close
+        (is_aligned, is_low) image_is_read image_loaded writable_loaded within can_write serves_map serves_close back_map back_close
         knows fails goes =
       let total : ℕ = main_room k reserve + copy_room size in
       let start_cpu : Cpu Registers = cpu_in host now registers in
@@ -781,11 +839,19 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
           asks (maps total) refl
             (serves_map called.registers at_call.at at_call.has_sp at_call.has.1.1.1.1.1.0 at_call.has.1.1.1.1.1.1.0 at_call.has.1.1.1.1.0 at_call.has.1.1.1.0 at_call.has.1.1.0 at_call.has.1.0)
             tt (λ _ never. absurd (false≢true never))
-            λ result later way after resumed are_bytes.
+            λ result later way after resumed are_bytes fitted.
               let came = back_map called.registers after result at_call.at at_call.has_sp
                   at_call.has.1.1.1.1.1.0 at_call.has.1.1.1.1.1.1.0 at_call.has.1.1.1.1.0 at_call.has.1.1.1.0 at_call.has.1.1.0 at_call.has.1.0
                   resumed in
-              mapped_case (given_entered quiet moves_sp abi host way) came.3
+              mapped_case {asking = asking}
+                (given_drained quiet moves_sp abi host fitted.1.same_mapped fitted.1.sees
+                  (given_entered quiet moves_sp abi host writable_loaded
+                    (λ address is_in.
+                      ap (λ (pages : ℕ → Bool). host.is_loaded_writable address || pages address)
+                        fitted.1.same_mapped
+                      ∙ fitted.1.fits address is_in)
+                    fitted.2))
+                came.3
                 (record {
                   at = omega only (came.0, at_call.has.0);
                   has_sp = came.1 ∙ at_call.has_sp;
@@ -818,11 +884,13 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
           → view host later ≡ bytes
           → ((address : ℕ) → in_range (range start (main_room k reserve + copy_room size)) address ≡ false
               → bytes address ≡ ram address)
+          → ((address : ℕ) → in_range (range start (main_room k reserve + copy_room size)) address ≡ true
+              → bytes address ≡ 0)
           → ((address : ℕ) → bytes address < 256)
           → Early host Arrived later after
       closed_case {result = pos answered_with} {start = start} {bytes = bytes} {later = later}
             {after = after} word_is aligned fits apart here within2 pages2 seen outside
-            bytes_are =
+            zero bytes_are =
           either_way (up_to (above + 4096) start)
             (λ raised_enough.
               running quiet moves_sp abi host Arrived {readable = readable} {writable = writable}
@@ -866,7 +934,7 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
                   (λ bad _ _. absurd (bad (omega only word_is))))
                 λ last there next kept_pages shown.
                   goes next last bytes start bytes_are aligned raised_enough (omega only fits) apart (kept_pages ∙ pages2) shown
-                    outside there)
+                    outside zero there)
             λ too_low.
               running quiet moves_sp abi host Arrived {readable = readable} {writable = writable}
                 {Then = Knows (base + 132) sp
@@ -909,7 +977,7 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
                       (refl, (refl, (refl, (refl, (refl, (refl, tt)))))) there)
       closed_case {result = negsuc error} {start = start} {bytes = bytes} {later = later}
             {after = after} word_is aligned fits apart here within2 pages2 seen outside
-            _ =
+            _ _ =
           running quiet moves_sp abi host Arrived {readable = readable} {writable = writable}
             {Then = Knows (base + 132) sp
               [ (27, main_room k reserve), (19, x19), (20, x20), (21, x21), (22, size), (24, k), (25, other) ]
@@ -1002,7 +1070,7 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
           failed_word : after.x 0 % 2 ^ 64 ≡ 18446744073709551615
           failed_word = rw failed refl
       mapped_case {result = pos start} {asking = asking} {later = later} {after = after}
-            (granted aligned low high fresh pages outside) got here as_ram more bytes_are =
+            (granted aligned low high fresh pages outside zeroed) got here as_ram more bytes_are =
           let total : ℕ = main_room k reserve + copy_room size in
           let rounded : whole_pages (range start total) ≡ range start total =
             let same : (total + 4095) / 4096 * 4096 ≡ total = omega in
@@ -1029,6 +1097,10 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
             λ address is_out.
               outside address (ap (λ (pages_of : Range). in_range pages_of address) rounded ∙ is_out)
               ∙ as_ram address in
+          let zero_is : (address : ℕ) → in_range (range start total) address ≡ true
+                → view host later address ≡ 0 =
+            λ address inside.
+              zeroed address (ap (λ (pages_of : Range). in_range pages_of address) rounded ∙ inside) in
           let image_same : (address : ℕ) → is_some (host.image.bytes address) ≡ true
                 → view host later address ≡ ram address =
             λ address is_there.
@@ -1071,7 +1143,7 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
               asks (closes (range start 16384)) refl
                 (serves_close called2.registers at2.at at2.has_sp start at2.has.1.1.1.1.0 at2.has.1.1.0 at2.has.1.0 got.1)
                 tt (λ _ never. absurd (false≢true never))
-                λ result2 later2 way2 after2 resumed2 _.
+                λ result2 later2 way2 after2 resumed2 _ _.
                   let came2 = back_close called2.registers after2 result2 at2.at at2.has_sp
                       start at2.has.1.1.1.1.0 at2.has.1.1.0 at2.has.1.0 got.1 resumed2 in
                   let closed = closed_entered quiet moves_sp abi host way2 in
@@ -1114,4 +1186,4 @@ mod _ (quiet : Quiet) (moves_sp : (address from to : ℕ) → Bool)
                           tt))))))));
                       has_ram = refl;
                     })
-                    within2 pages2 same_bytes outside_is bytes_are
+                    within2 pages2 same_bytes outside_is zero_is bytes_are
