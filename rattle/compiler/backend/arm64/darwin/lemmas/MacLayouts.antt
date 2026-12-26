@@ -6,7 +6,7 @@
 --
 -- The start maps `size` bytes below `floor` and, above it, the copy of the arguments and the environment.
 
-from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.arm64_darwin.specs.Called use Called, calling, suiting
 from Rattle.arm64_darwin.specs.Chip use darwin_chip
 from Rattle.arm64_darwin.specs.Freed use freed_on_darwin
@@ -30,12 +30,16 @@ from Rattle.link.specs.Link use definitions_of
 from Rattle.object.specs.Object use Object
 from Rattle.object.types use LocalsEnd, Marker, Settings, symbol-Symbol as Symbol
 from Rattle.runtime_theory.specs.Sizes use locals_size
+use Rattle.arm64_darwin.specs.Lemmas.Hosted
+from Rattle.arm64_darwin.specs.Lemmas.NamedProgram use IsBuilt
+from Rattle.x64_refinement.specs.Convention use reserved_stack
+from RattleThreads.Loaded use IsLaidOut
 from Rattle.runtime_theory.specs.Lemmas.Bounds use Bounds, bounds_from
 from Rattle.runtime_theory.specs.Lemmas.Copying use copy_bytes, list_bytes
 from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
-    Mapped, final_ram, image_of, in_an_item, is_fixed, is_from_file, linked_of,
-    may_be_written, settings_bytes, settings_range
-from Rattle.runtime_theory.specs.Lemmas.Memory.Loads use build_of
+    Mapped, final_ram, image_of, in_an_item, is_fixed, is_from_file, is_present,
+    linked_of, may_be_written, settings_bytes, settings_range
+from Rattle.runtime_theory.specs.Lemmas.Memory.Loads use build_of, is_laid_out, writable_is_present
 from Rattle.runtime_theory.specs.Lemmas.Memory.Pointers use stored_is_pointwise
 from Rattle.runtime_theory.specs.Lemmas.Start use told_bytes, with_settings
 from Rattle.runtime_theory.specs.Lemmas.Memory.Space use IsSpace
@@ -315,3 +319,101 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
               rw (image_same place)
                 (record { bytes = refl; may_run = λ _ _ may. may; step = λ _ _ _ is. is });
         }
+
+        -- ## What `NamedBuilt` asks of the build
+
+        -- `spawn` isn't linked: `T` is of one thread.
+        mod _ (no_spawn : spawns ≡ false)
+            (readable_is_low : (address : ℕ) → readable address ≡ true
+              → (4096 ≤ address) × (address + 4096 < 2 ^ 47))
+            (writable_is_read : (address : ℕ) → writable address ≡ true → readable address ≡ true)
+            (covers : (locals_size (linked_of (there_at base)) + reserved_stack source.program + 16
+                + 4095) / 4096 * 4096 ≤ source.config.thread_overhead)
+            (sizes_fit : (source.config.stack_size ≤ 2 ^ 46)
+              × (locals_size (linked_of (there_at base)) + reserved_stack source.program + 16
+                ≤ 2 ^ 45)) where
+          -- What the original's build has as loaded is loaded here: its own stack is in the pages.
+          present_is_loaded : (place : Place) (address : ℕ)
+              → is_present (there_at place) address
+                  || in_range (space_at place).stack address
+                ≡ true
+              → (build_at place).host.is_loaded address ≡ true
+          unfolding fits_at in_an_item
+          present_is_loaded place address present =
+              grind_qf only (present, place.is_stack.has_room, copy_is_some)
+
+          written_is_loaded : (place : Place) (address : ℕ)
+              → may_be_written (there_at place) address
+                  || in_range (space_at place).stack address
+                ≡ true
+              → (build_at place).host.is_loaded_writable address ≡ true
+          unfolding fits_at in_an_item
+          written_is_loaded place address may =
+              by_test (in_range (pages_at place) address)
+                (λ inside. grind_qf only (inside))
+                λ outside.
+                  let written : may_be_written (there_at place) address ≡ true =
+                    grind_qf only (may, outside, place.is_stack.has_room) in
+                  let present = writable_is_present (there_at place) address written in
+                  let same : may_be_written (there_at base) address ≡ true =
+                    grind_qf only (written, outside, place.is_stack.has_room, copy_is_some) in
+                  grind_qf only (present, same, outside, copy_is_some)
+
+          is_laid : (place : Place) → IsLaidOut (build_at place)
+          unfolding fits_at in_an_item
+          is_laid place =
+              let it =
+                is_laid_out (there_at place) (space_at place) (symbol_at place) (kernel_at place)
+                  source (is_space_at place) in
+              record {
+                has_locals = it.has_locals;
+                has_align = it.has_align;
+                locals_fit = it.locals_fit;
+                locals_are_apart = it.locals_are_apart;
+                is_in_user_space = λ address loaded.
+                    by_test (in_range (pages_at place) address)
+                      (λ inside.
+                        let bounds : (place.floor - place.size ≤ address)
+                            × (address < place.floor + copy_of arguments variables) =
+                          grind_qf only (inside, place.is_stack.has_room) in
+                        omega only (bounds, place.is_stack.has_room, place.is_stack.is_above,
+                            place.is_stack.is_below, copy_is_some))
+                      λ outside.
+                        by_test (readable address)
+                          (λ yes. readable_is_low address yes)
+                          λ no.
+                            it.is_in_user_space address
+                              (grind_qf only (loaded, outside, no, copy_is_some));
+                writable_is_loaded = λ address may. grind_qf only (may, writable_is_read address);
+                image_is_loaded = λ address found.
+                    present_is_loaded place address
+                      (grind_qf only (it.image_is_loaded address found));
+                cache_is_loaded = λ address inside.
+                    let had = it.cache_is_loaded address inside in
+                    (written_is_loaded place address had.0, had.1);
+                slots_are_loaded = λ address inside.
+                    let had = it.slots_are_loaded address inside in
+                    (written_is_loaded place address had.0, had.1, had.2);
+              }
+
+          pub built_at : (place : Place)
+              → IsBuilt {quiet = quiet_of} {interface = interface_of (linking_of base)} the_host
+                  (declaring source choices.tables.copies) layouts_at place
+          unfolding fits_at in_an_item
+          built_at place = record {
+            implements = λ region _. (compiled_at place).implements (space_at place)
+                (is_space_at place) region;
+            is_laid_out = is_laid place;
+            region_fits = λ asked.
+                rw no_spawn
+                  (Hosted.region_is_allowed source.config (space_at place).stack_size
+                    (locals_size (linked_of (there_at place)) + reserved_stack source.program + 16)
+                    asked covers
+                    (omega only (Placed.claims_none can image
+                          (given_at arguments variables place.floor)
+                          (noted_at arguments variables place.floor) place.floor (fits_at place)
+                          has_tables choices.tables.copies),
+                      sizes_fit.0, sizes_fit.1));
+            is_x86 = (compiled_at place).is_for_x86;
+            same_calls = λ _. rw fits.has_calls;
+          }
