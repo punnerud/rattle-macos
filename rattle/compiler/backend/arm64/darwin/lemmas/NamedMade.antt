@@ -17,6 +17,7 @@ from Rattle.arm64_darwin.specs.Lemmas.NamedBuilt use NamedBuilt
 from Rattle.arm64_darwin.specs.Lemmas.NamedLinked use HasName, has_report, has_routine
 from Rattle.arm64_darwin.specs.Lemmas.NamedServing use HasReportFor, HasRoutineFor
 from Rattle.arm64_darwin.specs.MachO use Name
+from Rattle.arm64_darwin.specs.Lemmas.System use overflow_word
 from Rattle.arm64_darwin.specs.System use break_word, exits, symbol_of as call_symbol
 from Rattle.arm64_loading.specs.Image use address_in
 from Rattle.arm64_loading.specs.Image use Image as Image_
@@ -82,7 +83,7 @@ from native.List use drop, get_or, length
 from std.Bool use Bool, false, true
 from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use Option, some, some-injective
-from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
+from std.Path use subst⁻¹, ap, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- ## Where an item is
 
@@ -394,6 +395,20 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
                   room main it (in_program inside) its.has_symbol its.is_code (entry_of "report")
                   (has_report_name is_called)
 
+            overflows_at : (pc : ℕ) → the_image.entry overflow_routine ≡ some pc
+                → HasWord the_image pc break_word
+            unfolding std.Option.bind
+            overflows_at pc is =
+                let (it, inside, its) = from_any runtime.overflow in
+                subst (λ (at : ℕ). HasWord the_image at break_word)
+                  (some-injective (address_of_symbol mapped_at (Symbol.Runtime Overflow)) pc is)
+                  (subst⁻¹ (λ (word : ℕ). HasWord the_image (address_of_symbol mapped_at (Symbol.Runtime Overflow)) word)
+                    overflow_word
+                    (overflow_traps mapped_at
+                      (space_at can image arguments variables has_tables source choices address_of
+                        may_call called base)
+                      symbols_at main it (in_program inside) its.has_symbol its.is_code))
+
             panics_at : (pc : ℕ) → the_image.entry panic_routine ≡ some pc
                 → HasWord the_image pc 0
             unfolding std.Option.bind
@@ -418,15 +433,6 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
 
             -- **What a built and linked program gives.**
             pub named_built :
-                ((place : Place can image arguments variables) (pc : ℕ)
-                  → (image_at can image arguments variables has_tables source choices address_of
-                      may_call called fits code statics ids fills foreign has_addresses
-                      place).entry overflow_routine ≡ some pc
-                  → HasWord
-                      (image_at can image arguments variables has_tables source choices address_of
-                        may_call called fits code statics ids fills foreign has_addresses place)
-                      pc break_word)
-                → 
                 NamedBuilt
                   {quiet = quiet_of can image arguments variables has_tables source choices
                     address_of may_call called}
@@ -443,7 +449,7 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
                     spawns readable writable)
                   address_of of_program (end_of_program can image arguments variables)
                   (copy_of arguments variables)
-            named_built overflows = record {
+            named_built = record {
               built = built_at can image arguments variables has_tables source choices address_of
                   may_call called fits code statics ids fills foreign has_addresses base kernel
                   spawns readable writable no_spawn readable_is_low writable_is_read covers
@@ -451,7 +457,10 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image_ objects)
               of_macos = fits.has_calls;
               no_pread = no_pread;
               no_listed = no_listed;
-              overflows = overflows;
+              overflows = λ place pc is.
+                  subst (λ (it : Image). HasWord it pc break_word) (sym (same place))
+                    (overflows_at pc
+                      (subst (λ (it : Image). it.entry overflow_routine ≡ some pc) (same place) is));
               panics = λ place pc is.
                   subst (λ (it : Image). HasWord it pc 0) (sym (same place))
                     (panics_at pc
