@@ -47,7 +47,8 @@ def main(also):
 
 
 if __name__ == "__main__":
-    match sys.argv[1:]:
-        case []: main([])
-        case ["--also", name]: main([name])
-        case _: sys.exit(__doc__)
+    # No `match`: macOS's own python3 is 3.9.
+    words = sys.argv[1:]
+    if not words: main([])
+    elif len(words) == 2 and words[0] == "--also": main(words[1:])
+    else: sys.exit(__doc__)

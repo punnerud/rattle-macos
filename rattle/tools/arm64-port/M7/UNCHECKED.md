@@ -51,7 +51,7 @@ arguments and the room below SP (`Strict.antt`). No program meets all of its pre
 - **Assumed of macOS (`dyld` and libSystem), new: `FourAlone`** (`arm64/darwin/lemmas/System.antt`). `dyld` gives the four
   functions addresses of their own, apart from those of the other functions that the proofs ask about. It can't be said of
   every function: macOS exports `__mprotect` at `mprotect`'s address. `arm64/darwin/tests/four_alone.py` asks a Mac's
-  `dlsym` about the names, in the `hardware` job (macOS 15). Measured by hand on macOS 26.7.2; macOS 13 and 14 weren't
+  `dlsym` about the names, in the `hardware` job (macOS 15). Measured by hand on macOS 26.7.2 (M3) and 26.7.1 (M1); macOS 13 and 14 weren't
   tried. A library put in front of libSystem (`DYLD_INSERT_LIBRARIES`) isn't covered. Three of the names of the
   assumption are places of the model's own inside functions, which no Mac can be asked about.
 - `StandApart` follows from it (`BuiltApart.stand_apart`), if no byte of the image stands at the four and no function that
