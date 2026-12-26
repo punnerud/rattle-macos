@@ -425,6 +425,13 @@ wrong |= {
          "leaves_one (ldr bits64 unscaled 0 19 0) (word_at at (code 41 omega refl)) (rw at (omega only is_aligned)) refl\n"
          "            refl (record { each = λ _ above below. grind_qf only (above, below); is_low = grind_qf only tt })\n"), "leaves"),
     "a threaded program that ends with 41": (W2, "      → code ≡ 42\n", "      → code ≡ 41\n", "threaded_ends_with_42"),
+    "a start that asks to write only the first byte of its message": ("lemmas/Early.antt",
+        'record { name = "write"; arguments = [ 2, length text ]; sent = [ text ] }',
+        'record { name = "write"; arguments = [ 2, length text ]; sent = [ take 1 text ] }', "refused_request"),
+    "a `main` entered sixteen bytes below the stack's end": ("lemmas/Joining.antt",
+        "[ (4, floor - 8), (14, 0), (15, floor - size + parts.reserved reserve) ]",
+        "[ (4, floor - 16), (14, 0), (15, floor - size + parts.reserved reserve) ]", "calling"),
+    "a start that can't give up": ("lemmas/Composed.antt", "gave_up_starting : last.ended ≡ some overflowed", "gave_up_starting : last.ended ≡ none", "start_runs"),
 }
 controls = {"a comment in the writer": (C, "// Only the sixth", "// Just the sixth"), "a comment": (S, "-- `BRK #1`.", "-- `BRK #1`!"), "a comment in the program": (LH, "-- ## The programs", "-- ## The programs!")}
 # Where the proof only hands a premise on, a change in the premise is refused because the types differ, and that shows
@@ -492,6 +499,9 @@ wrong["an error number that isn't negated"] = (NM, ('  pub negates : HasWord ima
 wrong["openat's mode from another register"] = (NM, ('front = [ move 19 4, move 20 3, move 23 5, move 24 12, move 25 13, move 26 14, move 27 15, move 3 1, move 0 7,\n', '              7 3 1 g omega (code.before 7 omega) refl refl refl (fits_all 1) λ _ h.\n', '                              {known = [ (1, w 6), (0, w 7), (2, w 2), (3, w 1), (27, w 15), (26, w 14), (25, w 13),\n'),
     ('front = [ move 19 4, move 20 3, move 23 5, move 24 12, move 25 13, move 26 14, move 27 15, move 3 2, move 0 7,\n', '              7 3 2 g omega (code.before 7 omega) refl refl refl (fits_all 2) λ _ h.\n', '                              {known = [ (1, w 6), (0, w 7), (2, w 2), (3, w 2), (27, w 15), (26, w 14), (25, w 13),\n'), 'runs_named')
 # accepted: another proof of the same bound, so that the file is checked again and nothing is refused
+controls["the start's claims said in other words"] = ("lemmas/Early.antt lemmas/Joining.antt lemmas/Composed.antt",
+    ('sent = [ text ] }\n', "[ (4, floor - 8), (14, 0),", "gave_up_starting : last.ended ≡ some overflowed"),
+    ('sent = [ (text) ] }\n', "[ (4, floor - (4 + 4)), (14, 0),", "gave_up_starting : last.ended ≡ (some overflowed)"))
 controls["an int's count bounded by another tactic"] = (NM, ('below_2_63 int_answer _ _ is = omega only is\n',),
     ('below_2_63 int_answer _ _ is = grind_qf only is\n',))
 steps_at = {"a new stack without room": "keeps_promise", "a quiet call in the program's code": "sp_stays"}
