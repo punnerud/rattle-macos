@@ -61,6 +61,11 @@ source's `main` says. Both accepted with the proof store, not from nothing.
   built program could meet a premise that asks for it. It now names `BRK #0`, the word of the runtime's overflow routine
   (`overflow_word` in `lemmas/System.antt`); `tests/rattle-mac/overflow_trap.py` runs a built program into it. That
   Darwin ends a process by SIGTRAP at this word is assumed; the test is evidence, not a proof.
+- `IsDarwin` says nothing of `BRK #1`, which the default build writes for a function without code (`trap()` in
+  `codegen/src/output.rt`, with `over/`'s `trap_bytes`): a run that reaches one is outside the theorem. Codegen omits such a
+  function only if it is listed as `thunkless` (`codegen/src/compare.rt`); that no verified program calls one is claimed
+  there and in `output.rt`, not shown here. A program has no `breakpoint()` to call: the function of that name in
+  `runtime/src/lib.rt` is private, and makes the x86-64 `_overflow`.
 - One thread only. The theorem of threads (`source_theorem`, with its premise `ClosesKeep`) isn't put on the start.
 
 | Premise | Who is to meet it | State |

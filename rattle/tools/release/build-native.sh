@@ -401,5 +401,12 @@ fi
   echo "macos $(sw_vers -productVersion) $(uname -m)"
 } > "$work/dist/BUILDINFO"
 (cd "$work/dist" && shasum -a 256 BUILDINFO >> SHA256SUMS)
+if [ "$proved" = 1 ]; then
+  # The proofs are of over/'s files, so they have to be the ones that this build compiled.
+  over=$R/compiler/backend/arm64/over
+  (cd "$over" && find . -type f ! -name README.md ! -path ./absent) | while read -r f; do
+    cmp -s "$over/$f" "$work/tree/rattle/$f" || { echo "error: over/${f#./} isn't what was compiled" >&2; exit 1; }
+  done
+fi
 cat "$work/dist/SHA256SUMS" | tee -a "$log" >&2
 say "done in $(perl -e "printf '%.0f', $(now) - $t_all") s: $work/dist"
