@@ -153,7 +153,10 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
       let length_is = same_some is in
       let end : next ≡ here + 32 = omega only (site.ends_at, ap length length_is) in
       let is_after = sym (same_some (sym (converts f d x (record core { perm = permissions image (plain readable writable) }) next) ∙ ran)) in
-      runs host image here next site readable writable core cpu after shown is_after small end
+      runs host image here next
+        (subst (Site host image here next sets (plain_op (Op.FloatToInt f Size.S64 d (Xm.Xmm x))))
+          (sym length_is) site)
+        readable writable core cpu after shown is_after small end
         (subst (HasWords image here) (sym length_is) site.has_words);
   fits = λ code same.
       let (ours, is) = guarded (is_ours d.n && is_ours x.n) _ code same in
