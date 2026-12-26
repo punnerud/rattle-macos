@@ -6,14 +6,17 @@
 from Arm64.Decode use Instr, csel, decode, fcmp, fcvtzs, fmov_to_d, movz, mrs_nzcv, msr_nzcv
 from Arm64.Floats use lane, to_word
 from Arm64.State use Registers, reg
-from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.arm64_decoding.specs.Lemmas.Decoding use
     is_choice, is_compare, is_flag_read, is_flag_write, is_limit, is_limit_move, is_limit_word, is_to_int, limit_digits
 from Rattle.arm64_performs.specs.Forms.Common use is_ours
 from Rattle.arm64_performs.specs.Forms.Truncating use limit_opcode, to_integer_list, to_integer_words
+from Rattle.arm64_performs.specs.Forms.Scalars use if_double
+from Rattle.arm64_performs.specs.Shown use Host, Shows, permissions
+from RattleFunction.Processor use Cpu, Image, plain
 from Rattle.arm64_performs.specs.Lemmas.Ending use ends_still
 from Rattle.arm64_performs.specs.Lemmas.Integers use plain_op
-from Rattle.arm64_performs.specs.Lemmas.Sites use Sound, are_ours, goes, refused
+from Rattle.arm64_performs.specs.Lemmas.Sites use Site, Sound, are_ours, goes, refused
 from Rattle.arm64_performs.specs.Lemmas.Stepping use stands
 from Rattle.arm64_processor.specs.Chip use arm64_chip, cpu_of, machine_of
 from Rattle.arm64_theory.specs.Lemmas.FloatValues use chooses_word, limit, limit_is
@@ -26,7 +29,7 @@ from Rattle.assembler.specs.Machine use truncated_word
 from Rattle.machine.types use Float, Reg, Size, Vreg
 from Rattle.x64.specs.Exec use exec, meaning
 from Rattle.x64.specs.Floats use to_int
-from Rattle.x64.specs.State use Core
+from Rattle.x64.specs.State use Core, State
 from Rattle.x64.types use Op-Type as Op, Xm
 from Rattle.x64_theory.specs.Lemmas.Floats use Word, to_int_is
 use RattleIeee.Convert
@@ -40,7 +43,7 @@ from RattleLemmas.Widths use bits, w64, width_of
 from RattleLists.Cases use by_test, guarded, same_some
 from RattleX86Floats.Results use truncate_value
 from native.List use length
-from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.Bool use Bool, cond, false, not, true, ◌&&◌
 from std.List use List, [], ◌∷◌
 from std.Option use none, none-ne-some, some
 from std.Path use ap, refl, subst, sym, ◌∙◌, ◌≡◌
