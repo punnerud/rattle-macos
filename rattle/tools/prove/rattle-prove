@@ -770,6 +770,8 @@ run "$program" verdict --crate-name "$program" ${libraries[@]+"${libraries[@]}"}
   ${system_words[@]+"${system_words[@]}"} "${theorems[@]}"
 if [ "$verdict_output" = "$output" ]; then
   say "$program: the verdict holds; wrote $output"
+  [ "$target" != aarch64-macos ] || [ "$output" = /dev/null ] || contains --mir "${verdict_options[*]-}" ||
+    say "$program: no theorem covers that file: our linker, link_macho_executable, wrote it, not macho_image"
   [ "$target" != aarch64-macos ] || [ "$output" = /dev/null ] || contains --mir "${verdict_options[*]-}" || {
     if contains -O3 "${verdict_options[*]-}"; then say "$program: O3, Quick and the baseline generator made this program"
     else say "$program: the baseline generator made this program"; fi
@@ -850,4 +852,5 @@ else
     die "cc or codesign failed on $work/$program.o"
 fi
 say "$program: wrote $output, compiled for aarch64-macos by the baseline generator from the sources that the verdict holds for"
+say "$program: no theorem covers that file"
 record

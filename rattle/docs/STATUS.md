@@ -422,7 +422,7 @@ Work in this order. Add a baseline comparison for each new Quick operation.
     theorem is accepted too. [What writes Mach-O files](../compiler/backend/macho/README.md) is a crate of its own,
     and its theorem is accepted: its functions meet their contracts, so no input file makes one panic or reach outside its memory. The theorems of
     `cli` and `rattle` rely on that. It doesn't say that the file holds the program, which is only compared with Apple's `ld`. The compilers released before this had an unproved writer. The contracts of all 210 crates of the compiler are accepted. The proved ARM64 baseline uses the same linker, object format and runtime. Of the theory about how the runtime is loaded and run, `runtime_theory`, 42 of 72 modules are checked for ARM64. They are lemmas for other theorems, and the crate has no function of its own. [The other 30](../compiler/backend/arm64/README.md#what-is-left-out) are about x86 and Linux's start and routines, and its main theorem is one of them. For the baseline, [`macho_image`](../compiler/backend/macho/image/README.md) writes
-    signed executables from the linker's layout, with a proof of what the file holds. The compiler doesn't use that writer yet.
+    signed executables from the linker's layout, with a proof of what the file holds. The compiler uses it only where it has nothing else to link in (M7.5), which is never so under `rattle-prove`.
     The x86 theorems of `resolve` and of `adapters`, the code between C and Rattle, are accepted again after the port broke them.
     For the release of 2026-12-23 the 13 main x86-64 theorems, those of the 8 crates below them that the port changed, and ARM64's were checked from nothing, with the compiler's `typing` step after each. 175 more crates with a theorem, which the port hasn't changed but for the list of targets, weren't run again, nor were the 96 in test folders.
     **The first full check on GitHub** passed on 2026-12-24, from nothing: [865 steps in 17 jobs](https://github.com/punnerud/rattle-mpe/actions/runs/51455722352), of commit 30df9766d.
@@ -506,9 +506,14 @@ Work in this order. Add a baseline comparison for each new Quick operation.
     code, statics and thread locals, and the verdict writes its program from them. Missing is the statement about the file and the
     process. And `mac_objects` says what the objects hold, not that
     `arm64_implements` applies to them.
-    The compiler writes a program without C with `macho_image`, but not every program: `macho_image` writes no rebase fixups,
-    so it refuses a program with a pointer in a static other than the slots that the start fills, and every program on std has one.
-    Such a program is written through Apple's `ld`, **verified or not, and that step isn't proved.**
+    **Every Mac program that `rattle-prove` builds is written by `link_macho_executable`, our own linker, which has no
+    theorem, and not by `macho_image`.** `rattle-prove` gives every verdict and link the two objects of the runtime in C,
+    `shim.o` and `threads.o`, and the compiler writes with `macho_image` only if it has no other object to link in and no
+    entry of its own. So a verdict is about the MIR and about what the objects hold, not about the file.
+    Without such an object, the compiler writes a program without C with `macho_image`, but not every program:
+    `macho_image` writes no rebase fixups, so it can't write a program with a pointer in a static other than the slots
+    that the start fills, and every program on `std` has one. Our linker or Apple's `ld` writes such a program,
+    **verified or not, and that step isn't proved.**
     - [ ] **What a call from C keeps.** C calls our code at the program's start, in a new thread, through a callback and to
       drop a thread's locals. After each, x19 to x29, sp and the low halves of v8 to v15 have to be as before. No proof says so
       yet: the runtime's contracts count the words of these routines and say that each has a meaning, not what they do.
@@ -534,6 +539,8 @@ Work in this order. Add a baseline comparison for each new Quick operation.
     [Two small programs](../compiler/backend/arm64/darwin/README.md) are proved whole, with our baseline generator
     and roscopeco's encoder:
     from the bytes of the Mach-O file, through loading and start, to the exit status that their MIR gives.
+    No Mac file that `rattle-prove` builds is covered: `link_macho_executable`, which has no theorem, writes it, and not
+    `macho_image` (M7.5).
     The proof is about every file that our linker and `macho_image` make of them. The encoder that the compiler uses isn't in it,
     and neither are programs that call the system for anything but their end.
     For Quick and O3, the crates that turn proved functions into a program (`specializing`, `specialized` and `backend`)
