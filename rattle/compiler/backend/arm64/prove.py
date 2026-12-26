@@ -1197,6 +1197,8 @@ WRONG_STEPS = [
     (MACOS, "macos_arm64-code_of", "words::Field::Branch26 => Field::Branch26,", "words::Field::Branch26 => Field::AdrpAdd,"),
     # `exit` by libSystem's `exit`, which runs `atexit` handlers, and not its `_exit`.
     (MACOS, "macos_arm64-exit_if_wanted", 'syscalls::by_name("_exit", answer)', 'syscalls::by_name("exit", answer)'),
+    # A program that calls `exit` and gets no routine for it.
+    (MACOS, "macos_arm64-exit_if_wanted", 'vec![routine(Runtime::SystemCall(id), "exit", &syscalls::by_name("_exit", answer), main)]', "Vec::new()"),
     (MACOS, "macos_arm64-report_if_wanted", "&reporting(), main)",
      "&wake(), main)"),
     ("../runtime/src/macos_arm64/syscalls.rt", "macos_arm64-syscalls-report", "w.put(runtime_words::movz(0, 2, 0));",
