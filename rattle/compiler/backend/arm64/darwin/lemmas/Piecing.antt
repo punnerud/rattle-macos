@@ -3,29 +3,89 @@
 -- Pieces of an assembler's draft that compose as the fragments that they meet do, with the assembler's own lemmas. A
 -- chain of them on the empty draft is a finished code that meets its fragment (`meets_of`).
 
-from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌, ◌%◌
+from Rattle.arm64_witness.specs.Lemmas.Listing use AreBytes, relocated_bytes
+from Rattle.object.specs.Lemmas.Relocate use length-relocate
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌, ◌%◌
 from Rattle.assembler.specs.Assembler use
     Appends, Binds, Draft, Fragment, Is, IsValid, Label, Meets, Nothing, RefersToLabel, RefersToSymbol, When, WithLabel, empty,
-    label_address, label_offset, near_limit, ◌▹◌
-from Rattle.assembler.specs.Encoding use FitsTypes, encode, relative_opcode, supports, symbol_word
+    field_for, label_address, label_offset, near_limit, shifted, ◌▹◌
+from Rattle.assembler.specs.Encoding use FitsTypes, code_bytes, encode, near_opcode, relative_opcode, supports, symbol_word
 from Rattle.assembler.specs.Instructions use Instruction, RelativeOp
+from Rattle.assembler.types use Call
 from Rattle.assembler.specs.Lemmas.Appends use
     appends_binding, appends_instruction, appends_jump, appends_label, appends_nothing, finished_meets, in_a_form,
-    length-waiting, length-with_placeholder, valid_bound_at, valid_with_instruction, valid_with_jump, valid_with_label, waiting, weaken, with_binding, with_instruction,
+    is_in_words, length-waiting, length-with_placeholder, near_opcode_is_in_words, opcode_is_in_words, with_bytes, valid_bound_at, valid_with_instruction, valid_with_jump, valid_with_label, waiting, weaken, with_binding, with_instruction,
     with_jump, with_label, ◌▸◌
 from Rattle.assembler.specs.Lemmas.Joins use appends_code, valid_with_code, with_code
 use Rattle.assembler.specs.Lemmas.Words
 from Rattle.assembler.specs.Lemmas.Symbols use
     appends_reference, valid_with_reference, with_reference
-from Rattle.object.specs.Code use AreInside, Code, relocate, width
-from Rattle.object.types use symbol-Symbol as Symbol
+from Rattle.object.specs.Code use AreInside, Code, little_endian, relocate, slides, width
+from Rattle.object.types use relocation-Relocation as Relocation, symbol-Symbol as Symbol
+from RattleLemmas.Proofs.Quantifiers use All-append, All-cons, All-head, All-nil, All-tail
+from RattleLemmas.Quantifiers use All
 from Rattle.runtime.specs.Begin use Places
 from native.List use get_elem?, length, length-append, set
 from native.Nat use add_assoc
 from std.Bool use Bool, false, not, true, ◌&&◌
-from std.List use List, [], ◌++◌, ◌∷◌
+from std.List use List, [], map, ◌++◌, ◌∷◌
 from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- ## What the linker needs of the bytes and the references: whole words, bytes, and references that an instruction may
+-- hold, each at a whole word.
+abbrev pub Good : Relocation Symbol → Type 0
+Good r = (slides r.field ≡ true) × (r.offset % 4 ≡ 0)
+
+pub record Tidy (d : Draft) : Type 0 where
+  pub is_whole : length d.code.bytes % 4 ≡ 0
+  pub are_bytes : AreBytes d.code.bytes
+  pub are_good : All Good d.code.relocations
+
+pub joined : (first rest : List ℕ) → AreBytes first → AreBytes rest → AreBytes (first ++ rest)
+joined [] _ _ later i = later i
+joined (_ ∷ _) _ early _ zero = early 0
+joined (_ ∷ first) rest early later (suc i) = joined first rest (λ j. early (suc j)) later i
+
+pub number_bytes : (count n : ℕ) → AreBytes (little_endian count n)
+unfolding little_endian
+number_bytes zero _ _ = omega only
+number_bytes (suc _) _ zero = omega only
+number_bytes (suc count) n (suc i) = number_bytes count (n / 256) i
+
+pub words_are_bytes : (words : List ℕ) → AreBytes (code_bytes words)
+unfolding code_bytes
+words_are_bytes [] = λ _. omega only
+words_are_bytes (word ∷ rest) =
+    joined (little_endian 4 word) (code_bytes rest) (number_bytes 4 word) (words_are_bytes rest)
+
+pub encoded_bytes : (i : Instruction) → AreBytes (encode i)
+unfolding encode
+encoded_bytes _ = words_are_bytes _
+
+pub near_bytes : (op : RelativeOp) → AreBytes (near_opcode op)
+unfolding near_opcode
+near_bytes _ = words_are_bytes _
+
+pub opcode_bytes : (op : RelativeOp) → AreBytes (relative_opcode op)
+unfolding relative_opcode
+opcode_bytes _ = words_are_bytes _
+
+pub field_slides : (op : RelativeOp) → slides (field_for op) ≡ true
+field_slides Call = refl
+field_slides _ = refl
+
+pub field_width : (op : RelativeOp) → width (field_for op) ≡ 4
+field_width Call = refl
+field_width _ = refl
+
+pub tidy_add : (d : Draft) (more : List ℕ)
+    → length more % 4 ≡ 0 → AreBytes more → Tidy d → Tidy (with_bytes d more)
+tidy_add d more whole bytes tidy = record {
+  is_whole = omega only (length-append d.code.bytes more, tidy.is_whole, whole);
+  are_bytes = joined d.code.bytes more tidy.are_bytes bytes;
+  are_good = tidy.are_good;
+}
 
 -- Which labels are bound. Where each is bound depends on the bytes before it, and no check here needs that.
 abbrev pub shape : List (Option ℕ) → List Bool
@@ -76,6 +136,7 @@ pub record Piece (most : ℕ) (fragment : Fragment) : Type 1 where
   pub after : List Bool → List Bool
   pub shapes : (before : Draft) → shape (next before).labels ≡ after (shape before.labels)
   pub supported : (before : Draft) → before.is_supported ≡ true → (next before).is_supported ≡ true
+  pub tidies : (before : Draft) → Tidy before → Tidy (next before)
   pub grows : (before : Draft) → length (next before).code.bytes ≤ length before.code.bytes + most
   pub valid : (before : Draft) → IsValid before → ok (shape before.labels) ≡ true
       → length before.code.bytes + most < 2 ^ 27 → IsValid (next before)
@@ -96,6 +157,7 @@ seq {a} {b} first rest = record {
   after = λ s. rest.after (first.after s);
   shapes = λ d. rest.shapes (first.next d) ∙ ap rest.after (first.shapes d);
   supported = λ d is. rest.supported (first.next d) (first.supported d is);
+  tidies = λ d t. rest.tidies (first.next d) (first.tidies d t);
   grows = λ d. omega only (first.grows d, rest.grows (first.next d));
   valid = λ d v fine short.
       let two = both_hold (first.ok (shape d.labels)) (rest.ok (first.after (shape d.labels))) fine in
@@ -115,6 +177,7 @@ nothing = record {
   after = λ s. s;
   shapes = λ _. refl;
   supported = λ _ is. is;
+  tidies = λ _ t. t;
   grows = λ d. omega only [];
   valid = λ _ v _ _. v;
   appends = λ _ _ _ _. appends_nothing;
@@ -131,6 +194,9 @@ is i fits known = record {
   after = λ s. s;
   shapes = λ _. refl;
   supported = λ d was. ap (d.is_supported &&◌) known ∙ ap (◌&& true) was;
+  tidies = λ d t.
+      let added = tidy_add d (encode i) (is_in_words i) (encoded_bytes i) t in
+      record { is_whole = added.is_whole; are_bytes = added.are_bytes; are_good = added.are_good };
   grows = λ d. omega only (length-append d.code.bytes (encode i), Words.is_brief i);
   valid = λ _ v _ _. valid_with_instruction i v;
   appends = λ _ v _ _. appends_instruction i fits v;
@@ -148,6 +214,13 @@ jumps op label = record {
   after = λ s. s;
   shapes = λ _. refl;
   supported = λ _ was. was;
+  tidies = λ d t. record {
+    is_whole = omega only (length-append d.code.bytes (waiting d op), length-waiting d op,
+        near_opcode_is_in_words op, t.is_whole);
+    are_bytes = joined d.code.bytes (waiting d op) t.are_bytes
+        (joined (near_opcode op) _ (near_bytes op) (number_bytes 4 _));
+    are_good = t.are_good;
+  };
   grows = λ d. jump_size op d label;
   valid = λ _ v _ _. valid_with_jump op v label;
   appends = λ d v _ short.
@@ -162,6 +235,7 @@ binds label = record {
   after = λ s. mark s label;
   shapes = λ d. shape_bound d.labels label (length d.code.bytes);
   supported = λ _ was. was;
+  tidies = λ _ t. record { is_whole = t.is_whole; are_bytes = t.are_bytes; are_good = t.are_good };
   grows = λ d. omega only [];
   valid = λ d v fine short.
       valid_bound_at v label (shape_free d.labels label fine) _ (omega only (short, v.is_whole));
@@ -181,6 +255,8 @@ labels {F = F} inner = record {
       ∙ ap (inner (length d.labels)).after (shape_push d.labels)
       ∙ ap (λ n. (inner n).after (shape d.labels ++ [ false ])) (sym (shape_length d.labels));
   supported = λ d was. (inner (length d.labels)).supported (labelled d) was;
+  tidies = λ d t. (inner (length d.labels)).tidies (labelled d)
+      (record { is_whole = t.is_whole; are_bytes = t.are_bytes; are_good = t.are_good });
   grows = λ d. (inner (length d.labels)).grows (labelled d);
   valid = λ d v fine short.
       (inner (length d.labels)).valid (labelled d) (valid_with_label v) (inside d fine) short;
@@ -202,6 +278,19 @@ refers op symbol = record {
   after = λ s. s;
   shapes = λ _. refl;
   supported = λ _ was. was;
+  tidies = λ d t.
+      let opcode = relative_opcode op in
+      let bytes = joined d.code.bytes opcode t.are_bytes (opcode_bytes op) in
+      let whole : length (d.code.bytes ++ opcode) % 4 ≡ 0 =
+        omega only (length-append d.code.bytes opcode, opcode_is_in_words op, t.is_whole) in
+      let size = length-with_placeholder d opcode (symbol_word op) in
+      record {
+        is_whole = omega only (size, whole);
+        are_bytes = joined (d.code.bytes ++ opcode) (little_endian 4 (symbol_word op)) bytes
+            (number_bytes 4 (symbol_word op));
+        are_good = All-append Good d.code.relocations _ t.are_good
+            (All-cons Good _ [] (field_slides op, omega only (size, whole, field_width op)) (All-nil Good));
+      };
   grows = λ d.
       omega only
         (length-with_placeholder d (relative_opcode op) (symbol_word op), length-append d.code.bytes (relative_opcode op),
@@ -210,17 +299,32 @@ refers op symbol = record {
   appends = λ _ v _ _. appends_reference op symbol v;
 }
 
+pub shifted_good : (start : ℕ) (all : List (Relocation Symbol))
+    → start % 4 ≡ 0 → All Good all → All Good (map (shifted start) all)
+shifted_good _ [] _ _ = All-nil Good
+shifted_good start (r ∷ rest) whole good =
+    All-cons Good _ _ ((All-head Good r rest good).0, omega only (whole, (All-head Good r rest good).1))
+      (shifted_good start rest whole (All-tail Good r rest good))
+
 abbrev pub places : (code : Code) (most : ℕ)
     → length code.bytes ≡ most
     → AreInside code.relocations (length code.bytes)
     → length code.bytes % 4 ≡ 0
+    → AreBytes code.bytes
+    → All Good code.relocations
     → Piece most (Places code)
-places code most exactly inside whole = record {
+places code most exactly inside whole bytes good = record {
   next = λ d. with_code d code;
   ok = λ _. true;
   after = λ s. s;
   shapes = λ _. refl;
   supported = λ _ was. was;
+  tidies = λ d t. record {
+    is_whole = omega only (length-append d.code.bytes code.bytes, t.is_whole, whole);
+    are_bytes = joined d.code.bytes code.bytes t.are_bytes bytes;
+    are_good = All-append Good d.code.relocations _ t.are_good
+        (shifted_good (length d.code.bytes) code.relocations t.is_whole good);
+  };
   grows = λ d. omega only (length-append d.code.bytes code.bytes, exactly);
   valid = λ _ v _ _. valid_with_code code v inside whole;
   appends = λ d v _ _.
@@ -243,6 +347,25 @@ valid_empty = record {
 
 abbrev pub finished : Draft → Code
 finished d = record d.code { bytes = relocate (label_offset d.labels) 0 d.jumps d.code.bytes }
+
+pub tidy_empty : Tidy empty
+tidy_empty = record { is_whole = refl; are_bytes = λ _. omega only; are_good = All-nil Good }
+
+-- What a finished piece is, for the linker.
+pub finished_tidy : {most : ℕ} {fragment : Fragment} (piece : Piece most fragment)
+    → most < 2 ^ 27
+    → piece.ok [] ≡ true
+    → AreBytes (finished (piece.next empty)).bytes
+      × All Good (finished (piece.next empty)).relocations
+      × length (finished (piece.next empty)).bytes ≤ most
+finished_tidy piece short fine =
+    let d = piece.next empty in
+    let t = piece.tidies empty tidy_empty in
+    let grown = piece.grows empty in
+    let valid = piece.valid empty valid_empty fine (omega only short) in
+    (relocated_bytes (label_offset d.labels) 0 d.jumps d.code.bytes t.are_bytes,
+      t.are_good,
+      omega only (length-relocate (label_offset d.labels) 0 d.jumps d.code.bytes valid.jumps, grown))
 
 pub meets_of : {most : ℕ} {fragment : Fragment} (piece : Piece most fragment)
     → most < 2 ^ 27

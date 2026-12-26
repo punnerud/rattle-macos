@@ -11,7 +11,7 @@ from Rattle.assembler.specs.Assembler use Is, empty
 from Rattle.assembler.types use
     Add, Alu, Bits64, Bits8, Cmov, Cmp, Equal, Imm, Jump, JumpIf, Lea, Load, LoadAddress, Mem, Mov, NotEqual, R10, R11,
     R12, R13, R8, R9, Rax, Rbx, Rcx, Rdi, Rdx, Reg, Rsi, Store
-from Rattle.object.specs.Code use AreInside, Code, are_inside, width
+from Rattle.object.specs.Code use AreInside, Code, are_inside, slides, width
 from Rattle.object.types use relocation-Relocation as Relocation, symbol-Symbol as Symbol
 use Rattle.runtime.specs.Begin as begin
 use Rattle.runtime.specs.Darwin as parts
@@ -21,10 +21,17 @@ from Rattle.core.specs.Numbers.Bits use little_endian
 from Rattle.runtime.specs.Made use IsStart
 from Rattle.runtime.specs.Routines use FillsTables, offset_from
 from Rattle.runtime.specs.Words use View
-from Rattle.runtime.specs.Written use bytes_of, code_in
+from Rattle.runtime.specs.Written use bytes_of, code_in, kind_of, relocations_in
+from Rattle.arm64_witness.specs.Lemmas.Listing use AreBytes
+from Rattle.runtime.types use
+    AdrpAdd, Branch26, macos_arm64-words-Field as Field, macos_arm64-words-Reference as Reference
+from RattleLemmas.Proofs.Quantifiers use All-cons, All-nil
+from RattleLemmas.Quantifiers use All
+from RattleLanguage.Options use all
+from native.Bool use eqb
 from Rattle.runtime_words.specs.Words use AreWords
 from Rattle.arm64_darwin.specs.Lemmas.Piecing use
-    Piece, binds, finished, is, jumps, labels, meets_of, nothing, places, refers, seq, when
+    Good, Piece, binds, finished, is, jumps, labels, meets_of, nothing, places, refers, joined, number_bytes, seq, when
 from Rattle.arm64_darwin.specs.Lemmas.WordCheck use around, checked
 from Rattle.object.specs.Lemmas.Relocate use length-little_endian
 from RattleIntegers.Integer use negsuc, pos
@@ -47,12 +54,33 @@ inside_of (r ∷ rest) size is zero _ _ = grind_qf only (is)
 inside_of (r ∷ rest) size is (suc j) default is_index =
     inside_of rest size (grind_qf only (is)) j default (omega only is_index)
 
+pub bytes_are : (words : List ℕ) → AreBytes (bytes_of words)
+unfolding Rattle.object.specs.Code.little_endian
+bytes_are [] = λ _. omega only
+bytes_are (w ∷ rest) = joined (little_endian 4 w) (bytes_of rest) (number_bytes 4 w) (bytes_are rest)
+
+pub slides_of : (field : Field) → slides (kind_of field) ≡ true
+slides_of Branch26 = refl
+slides_of AdrpAdd = refl
+
+abbrev pub at_words : List Reference → Bool
+at_words = all λ (it : Reference). eqb (it.offset % 4) 0
+
+pub good_in : (main : Symbol) (references : List Reference)
+    → at_words references ≡ true
+    → All Good (relocations_in main references)
+good_in _ [] _ = All-nil Good
+good_in main (it ∷ rest) is =
+    All-cons Good _ _ (slides_of it.field, grind_qf only (is)) (good_in main rest (grind_qf only (is)))
+
 abbrev pub part : (view : View) (main : Symbol)
     → are_inside (code_in view main).relocations (4 * length view.words) ≡ true
+    → at_words view.references ≡ true
     → Piece (4 * length view.words) (begin.Places (code_in view main))
-part view main fits =
+part view main fits aligned =
     let exactly = length_of view.words in
     places (code_in view main) (4 * length view.words) exactly (rw exactly (inside_of _ _ fits)) (omega only (exactly))
+      (bytes_are view.words) (good_in main view.references aligned)
 
 -- ## The original's words, as in `Inputs.antt`
 
@@ -136,19 +164,19 @@ mod _ (main : Symbol) (stack tables reserve : ℕ) where
         (begin.starts [] [] main (begin.default_of stack) tables (parts.reserved reserve) 128)
   unfolding replicate
   start_piece =
-      seq (part begin.takes main refl)
+      seq (part begin.takes main refl refl)
         (seq measures
-          (seq (part begin.keeps_measures main refl)
-            (seq (part (begin.picks_sizes default_stack) main refl)
-              (seq (part begin.reads_setting main refl)
-                (seq (part begin.keeps_a_page main refl)
-                  (seq (part (begin.maps_stack tables room 128) main refl)
+          (seq (part begin.keeps_measures main refl refl)
+            (seq (part (begin.picks_sizes default_stack) main refl refl)
+              (seq (part begin.reads_setting main refl refl)
+                (seq (part begin.keeps_a_page main refl refl)
+                  (seq (part (begin.maps_stack tables room 128) main refl refl)
                     (seq copies
                       (seq records
-                        (seq (part begin.fills_pointers main refl)
+                        (seq (part begin.fills_pointers main refl refl)
                           (seq no_tables
                             (seq (refers (LoadAddress Rax) main)
-                              (seq (part begin.calls_main main refl) (part begin.ends main refl)))))))))))))
+                              (seq (part begin.calls_main main refl refl) (part begin.ends main refl refl)))))))))))))
 
   -- The start as one finished code.
   abbrev pub the_start : Code
