@@ -174,9 +174,10 @@ static const struct { const char *name; Body *body; int look, may; } TESTS[] = {
     {"load lower 4, update 8", load_lower, 0, 0}, {"load upper 4, update 8", load_upper, 0, 0},
     {"update 8, STLR 4, DMB, LDR", store_fenced, 0, 0},
     {"update 8, then LDAR upper 4", share_half, 1, 0},
-    {"control: relaxed 4, update 8", narrow_relaxed, 0, 1}, {"control: STR, LDAR 4, update 8", load_plain, 0, 1},
-    // Arm allows these two, too: the second may give nothing where the chip keeps them in order.
-    {"control: update 8, STLR 4, LDR", store_bare, 0, 2}, {"control: update 8, LDR upper 4", share_half_plain, 1, 2},
+    {"control: STR, LDAR 4, update 8", load_plain, 0, 1},
+    // Arm allows these three, but a chip may keep them in order: the M1 never showed the first, and the M3 once in millions.
+    {"control: relaxed 4, update 8", narrow_relaxed, 0, 2}, {"control: update 8, STLR 4, LDR", store_bare, 0, 2},
+    {"control: update 8, LDR upper 4", share_half_plain, 1, 2},
     {"control: CASL, then LDR", cross_casl, 0, 1}, {"control: STR, then LDR", cross_str, 0, 1},
     {"STR, STLR, LDAR, then LDR", share_stlr, 1, 0},
     {"share, LDAR, then LDR", share_ldar, 1, 0}, {"share, LDR, DMB ISH, then LDR", share_dmb, 1, 0},
