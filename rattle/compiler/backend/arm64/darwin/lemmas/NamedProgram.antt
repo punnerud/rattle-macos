@@ -50,7 +50,7 @@ from Rattle.arm64_darwin.specs.Assumed use IsAssumedBeyond
 from Rattle.arm64_darwin.specs.Behaves use Behaves, answer_of_row, row_of, symbol_of_row
 from Rattle.arm64_darwin.specs.ByName use Answer, int_answer
 from Rattle.arm64_darwin.specs.Chip use Quiet, darwin_chip, loose_chip, tightens
-from Rattle.arm64_darwin.specs.Lemmas.Kept use IsStartKept, follows_with_promise
+from Rattle.arm64_darwin.specs.Lemmas.Kept use IsBootedKept, IsStartKept, follows_from_main, follows_with_promise
 from Rattle.arm64_darwin.specs.Lemmas.Lifting use Keeps
 from Rattle.arm64_darwin.specs.Lemmas.Promise use keeps_of_sp
 from Rattle.arm64_darwin.specs.Lemmas.NamedServing use HasReportFor, HasRoutineFor, has_named_stubs, macos_ignore_trace
@@ -200,6 +200,109 @@ mod _ {quiet : Quiet} {interface : Interface}
                 kernel_at forks) in
       follows_with_promise (λ (registers : Registers). MayCall quiet may_call registers.sp) host
         layouts keeps_sp starts
+        (λ place.
+          let it = built place in
+          record {
+            MayRunMore = (loose_chip quiet).MayRun;
+            tightens = λ may good. tightens {quiet = quiet} may good.quietly;
+            implements = it.implements;
+            is_laid_out = it.is_laid_out;
+            region_fits = it.region_fits;
+            is_x86 = it.is_x86;
+            same_calls = it.same_calls;
+            ignores_refusals =
+                λ name row trace other found.
+                  macos_ignore_trace name row
+                    (ap (λ (calls : String → Option SystemCall). calls name) (sym of_macos)
+                      ∙ ap (λ (it : Source). it.program.system_calls name)
+                        (sym (layouts.has_source place))
+                      ∙ sym ((built place).same_calls name) ∙ found)
+                    trace (calls_in trace) other;
+          })
+        (λ place.
+          has_named_stubs {quiet = quiet} {interface = interface_at place} (layouts.build place)
+            (built place).is_x86
+            (ap (λ (it : Source). it.program.system_calls) (layouts.has_source place) ∙ of_macos)
+            address_of may_call called (darwin place) (behaves place) (assumed place) no_pread
+            no_listed (rows place) (exit place) (reports place) report_room room (overflows place)
+            (panics place)
+            (λ operation reached.
+              keeps operation
+                (subst (λ (it : Source). MayReach it operation) (layouts.has_source place) reached)))
+        safe
+
+  -- The same from `main` itself: the start has arrived, with the memory prepared (`IsBootedKept`).
+  pub named_program_follows_at_main : (pages : Range)
+      (first : Process (processor_of (darwin_chip quiet) (abi_for (darwin_chip quiet) interface)))
+      (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (called : String → Bool)
+      → ((place : layouts.Place) → IsBuilt place)
+      → (of_macos : source.program.system_calls ≡ macos_calls)
+      -- What it leaves out.
+      → called "pread" ≡ false
+      -- The vectored calls and the messages: the names of `Table.listing`.
+      → ((row : Table.Row) → row ∈ Table.listing → called row.name ≡ false)
+      -- `keeps`: no run asks for another call, nor for threads or pages.
+      → ((operation : Builtin) → MayReach source operation
+          → may_perform (record { calls = called; asks = false }) (inl operation) ≡ true)
+      -- `traps`.
+      → ((place : layouts.Place) (pc : ℕ)
+          → (layouts.build place).host.image.entry overflow ≡ some pc
+          → HasWord (layouts.build place).host.image pc break_word)
+      → ((place : layouts.Place) (pc : ℕ)
+          → (layouts.build place).host.image.entry panic ≡ some pc
+          → HasWord (layouts.build place).host.image pc 0)
+      -- `routines`: of a row's name, `read` and `write` among them, and of `exit`, which has no row.
+      → ((place : layouts.Place) (name : String) (row : Table.Row) → called name ≡ true
+          → row_of name ≡ some row
+          → HasRoutineFor quiet (layouts.build place).host.image address_of name (answer_of_row row) (symbol_of_row row))
+      → ((place : layouts.Place) → called "exit" ≡ true
+          → HasRoutineFor quiet (layouts.build place).host.image address_of "exit" int_answer (symbol_of exits))
+      -- And of `report`, which the runtime makes itself, as `exit`.
+      → ((place : layouts.Place) → called "report" ≡ true
+          → HasReportFor (layouts.build place).host.image address_of)
+      → ((sp : ℕ) → MayCall quiet may_call sp → called "report" ≡ true
+          → may_call report_symbol sp ≡ true)
+      -- `room`: where there is room for `Call`'s functions there is room for the functions of the program's rows.
+      → ((sp : ℕ) → MayCall quiet may_call sp → (name : String) (row : Table.Row) → called name ≡ true
+          → row_of name ≡ some row → may_call (symbol_of_row row) sp ≡ true)
+      -- macOS.
+      → (darwin : (place : layouts.Place)
+          → IsDarwin (abi_at place) (layouts.build place).host.kernel
+              (layouts.build place).host.image address_of may_call)
+      → ((place : layouts.Place)
+          → Behaves called {quiet = quiet} (abi_at place) (layouts.build place).host.kernel
+              address_of may_call)
+      → ((place : layouts.Place)
+          → IsAssumedBeyond (abi_at place) (layouts.build place).host.kernel address_of may_call)
+      -- The state at `main`, with SP's room: a named parameter, which the start's theorem is to give, with a place.
+      → (booted : IsBootedKept (λ (registers : Registers). MayCall quiet may_call registers.sp) host
+          layouts pages first)
+      → IsSafe source
+      → FollowsSource host source first
+  named_program_follows_at_main pages first address_of may_call called built of_macos no_pread
+        no_listed keeps overflows panics rows exit reports report_room room darwin behaves assumed
+        booted safe =
+      let somewhere = booted.prepared.0 in
+      let kernel_at = layouts.has_host somewhere in
+      let keeps_sp : Keeps (processor_of (darwin_chip quiet) (abi_for (darwin_chip quiet) interface))
+          (λ registers. MayCall quiet may_call registers.sp) host =
+        keeps_of_sp (MayCall quiet may_call) host
+          (λ before after result resumes.
+            (darwin somewhere).keeps_stack before after result
+              (subst⁻¹
+                (λ (it : Host (with_cache
+                    (processor_of (darwin_chip quiet) (abi_for (darwin_chip quiet) interface))
+                    (layouts.cache somewhere))). it.kernel.Resumes before result after)
+                kernel_at resumes))
+          λ parent child forks.
+            (darwin somewhere).new_stack_has_room parent child
+              (subst⁻¹
+                (λ (it : Host (with_cache
+                    (processor_of (darwin_chip quiet) (abi_for (darwin_chip quiet) interface))
+                    (layouts.cache somewhere))). it.kernel.Forks parent child)
+                kernel_at forks) in
+      follows_from_main (λ (registers : Registers). MayCall quiet may_call registers.sp) host
+        layouts keeps_sp booted
         (λ place.
           let it = built place in
           record {
