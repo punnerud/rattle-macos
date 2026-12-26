@@ -11,6 +11,25 @@ from Rattle.arm64_darwin.specs.Lemmas.Joining use found, stack_at
 from Rattle.arm64_darwin.specs.Lemmas.Linked use linked_base, linked_image, linked_ram
 from Rattle.arm64_darwin.specs.Dyld use IsLoaded as IsProcess, Process
 from Rattle.arm64_darwin.specs.Lemmas.Image use HasSmallLocals
+from Rattle.object.specs.Code use has_near
+from Rattle.link.specs.Types.SectionSizes use Sizes
+from Rattle.link.specs.Internal.Layout use address_in
+from Rattle.link.specs.Lemmas.References use has_near-item
+from Rattle.link.specs.Lemmas.Addresses use address_in-last
+from Rattle.link.specs.Internal.Sections use in_pages, locals_end as sizes_end, padded_total
+from Rattle.limits.specs.TheConstants use MAX_OFFSET
+from Rattle.arm64_darwin.specs.Lemmas.Linked use small_locals
+from Rattle.arm64_darwin.specs.Lemmas.Loads use is_loaded, process_at
+from Rattle.arm64_darwin.specs.MachO use File, page
+from Rattle.link.specs.Link use is_code
+from Rattle.object.specs.Contents use pointers_of, relocations_of
+from Rattle.object.specs.Types.Contents use Contents
+from Rattle.object.types use contents-Contents as Kinds
+from Rattle.runtime_theory.specs.Items use all_entries, text_range
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use Mapped, has_no_pointer
+from Rattle.runtime_theory.specs.Starting use filled_in
+from RattleLists.Cases use by_test
+from RattleLanguage.Bytes use in_range
 from Rattle.arm64_darwin.specs.Writing use file_of, first_address
 from Rattle.base.specs.Text use Bytes
 from Rattle.link.specs.Link use definitions_of
@@ -21,7 +40,7 @@ from Rattle.macho_image.specs.Writing use Name
 from Rattle.object.specs.Contents use size_of
 from Rattle.object.specs.Object use Definition, Object
 from Rattle.runtime_theory.specs.Fitting use Spans
-from Rattle.runtime_theory.specs.Lemmas.Memory.Lists use get_or-zeros
+from Rattle.runtime_theory.specs.Lemmas.Memory.Lists use IsIn, get_or-zeros
 from Rattle.runtime_theory.specs.Mapped use HoldsAll
 from RattleLemmas.Lists use flat_map
 from Rattle.arm64_darwin.specs.Lemmas.Masks use low_is_set, page_is_set
@@ -47,6 +66,7 @@ from Rattle.runtime.specs.Written use bytes_of, code_in
 from RattleFunction.Processor use Image
 from RattleLemmas.Digits use read_le
 from native.List use drop, get_or, length, length-append, replicate, take
+from std.Bool use true
 from std.Logic use inl, inr
 from std.List use List, [], append_assoc, map, ◌++◌, ◌∷◌
 from std.Option use Option, none, some
@@ -326,3 +346,68 @@ mod _ {objects : List Object} {names : List Name} {file : Bytes} {process : Proc
       item.has_bytes i within
       ∙ ap (λ (bytes : List ℕ). get_or bytes i 0) zero
       ∙ get_or-zeros (size_of it.contents) i
+
+-- ## A linked program's own process
+
+-- `Loads.process_at` of the file that `write` made of `objects`, at any slide that macOS may use, meets what is said
+-- above: nothing there is assumed of the process beyond what macOS promises of a loaded file.
+pub a_process_holds : {objects : List Object} {names : List Name} {file : Bytes}
+    → (linked : IsLinked objects names file) (slide : ℕ)
+    → slide % page ≡ 0
+    → slide ≤ 2 ^ 32
+    → ((at : ℕ) → get_or file at 0 < 256)
+    → HoldsAll objects (process_at linked.plan file slide).bytes
+a_process_holds {file = file} linked slide is_whole is_low are_bytes =
+    program_holds linked
+      (is_loaded linked.plan file slide linked.body linked.is_written is_whole is_low are_bytes)
+      (small_locals linked)
+
+-- ## No pointer lies in the code
+
+code_has_no_pointer : (contents : Contents) → is_code contents ≡ true → pointers_of contents ≡ []
+code_has_no_pointer (Kinds.Code _) _ = refl
+code_has_no_pointer (Kinds.Constant _) never = absurd (cc only never)
+code_has_no_pointer (Kinds.Variable _) never = absurd (cc only never)
+code_has_no_pointer (Kinds.Zeroed _ _) never = absurd (cc only never)
+code_has_no_pointer (Kinds.Cache _ _) never = absurd (cc only never)
+code_has_no_pointer (Kinds.ThreadLocal _ _) never = absurd (cc only never)
+
+-- Filling in every listed pointer leaves the program's code as it was.
+pub pointers_keep_code : (mapped : Mapped) (bytes : ℕ → ℕ) (address : ℕ)
+    → in_range (text_range mapped) address ≡ true
+    → filled_in mapped.program.base (all_entries mapped) bytes address ≡ bytes address
+pointers_keep_code mapped bytes address inside =
+    has_no_pointer mapped address
+      (λ it owns.
+        let apart =
+          rw (owns.is_item.is_at it) at
+            (mapped.program.has_text.separates owns.is_item.index it owns.is_item.is_index) in
+        by_test (is_code it.contents)
+          (λ yes. code_has_no_pointer it.contents yes)
+          λ no. absurd (grind_qf only (no, apart, owns.is_inside, inside)))
+      bytes
+
+-- ## The image is under 2 GiB
+
+-- Each section takes at most a page beside its bytes, and there are seven of them and the headers' page.
+pub locals_end_is_within : (sizes : Sizes) → sizes.page ≡ 16384
+    → sizes_end sizes ≤ padded_total sizes
+locals_end_is_within sizes is_page =
+    let bound : (n : ℕ) → in_pages sizes.page n ≤ n + 16384 = λ n. rw is_page omega in
+    omega only (is_page, bound sizes.pointers, bound sizes.rodata, bound sizes.text,
+      bound sizes.variables, bound sizes.bss, bound sizes.tables, bound sizes.thread_locals)
+
+-- `write` refuses a program that has a near reference and takes more than `MAX_OFFSET` bytes. The start's
+-- calls are near references (`Branch26`), so no program that it wrote with its start is that large.
+pub image_is_small : {objects : List Object} {names : List Name} {file : Bytes}
+    → (linked : IsLinked objects names file)
+    → (it : Definition) → IsIn (definitions_of objects) it
+    → has_near (relocations_of it.contents) ≡ true
+    → (symbol : Symbol) → address_in linked.layout symbol < 2 ^ 31
+image_is_small {objects} linked it is_item near symbol =
+    let total_fits : padded_total linked.layout.sizes ≤ MAX_OFFSET =
+      linked.can_join.reaches
+        (has_near-item (definitions_of objects) is_item.index it is_item.is_index
+          (rw (is_item.is_at it) near)) in
+    omega only (total_fits, address_in-last linked.is_layout symbol,
+      locals_end_is_within linked.layout.sizes linked.has_pages)
