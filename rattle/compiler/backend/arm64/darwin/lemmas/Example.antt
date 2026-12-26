@@ -19,6 +19,7 @@ from Rattle.arm64_darwin.specs.System use
     wakes_one, writes_file
 from Rattle.arm64_darwin.specs.Told use as_told
 from Rattle.arm64_theory.specs.Chip use HasWord
+from Rattle.runtime.specs.Named use brk
 from Rattle.assembler.specs.Follows use Chip
 use Rattle.assembler.specs.Lemmas.Running
 from RattleFunction.Processor use Image, plain
@@ -41,9 +42,9 @@ sum_of (c ∷ rest) = 1000 + c + sum_of rest
 abbrev pub example_address : Name → ℕ
 example_address name = 2 ^ 46 + 2 ^ 40 + 4 * (sum_of name % 2 ^ 20)
 
--- `UDF #0`, `BRK #1` and `NOP`, and then the action that ignores a signal.
+-- `UDF #0`, the runtime's `brk #0` and `NOP`, and then the action that ignores a signal.
 abbrev words : List ℕ
-words = [ 0, break_word, 0xD503201F, 1, 0, 0, 0 ]
+words = [ 0, brk, 0xD503201F, 1, 0, 0, 0 ]
 
 abbrev code_start : ℕ
 code_start = 2 ^ 32 + 2 ^ 14

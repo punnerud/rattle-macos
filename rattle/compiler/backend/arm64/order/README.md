@@ -215,7 +215,7 @@ outside the image (`AreOutside`). For macOS itself that is where `dyld` puts lib
   these are the words that run is in the original's own premises: code is loaded and can't be written (`code_is_fixed`).
 - A program on macOS asks the system by a jump to one of libSystem's functions (`serves` in `IsDarwin`), and these are outside the image
   (`AreOutside`). There `word_at` is 0, which `decode` has no instruction for. Inside the image that kernel serves only the two traps, a word of
-  zeros and `BRK #1`, and `decode` has neither. So no word of the model asks for a service.
+  zeros and `BRK #0`, and `decode` has neither. So no word of the model asks for a service.
 
 **So a thread is followed only up to its next jump into libSystem, unless it is to map, unmap, wait, wake, yield or start a thread.** A run has only
 words of the model and these calls (`is_known` in `OfRun`). At another call it may stop, but nothing here goes on after it, such as `write`.

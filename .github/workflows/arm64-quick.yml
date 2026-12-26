@@ -46,6 +46,7 @@ on:
       - 'rattle/tests/rattle-mac/quick-c/**'
       - 'rattle/tests/rattle-mac/ready*'
       - 'rattle/tests/rattle-mac/retry*'
+      - 'rattle/tests/rattle-mac/overflow_trap.py'
       - 'rattle/tests/rattle-mac/callbacks*'
       - 'rattle/tests/rattle-mac/inputs*'
       - 'rattle/tests/rattle-mac/inputs/**'
@@ -261,6 +262,12 @@ jobs:
         run: |
           export RATTLE_BIN="$RUNNER_TEMP/clean/dist/rattle-aarch64-macos"
           /opt/homebrew/bin/bash rattle/tests/rattle-mac/retry-loop.sh "$RUNNER_TEMP/retry-loop"
+      - name: Run a program into the overflow trap that the proofs assume of macOS
+        id: overflow-trap
+        if: ${{ !cancelled() && steps.quick.outcome == 'success' }}
+        run: |
+          export RATTLE_BIN="$RUNNER_TEMP/clean/dist/rattle-aarch64-macos"
+          python3 -B rattle/tests/rattle-mac/overflow_trap.py "$RUNNER_TEMP/overflow-trap"
       - name: Give C functions of ours to call
         id: callbacks
         if: ${{ !cancelled() && steps.quick.outcome == 'success' }}
@@ -350,5 +357,5 @@ jobs:
           STEPS: ${{ toJSON(steps) }}
         run: |
           python3 -B rattle/tools/release/ci-steps.py regression target narrow o3-leaves shifts immediate \
-            archives install ready-slot linker-names retry-loop callbacks inputs locks macho-link near-words self-link \
+            archives install ready-slot linker-names retry-loop overflow-trap callbacks inputs locks macho-link near-words self-link \
             imports development-baseline development incremental cache-script validate
