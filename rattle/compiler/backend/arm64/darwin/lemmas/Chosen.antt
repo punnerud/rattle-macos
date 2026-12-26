@@ -510,7 +510,7 @@ mod _ (image : Image) (is_unmap is_map is_other is_create is_close is_mapping : 
     pub reaches_system : (more : More) (abi : Running.Abi (wider more)) (host : Host (processor_of (wider more) abi))
         (Asks AsksMapping : Service → Registers → Type 0) (origin : Process (processor_of (wider more) abi))
         → CallsReach more abi host chosen Asks AsksMapping origin
-    reaches_system more abi host Asks AsksMapping origin now goes landed t s is = (
+    reaches_system more abi host Asks AsksMapping origin now goes landed _ _ t s is = (
         λ word. absurd (omega only (word, is_small s.pc)),
         λ word. absurd (omega only (word, is_small s.pc)),
         λ word. absurd (omega only (word, is_small s.pc)),

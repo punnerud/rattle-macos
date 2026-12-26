@@ -33,7 +33,7 @@ abbrev is_executing : {processor : Processor} → Task processor → Bool
 is_executing (executing _ _) = true
 is_executing _ = false
 
-no_instruction : {processor : Processor} {task : Task processor} {start : processor.Registers} {log : Log}
+pub no_instruction : {processor : Processor} {task : Task processor} {start : processor.Registers} {log : Log}
     → is_executing task ≡ false → task ≡ executing start log → ⊥
 no_instruction isnt is = false≢true (sym isnt ∙ ap is_executing is)
 
