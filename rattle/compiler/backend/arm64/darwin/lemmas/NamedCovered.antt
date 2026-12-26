@@ -4,6 +4,7 @@
 -- of the program that `mac_objects` compiled, with `called` the covered names, which have no `pread`, no vectored call and
 -- no message.
 
+from Prim.Native.Nat use ℕ
 from Prim.Native.String use String
 from Rattle.codegen.specs.Crate use Crate
 from Rattle.codegen.specs.Internal.Covered use only_covered
@@ -17,6 +18,7 @@ from RattleDenotation.Program use Program
 from RattleGuarantees.Crates use link
 from RattleInstances.Behavior use MayReach, Source
 from RattleInstances.Calls use AskOnly
+from RattleInstances.Program use bare
 from RattleInstances.Proofs.Calls use asks_only_for
 from RattleInstances.Proofs.Calls.Trees use ForeignAsks, may_perform, no_foreign_asks
 from RattleLanguage.Limits use CompilationConfig
@@ -27,6 +29,7 @@ from RattleMacos.SystemCalls use macos_calls
 from X86.Std.List use ◌∈◌
 from std.Bool use Bool, false, not, true
 from std.List use List, [], map, ◌∷◌
+from std.Logic use inl
 from std.Path use refl, subst, sym, ◌≡◌
 
 abbrev pub covered_called : String → Bool
@@ -37,7 +40,7 @@ pub covered_keeps :
     {objects : List Object}
     (built : IsMacProgramOf limits config crates main objects true)
     (source : Source)
-    → source.program ≡ link x86_64 limits macos_calls (map code_of crates)
+    → bare source.program ≡ link x86_64 limits macos_calls (map code_of crates)
     → (operation : Builtin) → MayReach source operation
     → may_perform (record { calls = covered_called; asks = false }) (inl operation) ≡ true
 covered_keeps built source same _ reached =
