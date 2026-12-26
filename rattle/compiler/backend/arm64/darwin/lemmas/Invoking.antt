@@ -121,9 +121,9 @@ mod _ (image : Image) (at : Placement) (has_code : HasCode image at.image)
               has_ram = done.1;
             }))
 
--- `calls_main`'s words: `SUB X4, X4, #8`, `ADR X9` to the word after them, `SWPAL X9, X10, [X4]`, `BR X0`.
+-- `calls_main`'s words: `SUB X4, X4, #24`, `ADR X9` to the word after them, `SWPAL X9, X10, [X4]`, `BR X0`.
 abbrev pub calls_words : List ℕ
-calls_words = [ 0xD1002084, 0x10000069, 0xF8E9808A, 0xD61F0000 ]
+calls_words = [ 0xD1006084, 0x10000069, 0xF8E9808A, 0xD61F0000 ]
 
 -- The eight bytes below a region's end are in it.
 pub top_in_region : (end size a address : ℕ)
