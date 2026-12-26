@@ -1,0 +1,317 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- **The layouts of a Mac program for the new start**: for each main stack that the start may have mapped, the memory,
+-- the build and `main`'s region. `Correct.antt` has these for one place, fixed by the process's SP; here the floor is
+-- whatever `mmap` gave. The pieces are reused: `Placed` for the memory, the original's `is_compiled_for` for the code.
+--
+-- The start maps `size` bytes below `floor` and, above it, the copy of the arguments and the environment.
+
+from Prim.Native.Nat use ℕ, ◌%◌, ◌+◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Rattle.arm64_darwin.specs.Called use Called, calling, suiting
+from Rattle.arm64_darwin.specs.Chip use darwin_chip
+from Rattle.arm64_darwin.specs.Freed use freed_on_darwin
+from Rattle.arm64_darwin.specs.Lemmas.Spawning use asked_or, mapped_size
+from Rattle.arm64_darwin.specs.Lemmas.Unmapping use freed_is_inside
+from Rattle.arm64_darwin.specs.Chip use Quiet, loose_chip
+from Rattle.arm64_darwin.specs.Lemmas.Carried use carried
+from Rattle.arm64_darwin.specs.Lemmas.NamedBuilt use IsMainStack
+use Rattle.arm64_darwin.specs.Lemmas.Placed
+from Rattle.arm64_darwin.specs.Lemmas.Placed use Fits
+from Rattle.arm64_darwin.specs.Lemmas.Stacking use copy_room
+from Rattle.arm64_darwin.specs.MachO use Name
+from Rattle.arm64_loading.specs.Image use Image, address_in
+from RattleFunction.Processor use Processor, Routine
+from RattleFunction.Processor use Image as Image_
+from Rattle.arm64_loading.specs.Started use CanStart
+from Rattle.arm64_theory.specs.Lemmas.Follows use arm64_follows
+from Rattle.assembler.specs.Lemmas.Running use processor_of
+from Rattle.codegen.specs.Internal.Objects use FitsObjects
+from Rattle.link.specs.Link use definitions_of
+from Rattle.object.specs.Object use Object
+from Rattle.object.types use LocalsEnd, Marker, Settings, symbol-Symbol as Symbol
+from Rattle.runtime_theory.specs.Sizes use locals_size
+from Rattle.runtime_theory.specs.Lemmas.Bounds use Bounds, bounds_from
+from Rattle.runtime_theory.specs.Lemmas.Copying use copy_bytes, list_bytes
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
+    Mapped, final_ram, image_of, in_an_item, is_fixed, is_from_file, linked_of,
+    may_be_written, settings_bytes, settings_range
+from Rattle.runtime_theory.specs.Lemmas.Memory.Loads use build_of
+from Rattle.runtime_theory.specs.Lemmas.Memory.Pointers use stored_is_pointwise
+from Rattle.runtime_theory.specs.Lemmas.Start use told_bytes, with_settings
+from Rattle.runtime_theory.specs.Lemmas.Memory.Space use IsSpace
+from Rattle.runtime_theory.specs.Lemmas.Start use Space, main_region
+from Rattle.runtime_theory.specs.Lemmas.Theorem.Compiled use IsCompiledFor, linking_at
+from Rattle.x64_linking.specs.Fills use HoldsFills, holes_of
+from Rattle.x64_linking.specs.Foreign use HoldsForeign
+from Rattle.x64_linking.specs.Lemmas.Compiled use is_compiled_for
+from Rattle.x64_linking.specs.Statics use HoldsStatics
+from Rattle.x64_linking.specs.Lemmas.Serving use growth_for, serves_tables
+from Rattle.x64_linking.specs.Lemmas.Tables use LaysOut, image_in
+from Rattle.x64_linking.specs.Objects use Choices, HoldsCode
+from Rattle.x64_refinement.specs.Interface use symbol_in
+from Rattle.x64_refinement.specs.Linking use Linking, abi_of, interface_of
+from RattleFunction.Cache use Cache
+from RattleInstances.Declaring use declaring
+from RattleLanguage.Bytes use in_range
+use RattleBehavior.Behavior
+from RattleLanguage.Bytes use Range, range
+from RattleMacos.SystemCalls use macos_calls
+from RattleThreads.Build use Build, Region
+from RattleThreads.Kernel use Kernel
+from RattleThreads.Machine use Host
+from RattleThreads.Start use Layouts, no_pages, with_cache, with_pages
+from std.Bool use Bool, cond, false, true, ◌||◌, ◌&&◌
+from std.Option use Option, some
+from std.List use List, []
+from std.Path use ap, fun_ext, refl, sym, ◌∙◌, ◌≡◌
+from RattleLists.Cases use by_test
+from RattleLanguage.Options use only_if
+
+-- Where the copy of what the program is given lies, above `main`'s stack.
+abbrev pub copy_of : (arguments variables : List (List ℕ)) → ℕ
+copy_of arguments variables = copy_room (copy_bytes arguments variables)
+
+abbrev pub given_at : (arguments variables : List (List ℕ)) (floor : ℕ) → Range
+given_at arguments variables floor = range floor (copy_of arguments variables)
+
+-- What the start records of the copy.
+abbrev pub noted_at : (arguments variables : List (List ℕ)) (floor : ℕ) → Bounds
+noted_at arguments variables floor =
+    bounds_from (floor + list_bytes arguments variables) floor arguments variables
+
+-- The settings as the image shows them depend on nothing else of a space.
+pub with_settings_same : (at : ℕ) (one other : Space) (address : ℕ)
+    → one.start ≡ other.start
+    → one.table_size ≡ other.table_size
+    → one.stack_size ≡ other.stack_size
+    → one.told address ≡ other.told address
+    → with_settings at one (told_bytes one) address ≡ with_settings at other (told_bytes other) address
+with_settings_same at one other address start size stack told =
+    rw (start, size, stack)
+      (stored_is_pointwise 8 (at + 16) other.stack_size _ _ address
+        (stored_is_pointwise 8 (at + 8) other.table_size _ _ address
+          (stored_is_pointwise 8 at other.start _ _ address (ap (◌% 256) told))))
+
+-- Where the settings are.
+abbrev pub settings_from : {objects : List Object} → Image objects → ℕ
+settings_from image = address_in image (Symbol.Runtime Settings)
+
+mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
+    (arguments variables : List (List ℕ)) where
+  abbrev pub end_of_program : ℕ
+  end_of_program = address_in image (Marker LocalsEnd)
+
+  -- A main stack that the start may leave.
+  pub record Place : Type 0 where
+    pub floor : ℕ
+    pub size : ℕ
+    pub is_stack : IsMainStack end_of_program (copy_of arguments variables) floor size
+
+  copy_is_some : 16384 ≤ copy_of arguments variables
+  copy_is_some = omega
+
+  pub fits_at : (place : Place)
+      → Fits can image (given_at arguments variables place.floor)
+          (noted_at arguments variables place.floor) place.floor
+  fits_at place =
+      let it = place.is_stack in
+      record {
+        is_above = omega only (it.is_above, it.has_room);
+        is_low = omega only (it.is_below, copy_is_some);
+        has_table = omega only (it.is_above, it.has_room, it.is_low);
+        given_is_low = omega only (it.is_above, it.is_below, copy_is_some, it.has_room);
+      }
+
+  mod _ (has_tables : can.tables ≡ 2 ^ 28) (source : Behavior.Source) (choices : Choices)
+      (address_of : Name → ℕ) (may_call : Name → (sp : ℕ) → Bool) (called : List Called) where
+    -- Where the process has the two functions that show nothing, and with room below SP as for the others.
+    abbrev pub quiet_of : Quiet
+    quiet_of = calling address_of may_call called
+
+    abbrev pub there_at : Place → Mapped
+    there_at place =
+        Placed.there can image (given_at arguments variables place.floor)
+          (noted_at arguments variables place.floor) place.floor (fits_at place) has_tables
+          choices.tables.copies
+
+    abbrev pub space_at : Place → Space
+    space_at place =
+        Placed.space can image (given_at arguments variables place.floor)
+          (noted_at arguments variables place.floor) place.floor (fits_at place) has_tables
+          choices.tables.copies place.size
+          (place.is_stack.is_above, omega only)
+
+    pub is_space_at : (place : Place) → IsSpace (there_at place) (space_at place)
+    is_space_at place =
+        Placed.is_space can image (given_at arguments variables place.floor)
+          (noted_at arguments variables place.floor) place.floor (fits_at place) has_tables
+          choices.tables.copies place.size
+          (place.is_stack.is_above, omega only)
+
+    -- What the backend and the driver see to, as `IsMacProgramOf` and the link give it.
+    mod _ (fits : FitsObjects macos_calls source)
+        (code : HoldsCode source.program choices (definitions_of objects))
+        (statics : HoldsStatics source.program (definitions_of objects)) (ids : List ℕ)
+        (fills : HoldsFills source.program choices.tables.needs choices.tables.has_globals
+          statics.compiled ids (holes_of (definitions_of objects)))
+        (foreign : HoldsForeign (suiting address_of may_call called) source.program.foreign
+          (definitions_of objects))
+        (has_addresses : (place : Place) (space : Space) → IsSpace (there_at place) space
+          → (suiting address_of may_call called).NeedsImage
+              (linked_of (there_at place))
+              (image_in choices (there_at place) space)) where
+      abbrev pub lays : LaysOut source
+      lays = record { is_for_x86 = fits.is_for_x86; depth_fits = fits.depth_fits }
+
+      abbrev pub compiled_at : (place : Place)
+          → IsCompiledFor source (loose_chip quiet_of) (there_at place) macos_calls ids
+              (holes_of (definitions_of objects))
+      compiled_at place =
+          is_compiled_for macos_calls source choices (there_at place) lays fits.has_calls code
+            statics ids fills
+            (λ space is_space.
+              growth_for source choices (there_at place) space is_space lays code refl)
+            (λ space is_space.
+              serves_tables source choices (there_at place) space is_space lays code refl)
+            (suiting address_of may_call called) foreign (has_addresses place)
+            (carried (λ _. true) quiet_of arm64_follows)
+
+      abbrev pub linking_of : Place → Linking
+      linking_of place =
+          linking_at (there_at place) (compiled_at place).linkings (space_at place)
+            ((compiled_at place).growth (space_at place) (is_space_at place))
+
+      abbrev pub processor_at : Place → Processor
+      processor_at place =
+          processor_of (darwin_chip quiet_of) (abi_of (darwin_chip quiet_of) (linking_of place))
+
+      abbrev pub symbol_at : Place → Routine → Option Symbol
+      symbol_at place = symbol_in (interface_of (linking_of place))
+
+      abbrev pub image_at : Place → Image_
+      image_at place = image_of (there_at place) (space_at place) (symbol_at place)
+
+      abbrev pub cache_at : (place : Place) → Cache (processor_at place).Tables
+      cache_at place = (processor_at place).cache source.program (image_at place)
+
+      -- The host, before the stack is mapped. `base` is a place to take the program's own memory from: it is the
+      -- same at every place. `readable` and `writable` are what else the process has, of its own stack.
+      mod _ (base : Place) (kernel : Kernel (processor_at base)) (spawns : Bool)
+          (readable writable : (address : ℕ) → Bool) where
+        abbrev pub host_memory : (address : ℕ) → Bool
+        host_memory address =
+            is_from_file (there_at base) address
+            || in_range (range end_of_program 4096) address
+
+        abbrev pub the_host : Host (processor_at base)
+        the_host = record {
+          kernel = kernel;
+          image = image_at base;
+          system_calls = macos_calls;
+          is_loaded = λ address. host_memory address || readable address;
+          is_loaded_writable = λ address.
+              (may_be_written (there_at base) address && host_memory address)
+              || writable address;
+          stack_limit = (there_at base).stack_limit;
+          stack_room = no_pages;
+          freed = freed_on_darwin;
+          freed_is_inside = freed_is_inside;
+          handed = cond spawns 3 0;
+          guard = cond spawns 16384 0;
+          guard_is_pages =
+              elim spawns as (λ b. cond b 16384 0 % 4096 ≡ 0) [ true ↦ refl | false ↦ refl ];
+        }
+
+        -- What the start maps, the copy too.
+        abbrev pub pages_at : Place → Range
+        pages_at place =
+            range (place.floor - place.size) (place.size + copy_of arguments variables)
+
+        abbrev pub kernel_at : (place : Place) → Kernel (processor_at place)
+        kernel_at _ = record {
+          service_at = kernel.service_at;
+          Resumes = kernel.Resumes;
+          Forks = kernel.Forks;
+        }
+
+        abbrev pub build_at : (place : Place)
+            → Build (with_cache (processor_at base) (cache_at place))
+        build_at place =
+            let it =
+              build_of (there_at place) (space_at place) (symbol_at place) (kernel_at place) source in
+            record it {
+              host = with_pages the_host (cache_at place) (image_at place) (pages_at place);
+              region_size = λ asked.
+                  cond spawns
+                    (mapped_size (asked_or (space_at place).stack_size asked)
+                        (locals_size (linked_of (there_at place)))
+                      - 16384)
+                    (it.region_size asked);
+            }
+
+        -- The image is the same at every place: only the settings' bytes come from the space, and
+        -- what the start records of the copy is away from them.
+        pub settings_same : (place : Place) (address : ℕ)
+            → only_if (in_range (settings_range (there_at base)) address)
+                (settings_bytes (there_at place) (space_at place) address)
+              ≡ only_if (in_range (settings_range (there_at base)) address)
+                (settings_bytes (there_at base) (space_at base) address)
+        settings_same place address =
+            by_test (in_range (settings_range (there_at base)) address)
+              (λ inside.
+                let apart : (settings_from image ≤ address) × (address < settings_from image + 112) =
+                  grind_qf only inside in
+                let told_same =
+                  Placed.told_as_before can image (given_at arguments variables place.floor)
+                    (noted_at arguments variables place.floor) place.floor (fits_at place)
+                    has_tables choices.tables.copies address
+                    (Placed.settings_are_apart can image (given_at arguments variables place.floor)
+                      (noted_at arguments variables place.floor) place.floor (fits_at place)
+                      has_tables choices.tables.copies address apart)
+                  ∙ sym (Placed.told_as_before can image (given_at arguments variables base.floor)
+                      (noted_at arguments variables base.floor) base.floor (fits_at base)
+                      has_tables choices.tables.copies address
+                      (Placed.settings_are_apart can image
+                        (given_at arguments variables base.floor)
+                        (noted_at arguments variables base.floor) base.floor (fits_at base)
+                        has_tables choices.tables.copies address apart)) in
+                let claims_same =
+                  Placed.claims_none can image (given_at arguments variables place.floor)
+                    (noted_at arguments variables place.floor) place.floor (fits_at place)
+                    has_tables choices.tables.copies
+                  ∙ sym (Placed.claims_none can image (given_at arguments variables base.floor)
+                      (noted_at arguments variables base.floor) base.floor (fits_at base)
+                      has_tables choices.tables.copies) in
+                rw inside
+                  (ap (λ (byte : ℕ). some byte)
+                    (with_settings_same (settings_range (there_at base)).start (space_at place) (space_at base)
+                      address refl refl claims_same told_same)))
+              λ outside. rw outside refl
+
+        -- The image is the same at every place: only the settings' bytes come from the space.
+        pub image_same : (place : Place) → image_at place ≡ image_at base
+        unfolding fits_at in_an_item
+        image_same place =
+            ap (λ bytes. record (image_at base) { bytes = bytes })
+              (fun_ext λ address.
+                ap
+                  (λ other.
+                    cond (in_an_item (there_at base) is_fixed address
+                          || in_range (range end_of_program 4096) address)
+                      (some (final_ram (there_at base) address))
+                      other)
+                  (settings_same place address))
+
+        abbrev pub layouts_at : Layouts the_host (declaring source choices.tables.copies)
+        layouts_at = record {
+          Place = Place;
+          pages = pages_at;
+          cache = cache_at;
+          build = build_at;
+          main_region = λ place. main_region (linked_of (there_at place)) (space_at place);
+          has_source = λ _. refl;
+          has_host = λ _. refl;
+          has_same_code = λ place.
+              rw (image_same place)
+                (record { bytes = refl; may_run = λ _ _ may. may; step = λ _ _ _ is. is });
+        }
