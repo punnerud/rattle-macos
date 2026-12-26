@@ -95,8 +95,10 @@ sections isn't covered. Nothing is said of the thread register at `main`, nor of
 
 The theorem about a whole program that calls by name (`named_program_follows`, `arm64/darwin/lemmas/NamedProgram.antt`)
 is proved for one thread, under premises that no theorem about a built program meets yet: the table at its head says who
-is to meet each. That the runtime's `report` is the 37 words that are proved (`NamedReport.antt`) is read off a built
-program and not shown. Proved, for the routines that call by name: `report` (`NamedReport.antt`), where libSystem
+is to meet each. That the runtime's `report` is the 37 words that are proved (`NamedReport.antt`), and the one call
+that the link fills in, is shown (`report_agrees`, `report_code` and `has_report` of `NamedWords.antt`), as for a call by
+name (`words_agree`, `by_name_code`, `has_named`); that the built file has them there is the link's theorem.
+Proved, for the routines that call by name: `report` (`NamedReport.antt`), where libSystem
 answers as `IsReporting` says; `read`, `write` and `exit` whole (`NamedMoves.antt`, `NamedExit.antt` of `arm64/darwin/lemmas`), where libSystem behaves
 as `IsDarwin` says and answers as `IsAssumedBeyond` does; and a covered row's call (`NamedRows.antt`), where it behaves
 as `Behaves` says and there is room for its function. The theorem of the Darwin wrappers
@@ -128,6 +130,14 @@ names what an x86-64 executable is.
   `Lemmas.Vacated`), `specialized` (`Driver`, `Lemmas.Linking`, `Lemmas.Theorem`, and of `Lemmas.Items`: `Copies`, `Holding`,
   `Reaching`, `Specializing`, `Theorem`), `rewrite_theory` (`Lemmas.Declaring`, `Lemmas.Joining`). What is left out is what
   composes a pass with the theorem about an x86-64 executable, so no chain from a pass to an ARM64 program follows from this.
+
+## Programs outside the start's theorem
+
+The start's theorem (`Joining.antt`, `Composed.antt`) is stated with `IsStart [] []`: no table is made by the start. A
+program with a static that holds `&dyn Trait` is outside it (its start makes one table), and so are the statements built
+on it, `NamedBuilt.antt` among them. This is to be widened before M7.5's and M7.8's boxes are ticked. Disassembled
+starts with no table: `println!` and a file write (built with proofs), a local `&dyn` and `thread::spawn` with `join`
+(built without proofs).
 
 ## What the generators' note says
 
