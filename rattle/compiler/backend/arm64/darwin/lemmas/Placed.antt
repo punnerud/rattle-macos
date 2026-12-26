@@ -46,6 +46,30 @@ misses_settings at space bytes address outside =
     ∙ (stored_writes 8 (at + 8) space.table_size one).keeps address (grind_qf only outside)
     ∙ (stored_writes 8 at space.start bytes).keeps address (grind_qf only outside)
 
+-- The third word of the settings. Zero is what the file has there, and then nothing is written.
+abbrev pub with_size : (at threads : ℕ) (ram : ℕ → ℕ) → ℕ → ℕ
+with_size _ zero ram = ram
+with_size at (suc n) ram = stored 8 at (suc n) ram
+
+pub size_keeps : (at threads : ℕ) (ram : ℕ → ℕ) (address : ℕ)
+    → in_range (range at 8) address ≡ false
+    → with_size at threads ram address ≡ ram address
+size_keeps _ zero _ _ _ = refl
+size_keeps at (suc n) ram address outside =
+    (stored_writes 8 at (suc n) ram).keeps address (grind_qf only outside)
+
+size_bytes : (at threads : ℕ) (ram : ℕ → ℕ)
+    → ((address : ℕ) → ram address < 256)
+    → (address : ℕ) → with_size at threads ram address < 256
+size_bytes _ zero _ small address = small address
+size_bytes at (suc n) ram small address =
+    omega only (stored_byte 8 at (suc n) ram address, small address)
+
+pub size_written : (at threads : ℕ) (ram : ℕ → ℕ) → 0 < threads
+    → with_size at threads ram ≡ stored 8 at threads ram
+size_written _ zero _ some = absurd (omega only some)
+size_written _ (suc _) _ _ = refl
+
 mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
     -- Where the system put the inputs, and what the start code records of them.
     (given : Range) (noted : Bounds) (floor : ℕ) where
@@ -59,25 +83,6 @@ mod _ {objects : List Object} (can : CanStart objects) (image : Image objects)
     pub is_low : floor + 4097 ≤ 2 ^ 47
     pub has_table : image_end + 8192 ≤ 2 ^ 47
     pub given_is_low : (4096 ≤ given.start) × (0 < given.size) × (end_of given + 4096 ≤ 2 ^ 47)
-
-  -- The third word of the settings. Zero is what the file has there, and then nothing is written.
-  abbrev pub with_size : (at threads : ℕ) (ram : ℕ → ℕ) → ℕ → ℕ
-  with_size _ zero ram = ram
-  with_size at (suc n) ram = stored 8 at (suc n) ram
-
-  size_keeps : (at threads : ℕ) (ram : ℕ → ℕ) (address : ℕ)
-      → in_range (range at 8) address ≡ false
-      → with_size at threads ram address ≡ ram address
-  size_keeps _ zero _ _ _ = refl
-  size_keeps at (suc n) ram address outside =
-      (stored_writes 8 at (suc n) ram).keeps address (grind_qf only outside)
-
-  size_bytes : (at threads : ℕ) (ram : ℕ → ℕ)
-      → ((address : ℕ) → ram address < 256)
-      → (address : ℕ) → with_size at threads ram address < 256
-  size_bytes _ zero _ small address = small address
-  size_bytes at (suc n) ram small address =
-      omega only (stored_byte 8 at (suc n) ram address, small address)
 
   -- `threads` is what the third word of the settings holds: the size of a thread's stack that nothing else names.
   mod _ (threads : ℕ) (is_size : threads ≤ 2 ^ 46) where

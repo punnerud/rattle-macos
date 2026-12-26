@@ -50,12 +50,14 @@ having shown nothing, or is still in the start, or has ended there, having shown
 texts on file 2. `every_run_from_dyld`: with `named_program_follows_at_main` on top, from `main` on the process does what the
 source's `main` says. Both accepted with the proof store, not from nothing.
 
-- **No program meets the premises on the built program**, so `every_run_from_dyld` isn't shown to speak of any. No
-  concrete instance of the start's own premises (`StartPremises`) exists yet either.
+- **No program meets the premises on the built program**, so `every_run_from_dyld` isn't shown to speak of any.
+- **The instance shows the start's premises only** (`arm64/darwin/lemmas/Imaging.antt` meets `StartPremises`): the image
+  is made by hand, with the start, a stub for each of the seven functions that it calls, and no program. Its `main` is
+  an address where no program lies, no static holds a pointer, and macOS's functions are the example kernel's. It says
+  nothing about what `every_run_from_dyld` asks of a built program. Its start is byte for byte the one that
+  `runtime::macos_arm64::named_object` writes with the default sizes, seen once by a claim added for one run, not kept.
 - **A run may stay in the start for ever**, as far as these theorems know. The original's theorem on x86-64 says more
   (`threads/src/Theorem.antt`: `FollowsSource` from the loader's state, by `Prepares`).
-- **`prepares` as `Composed.antt` states it can't be met** (`Prepares` from `main`'s state needs a `sets_up` still to come).
-  It is being replaced by `IsPreparedWith` at `main`.
 - Requests are counted from `main`: the start's own `mmap` of the main stack isn't taken for the source's.
 - Until 2026-12-26 Darwin's spec named `BRK #1` as the trap of an overflow, a word that no built program holds, so no
   built program could meet a premise that asks for it. It now names `BRK #0`, the word of the runtime's overflow routine
@@ -71,9 +73,9 @@ source's `main` says. Both accepted with the proof store, not from nothing.
 | Premise | Who is to meet it | State |
 | --- | --- | --- |
 | `is_start` (the start's words) | the runtime crate, of what its Rust makes | not applied to a program |
-| the premises `loaded_start`, `linking`, `pointers`, `image_is_there`, settings and bounds writable, `enters`, `code_is_fixed` | our linker | NOT met, to be proved |
-| the premises `loaded`, `counts`, `counts_writable`, `writable_is_read`, `sizes_fit` | the loading of the file | NOT met, to be proved |
-| the premises `somewhere`, `placement`, `statics`, `is_initial`, `prepares` | our compiler and linker | NOT met, to be proved |
+| the premises `loaded_start`, `linking`, `pointers`, `image_is_there`, settings and bounds writable, `enters`, `code_is_fixed` | our linker | met by the instance only |
+| the premises `loaded`, `counts`, `counts_writable`, `writable_is_read`, `sizes_fit` | the loading of the file | met by the instance only |
+| the premise `prepared` | our compiler and linker | NOT met, to be proved |
 | the premises `built`, `routines`, `traps`, `keeps`, `room`, `of_macos`, `safe` | as `NamedProgram.antt`'s table | as there |
 | the premises `may`, `may_room` | how `may_call` is chosen, from the room that `dyld` gives | a choice |
 | the first process (`IsFresh`) | `dyld` | assumed; that nothing is mapped is how a run is read |
