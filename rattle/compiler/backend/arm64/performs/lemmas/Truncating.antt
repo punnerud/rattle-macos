@@ -213,7 +213,7 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
                           (on (goes (msr_nzcv 17) w8 is_flag_write.1 refl refl
                             (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
                             (arrives (rw is_after (ends_still (λ _. refl) site core (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f))))) cpu c8 refl shown
-                              (omega only (shown.rip, end))
+                              (omega only (shown.rip, site.is_low, end))
                               (back cpu.registers)
                               (record {
                                 gpr = λ n is_ours.
