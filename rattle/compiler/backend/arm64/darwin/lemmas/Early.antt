@@ -386,6 +386,9 @@ mod _ {processor : Processor} (host : Host processor) where
             → (after : processor.Registers)
             → host.kernel.Resumes registers result after
             → ((address : ℕ) → view later address < 256)
+            -- The same way, from a state whose waiting stores are all to memory that may be written.
+            → ((fitted : Process processor) × Keeps now.mapped fitted (view now)
+              × Served registers (found_in (view now) service) entered fitted result later)
             → Judged Arrived (set || is_setting service) heard later after)
         → Judged Arrived set heard now registers
     -- The one request that shows: a refusal's `write`, of one of the three texts to file 2. It is asked once.
@@ -431,6 +434,8 @@ mod _ {processor : Processor} (host : Host processor) where
       (result : ℤ) × (later : Process processor) × Served registers service entered now result later
       × (after : processor.Registers) × host.kernel.Resumes registers result after
       × ((address : ℕ) → view later address < 256)
+      × ((fitted : Process processor) × Keeps now.mapped fitted (view now)
+        × Served registers service entered fitted result later)
 
   -- What is true of the program, not of where it is.
   pub record MayStart : Type 0 where
@@ -462,7 +467,7 @@ mod _ {processor : Processor} (host : Host processor) where
           bound_of (next way.0 way.1 way.2 way.3 way.4)
     bound_of {set} {heard} {now} {registers} (asks service _ _ _ _ next) = above entering
         λ _. above (answering registers (found_in (view now) service) now) λ way.
-          bound_of (next way.0 way.1 way.2 way.3 way.4 way.5)
+          bound_of (next way.0 way.1 way.2 way.3 way.4 way.5 way.6)
     bound_of {set} {heard} {now} {registers} (says _ x _ _ _ _ next) = above entering
         λ _. above (answering registers (transfers (write_row x)) now) λ way.
           bound_of (next way.0 way.1 way.2 way.3 way.4 way.5)
@@ -980,7 +985,7 @@ mod _ {processor : Processor} (host : Host processor) where
               -- What a transfer asks for is as memory says, which hasn't changed since.
               let found : Service = found_in (view it.origin) own in
               let smaller = above (answering registers found it.origin) λ way.
-                bound_of (next way.0 way.1 way.2 way.3 way.4 way.5) in
+                bound_of (next way.0 way.1 way.2 way.3 way.4 way.5 way.6) in
               let kernel = with_task now 0 (in_kernel registers found entered) in
               let keeps : Keeps it.origin.mapped kernel (view it.origin) = record {
                 same_mapped = sym it.same_mapped;
@@ -995,8 +1000,12 @@ mod _ {processor : Processor} (host : Host processor) where
                     kernel =
                 λ result later path after resumed bytes.
                   let whole = drains keeps path in
-                  (next result later whole after resumed bytes,
-                    ((result, later, whole, after, resumed, bytes), inl refl)) in
+                  let fitted :
+                      (other : Process processor) × Keeps it.origin.mapped other (view it.origin)
+                        × Served registers found entered other result later =
+                    (kernel, keeps, path) in
+                  (next result later whole after resumed bytes fitted,
+                    ((result, later, whole, after, resumed, bytes, fitted), inl refl)) in
               let serves : IsServed smaller (set || is_setting found) heard registers found entered
                     kernel =
                 subst⁻¹
@@ -1053,7 +1062,8 @@ mod _ {processor : Processor} (host : Host processor) where
                 λ result later path after resumed are_bytes.
                   let whole = drains keeps path in
                   (next result later whole after resumed are_bytes,
-                    ((result, later, whole, after, resumed, are_bytes), inl refl)) in
+                    ((result, later, whole, after, resumed, are_bytes, (kernel, keeps, path)),
+                      inl refl)) in
               let serves : IsServed smaller (set || is_setting found) true registers found entered
                     kernel =
                 subst⁻¹ (λ (b : Bool). IsServed smaller b true registers found entered kernel)

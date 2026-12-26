@@ -436,6 +436,8 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
         pub is_mapped : (address : ℕ)
             → in_range (range (floor - size) size) address ≡ true → mapped address ≡ true
         pub image_kept : (address n : ℕ) → host.image.bytes address ≡ some n → ram address ≡ n
+        -- Memory holds bytes: the loader's did, and each write of the start is of bytes.
+        pub are_bytes : (address : ℕ) → ram address < 256
         -- What the start writes is its stack, the settings, the bounds and the pointers in statics.
         pub unchanged : (address : ℕ) → host.is_loaded address ≡ true
             → in_range process.stack address ≡ false
@@ -449,6 +451,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                 (size + copy_room (copy_bytes process.arguments process.environment))) address
         -- The settings: where the tables' room is, how large it is, and the page's size.
         pub page : ℕ
+        pub page_is_small : page ≤ 2 ^ 40
         pub settled : (address : ℕ) → in_range (range (linked.address (Symbol.Runtime Runtimes.Settings)) 24) address ≡ true
             → in_range (range (linked.address bounds_symbol) 48) address ≡ false
             → ram address
@@ -456,6 +459,12 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                   address
         -- The copy, and the six words that point into it.
         pub before : ℕ → ℕ
+        -- Where the copy goes there were zeros, and in the 16 bytes below, as in all that `mmap` gives.
+        pub was_zero : (address : ℕ)
+            → in_range (range (floor - 16)
+                  (16 + copy_room (copy_bytes process.arguments process.environment)))
+                address ≡ true
+            → before address ≡ 0
         -- Every pointer in a static then holds the load address and its target.
         pub copied : ram
             ≡ filled_in load_at pointers.entries
@@ -852,12 +861,14 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
               → in_range (range (linked.address bounds_symbol) 48) address ≡ false
               → now_ram address ≡ filled_in load_at pointers.entries process.bytes address)
           → (before : ℕ → ℕ) (words : List ℕ)
+          → ((address : ℕ) → in_range (range (new - 16) (16 + copy_room (copy_bytes process.arguments process.environment))) address ≡ true
+              → before address ≡ 0)
           → words ≡ bounds_words process.arguments process.environment new
           → now_ram
               ≡ filled_in load_at pointers.entries
                   (with_words words (linked.address bounds_symbol)
                     (with_copy process.arguments process.environment new before))
-          → (page : ℕ)
+          → (page : ℕ) → page ≤ 2 ^ 40
           → ((address : ℕ) → in_range (range (linked.address (Symbol.Runtime Runtimes.Settings)) 24) address ≡ true
               → in_range (range (linked.address bounds_symbol) 48) address ≡ false
               → now_ram address
@@ -870,7 +881,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
           → Early host AtMain next after.registers
       unfolding replicate decode decode_more decode_richer
       calling next after now_ram new floor_size seen at_call at_sp has sizes stack_mapped image_kept
-            image_outside are_bytes same unchanged before words are_words holds page held exact =
+            image_outside are_bytes same unchanged before words was_zero are_words holds page page_small held exact =
           let loaded_address = found.meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.first in
           let loaded_calls = found.meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.first in
           let mid = found.meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.rest.middle in
@@ -988,14 +999,17 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                               (same_mapped_end ∙ same_mapped' ∙ same_mapped)
                             ∙ stack_mapped address inside;
                         image_kept = image_kept;
+                        are_bytes = are_bytes;
                         unchanged = unchanged;
                         page = page;
+                        page_is_small = page_small;
                         settled = held;
                         mapped_is = λ address.
                             ap (λ (f : ℕ → Bool). f address)
                               (same_mapped_end ∙ same_mapped' ∙ same_mapped)
                             ∙ exact address;
                         before = before;
+                        was_zero = was_zero;
                         copied = holds
                           ∙ ap (λ (w : List ℕ). filled_in load_at pointers.entries
                               (with_words w (linked.address bounds_symbol)
@@ -1019,6 +1033,10 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
       -- From the loop that fills in the pointers, then the call of `main`.
       recording : (next : Process (processor_of (starting_chip moves quiet) abi))
           (after : Cpu Registers) (before : ℕ → ℕ) (new floor_size : ℕ) (words : List ℕ)
+          → ((address : ℕ)
+              → in_range (range (new - 16) (16 + copy_room (copy_bytes process.arguments process.environment)))
+                  address ≡ true
+              → before address ≡ 0)
           → words ≡ bounds_words process.arguments process.environment new
           → view host next ≡ after.bytes
           → after.bytes
@@ -1044,7 +1062,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                 ≡ false
               → in_range (range (linked.address bounds_symbol) 48) address ≡ false
               → after.bytes address ≡ process.bytes address)
-          → (page : ℕ)
+          → (page : ℕ) → page ≤ 2 ^ 40
           → ((address : ℕ) → in_range (range (linked.address (Symbol.Runtime Runtimes.Settings)) 24) address ≡ true
               → with_copy process.arguments process.environment new before address
                 ≡ settings_bytes (linked.address (Symbol.Runtime Runtimes.Settings)) tables page
@@ -1055,8 +1073,8 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                   address)
           → Early host AtMain next after.registers
       unfolding replicate
-      recording next after before new floor_size words are_words seen holds at_call at_sp has sizes
-            stack_mapped image_kept image_outside are_bytes stays page held exact =
+      recording next after before new floor_size words was_zero are_words seen holds at_call at_sp has sizes
+            stack_mapped image_kept image_outside are_bytes stays page page_small held exact =
           let loaded_part = found.meets.rest.rest.rest.rest.rest.rest.rest.rest.rest.first.0 in
           let low : pointing_at + 4096 < 2 ^ 47 =
             omega only (loaded_part.is_inside, linking.is_low) in
@@ -1118,8 +1136,8 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                 (λ address loaded off_stack off_settings off_bounds.
                   filled_agrees load_at pointers.entries after.bytes process.bytes address
                     (stays address loaded off_stack off_settings off_bounds))
-                before words are_words (ap (filled_in load_at pointers.entries) holds)
-                page
+                before words was_zero are_words (ap (filled_in load_at pointers.entries) holds)
+                page page_small
                 (λ address inside off_bounds.
                   pointers.spares after.bytes address
                     (ap (λ (b : Bool). is_some (host.image.bytes address) || b
@@ -1174,6 +1192,10 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
           → ((address n : ℕ) → host.image.bytes address ≡ some n
               → (address < new) ⊎ (new + copy_bytes process.arguments process.environment ≤ address))
           → AreBytes final
+          → ((address : ℕ)
+              → in_range (range (new - 16) (16 + copy_room (copy_bytes process.arguments process.environment)))
+                  address ≡ true
+              → final address ≡ 0)
           → ((address n : ℕ) → host.image.bytes address ≡ some n
               → (address < new - 24) ⊎ (new ≤ address))
           -- Nothing loaded was in the copy's way, and what is off the stack and the settings is as `dyld` left it.
@@ -1184,7 +1206,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
               → in_range (range (linked.address (Symbol.Runtime Runtimes.Settings)) 24) address
                 ≡ false
               → final address ≡ process.bytes address)
-          → (page : ℕ)
+          → (page : ℕ) → page ≤ 2 ^ 40
           → ((address : ℕ) → in_range (range (linked.address (Symbol.Runtime Runtimes.Settings)) 24) address ≡ true
               → final address
                 ≡ settings_bytes (linked.address (Symbol.Runtime Runtimes.Settings)) tables page
@@ -1196,8 +1218,8 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
           → Early host AtMain next after.registers
       unfolding replicate
       bounding next after final new limit floor_size at_start same_bytes at_sp copied_to has seen
-            sizes limit_is stack_mapped image_final image_apart are_final below_new outside_new
-            unchanged page held exact =
+            sizes limit_is stack_mapped image_final image_apart are_final was_zero below_new outside_new
+            unchanged page page_small held exact =
           let sp = process.registers.sp in
           let bounds = linked.address bounds_symbol in
           let words =
@@ -1271,7 +1293,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                   ap (λ (f : ℕ → ℕ). f address) there.1
                   ∙ words_beside words bounds copied_ram address (off_bounds address n is)
                   ∙ image_copied address n is in
-              recording next' last final new floor_size words refl seen' there.1 there.0 there.2
+              recording next' last final new floor_size words was_zero refl seen' there.1 there.0 there.2
                 (there.3, there.4, there.5 ∙ limit_is) sizes
                 (λ address inside.
                   ap (λ (f : ℕ → Bool). f address) same_mapped ∙ stack_mapped address inside)
@@ -1293,7 +1315,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                   ∙ copy_keeps host.is_loaded final final process.arguments process.environment new
                     outside_new (λ _ _. refl) address loaded_there
                   ∙ unchanged address loaded_there off_stack off_settings)
-                page
+                page page_small
                 (λ address inside.
                   copy_keeps host.is_loaded final final process.arguments process.environment new
                     outside_new (λ _ _. refl) address
@@ -1349,10 +1371,15 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                     (linked.address (Symbol.Runtime Runtimes.Settings) + 128) bytes)))
               after
           → ((address : ℕ) → was address ≡ false)
+          -- The new pages are zeros.
+          → ((address : ℕ)
+              → in_range (range start (main_room (a_page_at_least chosen) (parts.reserved reserve)
+                  + copy_room (copy_bytes process.arguments process.environment))) address ≡ true
+              → bytes address ≡ 0)
           → Early host AtMain next after.registers
       unfolding replicate
       copying next after ram bytes was start chosen other kept small bytes_are aligned raised below fresh
-            seen pages outside knows nothing =
+            seen pages outside knows nothing zeros =
           let sp = process.registers.sp in
           let list = process.registers.x 1 in
           let variables = process.registers.x 2 in
@@ -1379,6 +1406,22 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
             stored_are 8 (settings + 16) (a_page_at_least other) _
               (stored_are 8 (settings + 8) tables _
                 (stored_are 8 settings (settings + 128) bytes bytes_are)) in
+          -- The settings are all that is written after the pages came.
+          let final_off : (address : ℕ) → in_range (range settings 24) address ≡ false
+                → final address ≡ bytes address =
+            λ address off.
+              (stored_writes 8 (settings + 16) (a_page_at_least other) _).keeps address
+                (by_test (ltb address (settings + 16))
+                  (λ yes. inl (grind_qf only (yes)))
+                  (λ no. inr (grind_qf only (no, off))))
+              ∙ (stored_writes 8 (settings + 8) tables _).keeps address
+                (by_test (ltb address (settings + 8))
+                  (λ yes. inl (grind_qf only (yes)))
+                  (λ no. inr (grind_qf only (no, off))))
+              ∙ (stored_writes 8 settings (settings + 128) bytes).keeps address
+                (by_test (ltb address settings)
+                  (λ yes. inl (grind_qf only (yes)))
+                  (λ no. inr (grind_qf only (no, off)))) in
           -- What was loaded isn't in the new pages.
           let apart_of : (address : ℕ) → host.is_loaded address ≡ true
                 → in_range (range start total) address ≡ false =
@@ -1573,6 +1616,20 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                 image_final
                 (λ address n is. outside_new address (image_is_loaded address (rw is refl)))
                 are_final
+                (λ address inside.
+                  let in_all : in_range (range start total) address ≡ true =
+                    grind_qf only (inside) in
+                  let off : in_range (range settings 24) address ≡ false =
+                    by_test (in_range (range settings 24) address)
+                      (λ yes.
+                        absurd (false≢true (sym (fresh address in_all)
+                          ∙ ap (λ (b : Bool). b || was address)
+                              (writable_is_loaded address
+                                (ap (λ (f : ℕ → Bool). f address) counts_writable
+                                  ∙ ap (λ (b : Bool). b || in_range process.stack address)
+                                      (settings_are_writable address yes).0)))))
+                      (λ no. no) in
+                  final_off address off ∙ zeros address in_all)
                 (λ address n is.
                   by_test (ltb address (new - 24))
                     (λ yes. inl (grind_qf only (yes)))
@@ -1592,6 +1649,9 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                         (λ yes. inl (grind_qf only (yes)))
                         (λ no. inr (grind_qf only (no, off_stack, places)))))
                 (a_page_at_least other)
+                (by_test (ltb other 16384)
+                  (λ yes. grind_qf only (yes))
+                  (λ no. grind_qf only (no, small)))
                 (λ address inside.
                   settings_held settings tables (a_page_at_least other) bytes address
                     (grind_qf only (inside)))
@@ -1770,7 +1830,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
             (sizes_fit.1, omega only (places, user_end), grind_qf only (places, user_end),
               omega only (copy_is_small), grind_qf only (small))
             (omega only, omega only (linking.settings_low))
-            (loaded_stack.is_aligned, low) image_is_loaded image_is_loaded
+            (loaded_stack.is_aligned, low) image_is_loaded image_is_loaded writable_is_loaded
             (within_loaded next.mapped host.is_loaded_writable (λ _ may. may)) can_write
             (λ before at same_sp first second third fourth fifth sixth.
               ap (λ (kn : Kernel (processor_of (starting_chip moves quiet) abi)).
@@ -1858,9 +1918,9 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                   has = tt;
                   has_ram = knows'.has_ram;
                 }))
-            λ next' after' bytes start are_bytes aligned raised below fresh pages seen' outside knows'.
+            λ next' after' bytes start are_bytes aligned raised below fresh pages seen' outside zeros knows'.
               copying next' after' ram bytes next.mapped start chosen other kept small are_bytes aligned
-                raised below fresh seen' pages outside knows' nothing
+                raised below fresh seen' pages outside knows' nothing zeros
 
       -- From `keeps_a_page`'s first word, with the main stack's size chosen.
       stacks : (next : Process (processor_of (starting_chip moves quiet) abi))
