@@ -216,7 +216,7 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
                                     let not_twenty : eqb n 20 ≡ false = grind_qf only is_ours in
                                     rw not_twenty (shown.vec n is_ours);
                                 same_bytes = shown.bytes;
-                              }))))))))))))
+                              })))))))))))
           ]]]]]]]
         ]
       where

@@ -57,7 +57,7 @@ from std.Option use none-ne-some, some
 from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
 
 -- What a word of A64 gives, by the whole of both registers, is what x86's operation gives by 128 bits of them.
-abbrev Gives : (ℕ → ℕ → ℕ) → Whole → Type 0
+abbrev pub Gives : (ℕ → ℕ → ℕ) → Whole → Type 0
 Gives result by = (a b : ℕ) → result a b % 2 ^ 128 ≡ whole_val by (a % 2 ^ 128) (b % 2 ^ 128)
 
 mod _ (by : Whole) (opcode : ℕ) (fits : opcode < 2 ^ 31) where
@@ -260,7 +260,7 @@ subtracts_clamped_signed w a b =
 
 -- ## Floats by lanes
 
-abbrev by_floats : Float → (ℕ → ℕ → ℕ) → (a b : ℕ) → ℕ
+abbrev pub by_floats : Float → (ℕ → ℕ → ℕ) → (a b : ℕ) → ℕ
 by_floats f one a b =
     let count = width_of (format f) in
     gathered count (128 / count) λ i. one (lane_at count a i) (lane_at count b i)
@@ -268,7 +268,7 @@ by_floats f one a b =
 mod _ where
   unfolding whole_val on_lane
   -- One lane of A64's instruction, by one of x86's.
-  float_lane_law : (op : FloatLaneOp) (one : ℕ → ℕ → ℕ) (f : Float)
+  pub float_lane_law : (op : FloatLaneOp) (one : ℕ → ℕ → ℕ) (f : Float)
       → ((x y : ℕ) → one x y ≡ on_lane op (format f) x y)
       → Gives (by_floats f one) (Whole.Floats op f)
   float_lane_law op one Float.F32 same a b =
@@ -556,7 +556,7 @@ mod _ where
   roots Float.F32 = float_lane_law (FloatLaneOp.Of FloatUn.Sqrt) (λ _ y. float_alone_result fsqrt (format Float.F32) y) Float.F32 (λ _ _. refl)
   roots Float.F64 = float_lane_law (FloatLaneOp.Of FloatUn.Sqrt) (λ _ y. float_alone_result fsqrt (format Float.F64) y) Float.F64 (λ _ _. refl)
 
-root_fits : (f : Float) → {d b : ℕ} → (d < 16) × (b < 17) → three_registers (root_opcode f) d b 1 < 2 ^ 32
+root_fits : (f : Float) → {d b : ℕ} → (d < 32) × (b < 32) → three_registers (root_opcode f) d b 1 < 2 ^ 32
 root_fits Float.F32 small = omega only small
 root_fits Float.F64 small = omega only small
 

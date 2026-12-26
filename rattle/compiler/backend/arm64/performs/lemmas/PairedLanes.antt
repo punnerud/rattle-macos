@@ -4,7 +4,6 @@
 -- `FCMGT`, `BSL` and `ORR`, and `PALIGNR` of 8 bytes by `ZIP2` and `ZIP1`.
 
 from Arm64.Decode use decode, decode_more, richer
-from Arm64.Floats use of_bits
 use Arm64.Richer as Richer
 from Arm64.Richer use FloatPair, Shuffle, Whole as ArmWhole
 from Arm64.RicherRuns use flipped, gathered, lane_at, mask_if, paired_floats, shuffled
@@ -25,6 +24,7 @@ from Rattle.x64.specs.Packed use align_val, whole_val
 from Rattle.x64.specs.State use Core
 from Rattle.x64.types use vector-FloatLaneOp as FloatLaneOp, vector-Whole as Whole
 from Rattle.x64_theory.specs.Lemmas.Packed use align_law
+from RattleIeee.Bits use of_bits
 from RattleIeee.Compare use lt
 from RattleIeee.Float use binary32, binary64
 from RattleLemmas.Memory use update
