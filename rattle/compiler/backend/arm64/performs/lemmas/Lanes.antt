@@ -508,7 +508,7 @@ mod _ (d n : ℕ) (small : AreSmall d n 1) where
     unfolding Richer.decode_richer
     reads-fsqrt-64 : (w d n : ℕ) → Fields w 887 62 d n 1 → w / 2 ^ 10 % 2 ^ 22 ≡ 1816702 → Richer.decode_richer w ≡ some (Richer.float_alone fsqrt binary64 d n)
     reads-fsqrt-64 w d n f opcode =
-        rw (opcode, f.f0, f.f1, f.f2, f.f3, f.f4, f.f5, f.f6, f.f7, f.f8, f.f9, f.f10, f.f13, f.f14, f.f15, f.f16, f.f17, f.f18, f.f20, f.f21, f.f22, f.f23, f.f24, f.f25, f.f26, f.f27) refl
+        rw (opcode, f.f0, f.f1, f.f2, f.f3, f.f4, f.f5, f.f6, f.f7, f.f8, f.f9, f.f10, f.f13, f.f14, f.f15, f.f16, f.f17, f.f18, f.f20, f.f21, f.f22, f.f23, f.f24, f.f25, f.f26, f.f27, f.f28) refl
 
     reads-fsqrt-32 : (w d n : ℕ) → Fields w 885 62 d n 1 → w / 2 ^ 10 % 2 ^ 22 ≡ 1812606 → Richer.decode_richer w ≡ some (Richer.float_alone fsqrt binary32 d n)
     reads-fsqrt-32 w d n f opcode =
