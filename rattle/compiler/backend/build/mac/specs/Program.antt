@@ -4,7 +4,7 @@
 
 from Prim.Native.Nat use ℕ
 from Rattle.codegen.specs.Crate use Crate
-from Rattle.codegen.specs.Internal.Objects use HoldsItems, IsHeldBeside, IsMacCode
+from Rattle.codegen.specs.Internal.Objects use HoldsItems, IsCodeFor, IsHeldBeside, IsMacCode
 from Rattle.codegen.specs.Program use code_of
 from Rattle.codegen.types use unlinked-Unlinked as Unlinked
 from Rattle.object.specs.Object use Object
@@ -29,6 +29,9 @@ pub record IsMacProgramOf (limits : CompilationConfig) (config : RuntimeConfig) 
     (objects : List Object) : Type 1 where
   pub code : Unlinked
   pub has_code : IsMacCode limits config crates code objects
+  -- The same code with any other objects beside it. What is linked is `objects` and then the stubs of libSystem's
+  -- functions, which the program's relocations are to: `is_code_for.with_runtime` says what that holds.
+  pub is_code_for : IsCodeFor no_foreign_code limits config crates [] main code
   pub holds : IsHeldBeside macos_calls no_foreign_code limits config crates [] main code.entry.symbol has_code.ids has_code.holes objects
   pub of_verified : (claim : Inputs → Claim {0, 0})
       → IsVerified x86_64 limits macos_calls linux_loader (map code_of crates) main claim
