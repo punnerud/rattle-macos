@@ -52,6 +52,7 @@ mac_objects-returns generics known =
       let holds = mac_code_is_held code macos_calls has in record {
         code = _;
         has_code = has;
+        is_code_for = code;
         holds = holds;
         of_verified = λ _ verified.
             holds.if_closed (correct_is_closed _ macos_calls _ verified.typed verified.loads);
