@@ -121,5 +121,6 @@ lanes_list (Whole.Floats FloatLaneOp.Max Float.F64) d first second =
     some (chosen_words (three_registers 0x6EE0E400 17 first second) d first second)
 lanes_list (Whole.Floats FloatLaneOp.Min Float.F64) d first second =
     some (chosen_words (three_registers 0x6EE0E400 17 second first) d first second)
-lanes_list (Whole.Align 8) d first second = some (aligned_words d first second)
+lanes_list (Whole.Align n) d first second =
+    cond (eqb n 8) (some (aligned_words d first second)) (in_one_word (lanes_word (Whole.Align n) d first second))
 lanes_list by d first second = in_one_word (lanes_word by d first second)

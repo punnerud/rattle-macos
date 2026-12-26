@@ -5,7 +5,7 @@
 from Arm64.State use Registers, vector
 from Prim.Native.Nat use ℕ, ◌%◌, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌
 from Rattle.arm64_performs.specs.Forms.Common use is_ours
-from Rattle.arm64_performs.specs.Forms.Lanes use blend_words, in_one_word, lanes_list, mixed_list
+from Rattle.arm64_performs.specs.Forms.Lanes use aligned_words, blend_words, in_one_word, lanes_list, lanes_word, mixed_list
 from Rattle.arm64_performs.specs.Forms.Packed use shift_64_words
 from Rattle.arm64_performs.specs.Forms.Memory use Way, access_word, way_to
 from Rattle.arm64_performs.specs.Forms.Vectors use
@@ -36,9 +36,9 @@ from RattleFunction.Processor use plain
 from RattleLemmas.Instructions use perform
 from RattleLemmas.Memory use allowed, can_read, load_bytes, update
 from RattleLemmas.Processor use at
-from RattleLemmas.Proofs.Tests use lt_of_ltb
 from RattleLists.Cases use both_true, by_test, guarded, same_some
 from native.Bool use eqb
+from RattleLemmas.Proofs.Tests use eq_of_eqb, lt_of_ltb
 from native.List use length, length-append
 from std.Bool use Bool, cond, false, true, ◌&&◌, ◌||◌
 from std.List use List, [], ◌++◌, ◌∷◌
@@ -91,7 +91,17 @@ one_run _ _ _ none code never _ = absurd (none-ne-some code never)
 operation_runs : (by : Whole) (d a b : ℕ) (code : List ℕ) → lanes_list by d a b ≡ some code → LaneRuns (by_lanes by a) d a b code
 operation_runs (Whole.Floats FloatLaneOp.Max Float.F64) d a b code is = subst (LaneRuns _ d a b) (same_some is) (greatest_runs d a b)
 operation_runs (Whole.Floats FloatLaneOp.Min Float.F64) d a b code is = subst (LaneRuns _ d a b) (same_some is) (least_runs d a b)
-operation_runs (Whole.Align 8) d a b code is = subst (LaneRuns _ d a b) (same_some is) (align_runs d a b)
+operation_runs (Whole.Align n) d a b code is = by_eight (eqb n 8) refl
+  where
+    by_eight : (eight : Bool) → eqb n 8 ≡ eight → LaneRuns (by_lanes (Whole.Align n) a) d a b code
+    by_eight true holds =
+        let listed : some (aligned_words d a b) ≡ some code =
+          sym (ap (λ (t : Bool). cond t (some (aligned_words d a b)) (in_one_word (lanes_word (Whole.Align n) d a b))) holds) ∙ is in
+        rw (eq_of_eqb n 8 holds) (subst (LaneRuns _ d a b) (same_some listed) (align_runs d a b))
+    by_eight false differs =
+        one_run d a b (lanes_word (Whole.Align n) d a b) code
+          (sym (ap (λ (t : Bool). cond t (some (aligned_words d a b)) (in_one_word (lanes_word (Whole.Align n) d a b))) differs) ∙ is)
+          (lane_run (Whole.Align n) d a b)
 operation_runs (Whole.Packed PackedOp.Psadbw) d a b code is = subst (LaneRuns _ d a b) (same_some is) (distances_run d a b)
 operation_runs (Whole.Packed PackedOp.Pmuludq) d a b code is = subst (LaneRuns _ d a b) (same_some is) (products_run d a b)
 operation_runs (Whole.ShiftBy ShiftOp.Shl Width.W32) d a b code is = subst (LaneRuns _ d a b) (same_some is) (shift_32_runs true d a b)
