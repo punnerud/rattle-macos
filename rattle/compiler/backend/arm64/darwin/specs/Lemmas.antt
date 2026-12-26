@@ -43,6 +43,7 @@ pub mod Tying
 pub mod Pointing
 pub mod Joining
 pub mod Composed
+pub mod Piecing
 pub mod Refusing
 pub mod Beginning
 pub mod Between

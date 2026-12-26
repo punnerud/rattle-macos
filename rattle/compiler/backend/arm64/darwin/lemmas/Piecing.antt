@@ -1,0 +1,159 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- Pieces of an assembler's draft that compose as the fragments that they meet do, with the assembler's own lemmas. A
+-- chain of them on the empty draft is a finished code that meets its fragment (`meets_of`).
+
+from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌, ◌%◌
+from Rattle.assembler.specs.Assembler use
+    Appends, Binds, Draft, Fragment, Is, IsValid, Label, Meets, Nothing, RefersToLabel, RefersToSymbol, WithLabel, empty,
+    label_address, label_offset, near_limit, ◌▹◌
+from Rattle.assembler.specs.Encoding use FitsTypes, encode, relative_opcode, symbol_word
+from Rattle.assembler.specs.Instructions use Instruction, RelativeOp
+from Rattle.assembler.specs.Lemmas.Appends use
+    appends_binding, appends_instruction, appends_jump, appends_label, appends_nothing, finished_meets, in_a_form,
+    length-waiting, length-with_placeholder, valid_bound_at, valid_with_instruction, valid_with_jump, valid_with_label, waiting, weaken, with_binding, with_instruction,
+    with_jump, with_label, ◌▸◌
+from Rattle.assembler.specs.Lemmas.Joins use appends_code, valid_with_code, with_code
+use Rattle.assembler.specs.Lemmas.Words
+from Rattle.assembler.specs.Lemmas.Symbols use
+    appends_reference, valid_with_reference, with_reference
+from Rattle.object.specs.Code use AreInside, Code, relocate, width
+from Rattle.object.types use symbol-Symbol as Symbol
+from Rattle.runtime.specs.Begin use Places
+from native.List use get_elem?, length, length-append
+from native.Nat use add_assoc
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use none, some
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+pub record Piece (most : ℕ) (fragment : Fragment) : Type 1 where
+  pub next : Draft → Draft
+  -- What has to hold of the draft that it is put after. It computes.
+  pub ok : Draft → Type 0
+  pub grows : (before : Draft) → length (next before).code.bytes ≤ length before.code.bytes + most
+  pub valid : (before : Draft) → IsValid before → ok before → IsValid (next before)
+  pub appends : (before : Draft) → IsValid before → ok before → length before.code.bytes + most < 2 ^ 27
+      → Appends before (next before) fragment
+
+pub seq : {a b : ℕ} {First Rest : Fragment} → Piece a First → Piece b Rest → Piece (a + b) (First ▹ Rest)
+seq {a} {b} first rest = record {
+  next = λ d. rest.next (first.next d);
+  ok = λ d. first.ok d × rest.ok (first.next d);
+  grows = λ d. omega only (first.grows d, rest.grows (first.next d));
+  valid = λ d v (one, two). rest.valid (first.next d) (first.valid d v one) two;
+  appends = λ d v (one, two) short.
+      first.appends d v one (omega only short)
+      ▸ rest.appends (first.next d) (first.valid d v one) two (omega only (short, first.grows d));
+}
+
+pub nothing : Piece 0 Nothing
+nothing = record {
+  next = λ d. d;
+  ok = λ _. Unit;
+  grows = λ d. omega only [];
+  valid = λ _ v _. v;
+  appends = λ _ _ _ _. appends_nothing;
+}
+
+pub is : (i : Instruction) → FitsTypes i → Piece 60 (Is i)
+is i fits = record {
+  next = λ d. with_instruction d i;
+  ok = λ _. Unit;
+  grows = λ d. omega only (length-append d.code.bytes (encode i), Words.is_brief i);
+  valid = λ _ v _. valid_with_instruction i v;
+  appends = λ _ v _ _. appends_instruction i fits v;
+}
+
+jump_size : (op : RelativeOp) (d : Draft) (label : Label)
+    → length (with_jump d op label).code.bytes ≤ length d.code.bytes + 24
+jump_size op d label =
+    omega only (length-append d.code.bytes (waiting d op), length-waiting d op, Words.near_opcode_is_brief op)
+
+pub jumps : (op : RelativeOp) (label : Label) → Piece 24 (RefersToLabel op label)
+jumps op label = record {
+  next = λ d. with_jump d op label;
+  ok = λ _. Unit;
+  grows = λ d. jump_size op d label;
+  valid = λ _ v _. valid_with_jump op v label;
+  appends = λ d v _ short.
+      weaken (appends_jump op v label (omega only (short, jump_size op d label)))
+        λ at from to it. in_a_form false op _ at from to it;
+}
+
+pub binds : (label : Label) → Piece 0 (Binds label)
+binds label = record {
+  next = λ d. with_binding d label;
+  ok = λ d. (get_elem? d.labels label ≡ some none) × (length d.code.bytes < 2 ^ 31);
+  grows = λ d. omega only [];
+  valid = λ d v (unbound, short).
+      valid_bound_at v label unbound _ (omega only (short, v.is_whole));
+  appends = λ _ v (unbound, _) _. appends_binding v label unbound;
+}
+
+abbrev pub labelled : Draft → Draft
+labelled d = record d { labels = d.labels ++ [ none ] }
+
+pub labels : {most : ℕ} {F : Label → Fragment} → ((label : Label) → Piece most (F label)) → Piece most (WithLabel F)
+labels {F = F} inner = record {
+  next = λ d. (inner (length d.labels)).next (labelled d);
+  ok = λ d. (inner (length d.labels)).ok (labelled d);
+  grows = λ d. (inner (length d.labels)).grows (labelled d);
+  valid = λ d v fine. (inner (length d.labels)).valid (labelled d) (valid_with_label v) fine;
+  appends = λ d v fine short.
+      with_label F (length d.labels) (appends_label v)
+        ((inner (length d.labels)).appends (labelled d) (valid_with_label v) fine short);
+}
+
+pub refers : (op : RelativeOp) (symbol : Symbol) → Piece 24 (RefersToSymbol op symbol)
+refers op symbol = record {
+  next = λ d. with_reference d op symbol;
+  ok = λ _. Unit;
+  grows = λ d.
+      omega only
+        (length-with_placeholder d (relative_opcode op) (symbol_word op), length-append d.code.bytes (relative_opcode op),
+          Words.opcode_is_brief op);
+  valid = λ _ v _. valid_with_reference op symbol v;
+  appends = λ _ v _ _. appends_reference op symbol v;
+}
+
+pub places : (code : Code)
+    → AreInside code.relocations (length code.bytes)
+    → length code.bytes % 4 ≡ 0
+    → Piece (length code.bytes) (Places code)
+places code inside whole = record {
+  next = λ d. with_code d code;
+  ok = λ _. Unit;
+  grows = λ d. omega only (length-append d.code.bytes code.bytes);
+  valid = λ _ v _. valid_with_code code v inside whole;
+  appends = λ d v _ _.
+      let placed = appends_code code v inside whole in
+      record {
+        keeps = placed.keeps;
+        adds = λ at is_placed. (placed.adds at is_placed,
+            ap (at.base +◌) (length-append d.code.bytes code.bytes)
+            ∙ sym (add_assoc at.base (length d.code.bytes) (length code.bytes)));
+      };
+}
+
+valid_empty : IsValid empty
+valid_empty = record {
+  relocations = λ _ _ never. absurd (omega only never);
+  jumps = λ _ _ never. absurd (omega only never);
+  is_whole = refl;
+  labels = λ label offset is_bound. absurd (cc only is_bound);
+}
+
+abbrev pub finished : Draft → Code
+finished d = record d.code { bytes = relocate (label_offset d.labels) 0 d.jumps d.code.bytes }
+
+pub meets_of : {most : ℕ} {fragment : Fragment} (piece : Piece most fragment)
+    → most < 2 ^ 27
+    → piece.ok empty
+    → (piece.next empty).is_supported ≡ true
+    → Meets (finished (piece.next empty)) fragment
+meets_of piece short fine supported =
+    let grown = piece.grows empty in
+    let fits : length (piece.next empty).code.bytes < near_limit = omega only (grown, short) in
+    finished_meets _ (piece.valid empty valid_empty fine) (omega only fits) supported (λ _. fits)
+      (piece.appends empty valid_empty fine (omega only short))
