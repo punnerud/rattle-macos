@@ -99,7 +99,7 @@ leads_there : (at to : ℕ)
     → (at + extended 28 64 (4 * (long_distance at to / 4 % 2 ^ 26))) % 2 ^ 64 ≡ to
 leads_there at to whole low near = grind_qf only (whole, low, near)
 
-is_call_to : {image : Image} {at to : ℕ}
+pub is_call_to : {image : Image} {at to : ℕ}
     → (at % 4 ≡ 0) × (to % 4 ≡ at % 4)
     → (at < 2 ^ 47) × (to < 2 ^ 47)
     → (at ≤ to + 2 ^ 27) × (to < at + 2 ^ 27)

@@ -19,6 +19,7 @@ pub mod Asked
 pub mod NamedMoves
 pub mod NamedExit
 pub mod NamedBuilt
+pub mod NamedLinked
 pub mod NamedProgram
 pub mod NamedRows
 pub mod NamedServing

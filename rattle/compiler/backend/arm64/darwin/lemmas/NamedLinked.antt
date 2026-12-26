@@ -1,0 +1,590 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- **The routines that call by name, in a linked program**: what `NamedBuilt`'s `rows`, `exit` and `reports` ask of the
+-- image. The runtime's routine has a `BL` to each function that it calls, which the linker fills in; the stub of that
+-- name reads the address that `dyld` wrote into the table.
+
+from Arm64.Decode use decode, movz
+from Prim.Native.Nat use bit_and, bit_or, ℕ, ◌%◌, ◌*◌, ◌+◌, ◌/◌, ◌-◌, ◌<◌, ◌^◌, ◌≤◌
+from Prim.Native.String use String
+from Rattle.arm64_darwin.specs.ByName use
+    Answer, int_answer, long_answer, unsigned_answer, zero_answer
+from Rattle.arm64_darwin.specs.Chip use Quiet, add_symbol, error_symbol
+from Rattle.arm64_darwin.specs.Lemmas.Entering use word_of
+from Rattle.arm64_darwin.specs.Lemmas.EnteredCode use IsCall, branch_word, is_call_to
+from Rattle.arm64_darwin.specs.Lemmas.CallingCode use only_low
+from Rattle.arm64_darwin.specs.Lemmas.Library use back_words
+from Rattle.arm64_darwin.specs.Lemmas.Failing use reading_words
+from Rattle.arm64_darwin.specs.Lemmas.Named use HasNamed, branch_word as skip_word, extend_word, front, test_word
+from Rattle.arm64_darwin.specs.Lemmas.NamedReport use HasReport, report_back, report_front
+from Rattle.arm64_darwin.specs.Lemmas.NamedServing use HasReportFor, HasRoutineFor
+from Rattle.arm64_darwin.specs.Lemmas.NamedWords use layout, report_agrees, report_layout, report_refers, runtime_answer, words_agree
+from Rattle.arm64_darwin.specs.Lemmas.Near use Gets, IsNear, long_words
+use Rattle.arm64_darwin.specs.Lemmas.Routed
+from Rattle.arm64_darwin.specs.Lemmas.Routed use both_fit, all_fit, fits_a_word, moves_along, read_word
+from Rattle.arm64_darwin.specs.MachO use Name
+from Rattle.arm64_darwin.specs.Reporting use report_symbol
+from Rattle.arm64_loading.specs.Image use BranchesAreNear, IsNearBranch
+from Rattle.arm64_runtime_words.specs.Lemmas.Others use is_number
+from Rattle.arm64_theory.specs.Chip use HasWord
+from Rattle.arm64_theory.specs.Lemmas.Steps use AreWords, HasWords, and_word
+from Rattle.assembler.specs.Encoding use code_bytes
+from Rattle.assembler.specs.Lemmas.Appends use get_or-back, get_or-front
+from Rattle.assembler.specs.Lemmas.Bytes use load_cong
+from Rattle.assembler.specs.Machine use load
+from Rattle.base.specs.Text use Text
+from Rattle.link.specs.Link use definitions_of
+from Rattle.link.specs.Placement use start_of_item
+from Rattle.object.specs.Code use
+    Code, distance, little_endian, long_distance, overwrite, relocate, set_bits, word_at
+from Rattle.object.specs.Contents use relocations_of, size_of
+from Rattle.object.specs.Object use Definition, symbol_of
+from Rattle.object.types use
+    Branch26, LocalsEnd, Marker, NearWord, Runtime, contents-Contents as Kinds,
+    relocation-Relocation as Relocation, symbol-Symbol as Symbol
+from Rattle.runtime.specs.Darwin use c_function
+use Rattle.runtime.specs.Syscalls as calls
+from Rattle.runtime.specs.Syscalls use by_name
+from Rattle.runtime.specs.Object use call_named
+from Rattle.runtime.specs.Stubs use stub_code, stub_for, stub_words
+from Rattle.runtime.specs.Written use bytes_of, code_in, foreign, relocations_in
+from Rattle.runtime_theory.specs.Lemmas.Memory.Items use
+    Mapped, address_of, final_ram, has_item, has_no_pointer, image_end, image_of, item_is_inside,
+    items
+from Rattle.runtime_theory.specs.Lemmas.Memory.Lists use IsIn, holds_of_one
+from Rattle.runtime_theory.specs.Lemmas.Start use Space
+from RattleFunction.Processor use Image, Routine
+from RattleLanguage.Bytes use in_range, range
+from RattleLanguage.Options use is_some
+from RattleLemmas.Quantifiers use All
+from RattleLemmas.Text use codes
+from RattleOwnership.References use RefValue
+from RattleThreads.Buffers use Holds
+from native.List use get_or, length
+from std.Bool use false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Logic use inl, inr, ◌⊎◌
+from std.Option use Option, bind, some
+from std.Path use ap, refl, subst, subst⁻¹, sym, ◌∙◌, ◌≡◌
+
+pub same_bytes : (words : List ℕ) → bytes_of words ≡ code_bytes words
+unfolding code_bytes little_endian
+same_bytes [] = refl
+same_bytes (first ∷ rest) = ap (λ more. little_endian 4 first ++ more) (same_bytes rest)
+
+-- The words of a routine that calls by name, with its three calls filled in.
+abbrev pub filled : (answer : Answer) → (first second third : ℕ) → List ℕ
+filled answer first second third =
+    front ++ (first ∷ test_word answer ∷ skip_word ∷ extend_word answer
+      ∷ (back_words ++ (second ∷ (reading_words
+      ++ (third ∷ 0xD3407C00 ∷ 0xCB0003E0 ∷ back_words)))))
+
+abbrev pub filled_report : (word : ℕ) → List ℕ
+filled_report word = report_front ++ (word ∷ report_back)
+
+abbrev pub branches : (offset : ℕ) → Symbol → Relocation Symbol
+branches offset target = record { offset = offset; field = Branch26; target = target }
+
+pub by_name_refers : (c : Text) (answer : Answer) (main : Symbol)
+    → (code_in (by_name (c_function c) (runtime_answer answer)) main).relocations
+      ≡ [ branches 48 (foreign c), branches 100 (foreign (codes "__error")),
+          branches 112 (foreign (codes "OSAtomicAdd32")) ]
+unfolding native.List.replicate
+by_name_refers _ int_answer _ = refl
+by_name_refers _ long_answer _ = refl
+by_name_refers _ unsigned_answer _ = refl
+by_name_refers _ zero_answer _ = refl
+
+named_filled : (address : Symbol → ℕ) (at : ℕ) (answer : Answer) (one two three : Symbol)
+    → relocate address at [ branches 48 one, branches 100 two, branches 112 three ]
+        (code_bytes (layout answer))
+      ≡ code_bytes (filled answer
+          (branch_word (at + 48) (address one) % 2 ^ 32)
+          (branch_word (at + 100) (address two) % 2 ^ 32)
+          (branch_word (at + 112) (address three) % 2 ^ 32))
+unfolding code_bytes overwrite set_bits little_endian word_at
+named_filled address at int_answer one two three = λ i.
+    code_bytes front
+    ++ (only_low (branch_word (at + 48) (address one)) i
+        ++ (code_bytes [ test_word int_answer, skip_word, extend_word int_answer ]
+            ++ (code_bytes back_words
+                ++ (only_low (branch_word (at + 100) (address two)) i
+                    ++ (code_bytes reading_words
+                        ++ (only_low (branch_word (at + 112) (address three)) i
+                            ++ code_bytes (0xD3407C00 ∷ 0xCB0003E0 ∷ back_words)))))))
+named_filled address at long_answer one two three = λ i.
+    code_bytes front
+    ++ (only_low (branch_word (at + 48) (address one)) i
+        ++ (code_bytes [ test_word long_answer, skip_word, extend_word long_answer ]
+            ++ (code_bytes back_words
+                ++ (only_low (branch_word (at + 100) (address two)) i
+                    ++ (code_bytes reading_words
+                        ++ (only_low (branch_word (at + 112) (address three)) i
+                            ++ code_bytes (0xD3407C00 ∷ 0xCB0003E0 ∷ back_words)))))))
+named_filled address at unsigned_answer one two three = λ i.
+    code_bytes front
+    ++ (only_low (branch_word (at + 48) (address one)) i
+        ++ (code_bytes [ test_word unsigned_answer, skip_word, extend_word unsigned_answer ]
+            ++ (code_bytes back_words
+                ++ (only_low (branch_word (at + 100) (address two)) i
+                    ++ (code_bytes reading_words
+                        ++ (only_low (branch_word (at + 112) (address three)) i
+                            ++ code_bytes (0xD3407C00 ∷ 0xCB0003E0 ∷ back_words)))))))
+named_filled address at zero_answer one two three = λ i.
+    code_bytes front
+    ++ (only_low (branch_word (at + 48) (address one)) i
+        ++ (code_bytes [ test_word zero_answer, skip_word, extend_word zero_answer ]
+            ++ (code_bytes back_words
+                ++ (only_low (branch_word (at + 100) (address two)) i
+                    ++ (code_bytes reading_words
+                        ++ (only_low (branch_word (at + 112) (address three)) i
+                            ++ code_bytes (0xD3407C00 ∷ 0xCB0003E0 ∷ back_words)))))))
+
+report_filled : (address : Symbol → ℕ) (at : ℕ) (target : Symbol)
+    → relocate address at [ branches 76 target ] (code_bytes report_layout)
+      ≡ code_bytes (filled_report (branch_word (at + 76) (address target) % 2 ^ 32))
+unfolding code_bytes overwrite set_bits little_endian word_at
+report_filled address at target = λ i.
+    code_bytes report_front
+    ++ (only_low (branch_word (at + 76) (address target)) i ++ code_bytes report_back)
+
+-- ## Numbers
+
+three_fit : (answer : Answer) → AreWords [ test_word answer, skip_word, extend_word answer ]
+three_fit int_answer = all_fit [ test_word int_answer, skip_word, extend_word int_answer ] refl
+three_fit long_answer = all_fit [ test_word long_answer, skip_word, extend_word long_answer ] refl
+three_fit unsigned_answer = all_fit [ test_word unsigned_answer, skip_word, extend_word unsigned_answer ] refl
+three_fit zero_answer = all_fit [ test_word zero_answer, skip_word, extend_word zero_answer ] refl
+
+named_fit : (answer : Answer) (one two three : ℕ) → (one < 2 ^ 32) × (two < 2 ^ 32) × (three < 2 ^ 32)
+    → AreWords (filled answer one two three)
+named_fit answer one two three (first, second, third) =
+    both_fit front _ (all_fit front refl)
+      (and_word first
+        (both_fit [ test_word answer, skip_word, extend_word answer ] _ (three_fit answer)
+          (both_fit back_words _ (all_fit back_words refl)
+            (and_word second
+              (both_fit reading_words _ (all_fit reading_words refl)
+                (and_word third (all_fit (0xD3407C00 ∷ 0xCB0003E0 ∷ back_words) refl)))))))
+
+report_fit : (word : ℕ) → word < 2 ^ 32 → AreWords (filled_report word)
+report_fit word small =
+    both_fit report_front _ (all_fit report_front refl) (and_word small (all_fit report_back refl))
+
+stub_filled : (address : Symbol → ℕ) (at slot : ℕ)
+    → relocate address at (stub_code slot).relocations (stub_code slot).bytes
+      ≡ code_bytes
+        (long_words (distance (at + 20) (address (Symbol.Marker LocalsEnd))) (0xD2800011 + slot * 0x100))
+unfolding code_bytes overwrite little_endian native.List.replicate
+stub_filled address at slot =
+    let as_filled : relocate address at (stub_code slot).relocations (stub_code slot).bytes
+          ≡ code_bytes
+            (long_words (distance (at + 16 + 4) (address (Symbol.Marker LocalsEnd)))
+              (0xD2800011 + slot * 0x100)) = refl in
+    as_filled
+    ∙ ap (λ from. code_bytes
+          (long_words (distance from (address (Symbol.Marker LocalsEnd))) (0xD2800011 + slot * 0x100)))
+        {x = at + 16 + 4} {y = at + 20} (omega only)
+
+moves_far : (base a b : ℕ) → branch_word a b % 2 ^ 32 ≡ branch_word (base + a) (base + b) % 2 ^ 32
+moves_far base a b =
+    let same : long_distance a b ≡ long_distance (base + a) (base + b) = grind_qf only tt in
+    ap (λ far. bit_or (bit_and 0x94000000 0xFC000000)
+          (bit_and (far / 4 % 2 ^ 26) (2 ^ 32 - 1 - 0xFC000000)) % 2 ^ 32) same
+
+-- ## Lengths
+
+length_of : (answer : Answer) → length (code_bytes (layout answer)) ≡ 160
+unfolding code_bytes little_endian native.List.replicate
+length_of int_answer = refl
+length_of long_answer = refl
+length_of unsigned_answer = refl
+length_of zero_answer = refl
+
+length_words : (answer : Answer) (one two three : ℕ) → length (filled answer one two three) ≡ 40
+length_words _ _ _ _ = refl
+
+length_filled : (answer : Answer) (one two three : ℕ)
+    → length (code_bytes (filled answer one two three))
+      ≡ 4 * length (filled answer one two three)
+unfolding code_bytes little_endian
+length_filled int_answer _ _ _ = refl
+length_filled long_answer _ _ _ = refl
+length_filled unsigned_answer _ _ _ = refl
+length_filled zero_answer _ _ _ = refl
+
+length_report : length (code_bytes report_layout) ≡ 148
+unfolding code_bytes little_endian native.List.replicate
+length_report = refl
+
+length_report_words : (word : ℕ) → length (filled_report word) ≡ 37
+length_report_words _ = refl
+
+length_report_filled : (word : ℕ)
+    → length (code_bytes (filled_report word)) ≡ 4 * length (filled_report word)
+unfolding code_bytes little_endian
+length_report_filled _ = refl
+
+length_long : (gap move : ℕ)
+    → length (code_bytes (long_words gap move)) ≡ 4 * length (long_words gap move)
+unfolding code_bytes little_endian
+length_long _ _ = refl
+
+-- ## In a linked program
+
+mod _ (mapped : Mapped) (space : Space) (symbol_for : Routine → Option Symbol)
+    (is_near : BranchesAreNear mapped.program.offset (items mapped))
+    (library : Name → ℕ) (is_address : (name : Name) → library name < 2 ^ 64)
+    (cnames : List (RefValue Text))
+    (has_stubs : (j : ℕ) (other : RefValue Text) → j < length cnames
+      → IsIn (items mapped) (stub_for j (get_or cnames j other).now))
+    (is_constant : (a : ℕ) → in_range (range (image_end mapped) 4096) a ≡ true
+      → in_range mapped.constants a ≡ true)
+    (bound : (j : ℕ) (other : RefValue Text) → j < length cnames → j < 512
+      → load 8 (image_end mapped + 8 * j) mapped.ram ≡ library (95 ∷ (get_or cnames j other).now))
+    (has_room : image_end mapped + 8192 ≤ 2 ^ 47) where
+  abbrev the_image : Image
+  the_image = image_of mapped space symbol_for
+
+  abbrev table : ℕ
+  table = image_end mapped
+
+  abbrev offset : Symbol → ℕ
+  offset = mapped.program.offset
+
+  abbrev ends : ℕ
+  ends = mapped.program.offset (Symbol.Marker LocalsEnd)
+
+  -- The C function is one of those that the linker's table has, among the first 512.
+  pub record HasName (c : Text) : Type 0 where
+    pub slot : ℕ
+    pub other : RefValue Text
+    pub is_inside : slot < length cnames
+    pub is_few : slot < 512
+    pub is_it : (get_or cnames slot other).now ≡ c
+
+  -- A routine of the program, where the linker put it: aligned, and whole before the table.
+  record IsRoutineAt (symbol : Symbol) (size : ℕ) : Type 0 where
+    is_aligned : address_of mapped symbol % 4 ≡ 0
+    is_below : address_of mapped symbol + size ≤ table
+    offset_below : offset symbol + size ≤ ends
+
+  routine_at : {symbol : Symbol} {code : Code} (it : Definition) (size : ℕ)
+      → IsIn (items mapped) it
+      → symbol_of it ≡ symbol
+      → it.contents ≡ Kinds.Code code
+      → length code.bytes ≡ size
+      → ((id : ℕ) → ¬ (symbol ≡ Symbol.ThreadLocal id))
+      → IsRoutineAt symbol size
+  routine_at {symbol} {code} it size listed named is long is_shared =
+      let has = has_item mapped listed in
+      let sized : size_of it.contents ≡ size = ap size_of is ∙ long in
+      let aligned : offset symbol % 16 ≡ 0 =
+        elim has.starts_a_slot [
+          | inl (id, local) ↦ absurd (is_shared id (sym named ∙ local))
+          | inr slot ↦
+              let at_item : offset (symbol_of it) % 16 ≡ 0 = slot in
+              rw (← named) at_item
+        ] in
+      let inside : address_of mapped symbol + size ≤ table =
+        rw (← named, ← sized) (item_is_inside mapped listed).1 in
+      record {
+        is_aligned = omega only (aligned, mapped.program.has_bounds.is_aligned.0);
+        is_below = inside;
+        offset_below = omega only inside;
+      }
+
+  stub_fit : (at slot : ℕ) → slot < 512
+      → AreWords (long_words (distance at ends) (0xD2800011 + slot * 0x100))
+  stub_fit at slot few =
+      both_fit [ 0x100000B0, 0x98000071, 0x8B110210, 0x14000002 ] _
+        (all_fit [ 0x100000B0, 0x98000071, 0x8B110210, 0x14000002 ] refl)
+        (and_word (fits_a_word at ends)
+          (and_word (omega only few) (all_fit [ 0x8B110210, 0xF8400210, 0xD61F0200 ] refl)))
+
+  -- A `BL` to the C function's stub, from a word of a routine.
+  calls_name : {symbol : Symbol} {code : Code} (it : Definition) (size : ℕ)
+      → IsIn (items mapped) it
+      → symbol_of it ≡ symbol
+      → it.contents ≡ Kinds.Code code
+      → IsRoutineAt symbol size
+      → (index at_byte : ℕ) (c : Text)
+      → HasName c
+      → at_byte % 4 ≡ 0
+      → at_byte < size
+      → index < length code.relocations
+      → ((other : Relocation Symbol)
+          → get_or code.relocations index other ≡ branches at_byte (foreign c))
+      → HasWord the_image (address_of mapped symbol + at_byte)
+          (branch_word (offset symbol + at_byte) (offset (foreign c)) % 2 ^ 32)
+      → (ram : ℕ → ℕ) → Holds ram the_image.bytes
+      → IsNear the_image ram (address_of mapped symbol + at_byte) (library (95 ∷ c))
+  calls_name {symbol} {code} it size listed named is placed index at_byte c name whole inside
+        few is_the there ram holds =
+      let j = name.slot in
+      let target = foreign c in
+      let stub = stub_for j (get_or cnames j name.other).now in
+      let stub_listed = has_stubs j name.other name.is_inside in
+      let stub_named : symbol_of stub ≡ target = ap foreign name.is_it in
+      let stub_is : stub.contents ≡ Kinds.Code (stub_code j) = refl in
+      let stub_placed =
+        routine_at {symbol = target} {code = stub_code j} stub 36 stub_listed stub_named stub_is
+          refl (λ id never. cc only never) in
+      let start = address_of mapped target in
+      let gap = distance (offset target + 20) ends in
+      let move = 0xD2800011 + j * 0x100 in
+      let words =
+        Routed.words_are mapped space symbol_for {symbol = target} (stub_code j)
+          (long_words gap move) (stub, stub_listed, stub_named, stub_is)
+          (stub_filled offset (offset target) j) (stub_fit (offset target + 20) j name.is_few)
+          (length_long gap move) in
+      let along : gap ≡ distance (start + 20) table =
+        moves_along mapped.program.base (offset target) ends 20 in
+      let has_words : HasWords the_image start (long_words (distance (start + 20) table) move) =
+        subst (λ d. HasWords the_image start (long_words d move)) along words in
+      let is_short : ends < 2 ^ 31 =
+        (has_item mapped stub_listed).reaches refl in
+      let low : table + 4096 < 2 ^ 47 = omega only has_room in
+      let gap_word = word_of has_words 4 (omega only) in
+      -- The branch reaches the stub.
+      let branch : Relocation Symbol = branches at_byte target in
+      let is_reference : IsIn (relocations_of it.contents) branch = record {
+        index = index;
+        is_index = rw is few;
+        is_at = λ other. rw is (is_the other);
+      } in
+      let lands =
+        holds_of_one
+          (λ (r : Relocation Symbol).
+            offset (symbol_of it) + r.offset ≤ ends
+            → offset r.target ≤ ends
+            → IsNearBranch r.field (offset (symbol_of it) + r.offset) (offset r.target))
+          (holds_of_one
+            (λ (one : Definition). All (λ (r : Relocation Symbol).
+                offset (symbol_of one) + r.offset ≤ ends
+                → offset r.target ≤ ends
+                → IsNearBranch r.field (offset (symbol_of one) + r.offset) (offset r.target))
+              (relocations_of one.contents))
+            is_near listed)
+          is_reference in
+      let near : (offset symbol + at_byte ≤ offset target + 2 ^ 27)
+          × (offset target < offset symbol + at_byte + 2 ^ 27) =
+        rw (← named)
+          (lands (rw named (omega only (placed.offset_below, inside)))
+            (omega only stub_placed.offset_below)) in
+      let at = address_of mapped symbol + at_byte in
+      let word : HasWord the_image at (branch_word at start % 2 ^ 32) =
+        subst (HasWord the_image at)
+          (moves_far mapped.program.base (offset symbol + at_byte) (offset target)
+            ∙ ap (λ a. branch_word a start % 2 ^ 32)
+                {x = mapped.program.base + (offset symbol + at_byte)} {y = at} (omega only))
+          there in
+      let call =
+        is_call_to {image = the_image} {at = at} {to = start}
+          (omega only (placed.is_aligned, stub_placed.is_aligned, whole))
+          (omega only (placed.is_below, stub_placed.is_below, low, inside))
+          (omega only near) word in
+      let seen : (i : ℕ) → i < 8
+          → the_image.bytes (table + 8 * j + i) ≡ some (mapped.ram (table + 8 * j + i)) =
+        λ i small.
+          let a = table + 8 * j + i in
+          let constant : in_range mapped.constants a ≡ true =
+            is_constant a (grind_qf only (small, name.is_few)) in
+          let kept : final_ram mapped a ≡ mapped.ram a =
+            has_no_pointer mapped a
+              (λ one owns. absurd (omega only (owns.is_inside, (item_is_inside mapped owns.is_item).1)))
+              mapped.ram in
+          rw (constant, kept) grind_qf in
+      let held : load 8 (table + 8 * j) ram ≡ library (95 ∷ c) =
+        load_cong 8 (table + 8 * j) (table + 8 * j) mapped.ram ram
+          (λ i small. ap (◌% 256) (holds (table + 8 * j + i) _ (seen i small)))
+        ∙ bound j name.other name.is_inside name.is_few
+        ∙ ap (λ text. library (95 ∷ text)) name.is_it in
+      record {
+        word = call.word;
+        imm26 = call.imm26;
+        has_word = call.has_word;
+        means = call.means;
+        is_aligned = omega only (placed.is_aligned, whole);
+        stub = start;
+        leads = call.leads;
+        stub_is_aligned = stub_placed.is_aligned;
+        stub_is_low = omega only (stub_placed.is_below, low);
+        table = table;
+        is_close = omega only (stub_placed.is_below, stub_placed.offset_below, is_short,
+            stub_placed.offset_below);
+        slot = 8 * j;
+        form = inr (record {
+          move_word = move;
+          move_means =
+              ap decode {x = move} {y = 0xD2800000 + 0 * 2 ^ 21 + 8 * j * 2 ^ 5 + 17} (omega only)
+              ∙ is_number 17 (8 * j) 0 (omega only name.is_few);
+          slot_is_small = omega only name.is_few;
+          ends_low = omega only (stub_placed.is_below, low);
+          has_words = has_words;
+        });
+        has_distance = read_word ram gap_word holds;
+        slot_is_low = omega only (low, name.is_few);
+        slot_is_fixed = λ i small. ap is_some (seen i small);
+        distance_is_fixed = λ i small. ap is_some (gap_word.byte i small);
+        holds = held;
+        destination_is_low = is_address (95 ∷ c);
+      }
+
+  pub has_routine : (quiet : Quiet) (main : Symbol) (name : String) (c : Text) (answer : Answer)
+      (it : Definition)
+      → IsIn (items mapped) it
+      → symbol_of it ≡ Symbol.Runtime (call_named (codes name))
+      → it.contents ≡ Kinds.Code (code_in (by_name (c_function c) (runtime_answer answer)) main)
+      → symbol_for (Routine.system_call name) ≡ some (Symbol.Runtime (call_named (codes name)))
+      → HasName c → HasName (codes "__error") → HasName (codes "OSAtomicAdd32")
+      → quiet.finds_error ≡ library error_symbol
+      → quiet.adds ≡ library add_symbol
+      → HasRoutineFor quiet the_image library name answer (95 ∷ c)
+  unfolding std.Option.bind
+  has_routine quiet main name c answer it listed named is is_entry has_c has_error has_add
+        finds adds =
+      let symbol : Symbol = Symbol.Runtime (call_named (codes name)) in
+      let code = code_in (by_name (c_function c) (runtime_answer answer)) main in
+      let bytes : code.bytes ≡ code_bytes (layout answer) =
+        ap bytes_of (words_agree (c_function c) answer) ∙ same_bytes (layout answer) in
+      let refers = by_name_refers c answer main in
+      let long : length code.bytes ≡ 160 = ap length bytes ∙ length_of answer in
+      let placed =
+        routine_at {symbol = symbol} {code = code} it 160 listed named is long
+          (λ id never. cc only never) in
+      let base = address_of mapped symbol in
+      let at = offset symbol in
+      let one = branch_word (at + 48) (offset (foreign c)) % 2 ^ 32 in
+      let two = branch_word (at + 100) (offset (foreign (codes "__error"))) % 2 ^ 32 in
+      let three = branch_word (at + 112) (offset (foreign (codes "OSAtomicAdd32"))) % 2 ^ 32 in
+      let words = filled answer one two three in
+      let done : relocate offset at code.relocations code.bytes ≡ code_bytes words =
+        ap (λ r. relocate offset at r code.bytes) refers
+        ∙ ap (relocate offset at
+              [ branches 48 (foreign c), branches 100 (foreign (codes "__error")),
+                branches 112 (foreign (codes "OSAtomicAdd32")) ])
+            bytes
+        ∙ named_filled offset at answer (foreign c) (foreign (codes "__error"))
+            (foreign (codes "OSAtomicAdd32")) in
+      let there : HasWords the_image base words =
+        Routed.words_are mapped space symbol_for {symbol = symbol} code words
+          (it, listed, named, is) done
+          (named_fit answer one two three (omega, omega, omega)) (length_filled answer one two three) in
+      let calls = λ (index at_byte : ℕ) (to : Text) (has : HasName to) (whole : at_byte % 4 ≡ 0)
+          (small : at_byte < 160) (few : index < length code.relocations)
+          (is_the : (other : Relocation Symbol)
+              → get_or code.relocations index other ≡ branches at_byte (foreign to))
+          (word : HasWord the_image (base + at_byte)
+              (branch_word (at + at_byte) (offset (foreign to)) % 2 ^ 32))
+          (ram : ℕ → ℕ) (holds : Holds ram the_image.bytes).
+        calls_name {symbol = symbol} {code = code} it 160 listed named is placed index at_byte to has
+          whole small few is_the word ram holds in
+      let count : length code.relocations ≡ 3 = ap length refers in
+      (base,
+        ap (λ found. bind found (λ s. some (address_of mapped s))) is_entry,
+        placed.is_aligned,
+        omega only (placed.is_below, has_room),
+        λ ram holds.
+          record {
+            before = λ k few.
+                subst (HasWord the_image (base + 4 * k))
+                  (get_or-front front
+                    (one ∷ test_word answer ∷ skip_word ∷ extend_word answer
+                      ∷ (back_words ++ (two ∷ (reading_words ++ (three ∷ 0xD3407C00 ∷ 0xCB0003E0 ∷ back_words))))) k few)
+                  (word_of there k (rw (length_words answer one two three) (omega only few)));
+            reaches = inr (calls 0 48 c has_c refl omega (omega only count)
+                  (λ other. ap (λ r. get_or r 0 other) refers)
+                  (word_of there 12 (rw (length_words answer one two three) omega)) ram holds);
+            tests = word_of there 13 (rw (length_words answer one two three) omega);
+            branches_on = word_of there 14 (rw (length_words answer one two three) omega);
+            extends = word_of there 15 (rw (length_words answer one two three) omega);
+            after = λ k few.
+                subst (HasWord the_image (base + 4 * (k + 16)))
+                  (ap (λ n. get_or words n 0) {x = k + 16} {y = 16 + k} omega
+                    ∙ get_or-back (front ++ [ one, test_word answer, skip_word, extend_word answer ])
+                        (back_words ++ (two ∷ (reading_words ++ (three ∷ 0xD3407C00 ∷ 0xCB0003E0 ∷ back_words)))) k
+                    ∙ get_or-front back_words
+                        (two ∷ (reading_words ++ (three ∷ 0xD3407C00 ∷ 0xCB0003E0 ∷ back_words))) k few)
+                  (word_of there (k + 16) (rw (length_words answer one two three) (omega only few)));
+            finds_error = subst⁻¹ (Gets the_image ram (base + 100)) finds
+                (inr (calls 1 100 (codes "__error") has_error refl omega (omega only count)
+                  (λ other. ap (λ r. get_or r 1 other) refers)
+                  (word_of there 25 (rw (length_words answer one two three) omega)) ram holds));
+            reading = λ k few.
+                subst (HasWord the_image (base + 4 * (k + 26)))
+                  (ap (λ n. get_or words n 0) {x = k + 26} {y = 26 + k} omega
+                    ∙ get_or-back (front ++ (one ∷ test_word answer ∷ skip_word ∷ extend_word answer
+                        ∷ (back_words ++ [ two ])))
+                        (reading_words ++ (three ∷ 0xD3407C00 ∷ 0xCB0003E0 ∷ back_words)) k
+                    ∙ get_or-front reading_words
+                        (three ∷ 0xD3407C00 ∷ 0xCB0003E0 ∷ back_words) k few)
+                  (word_of there (k + 26) (rw (length_words answer one two three) (omega only few)));
+            adds = subst⁻¹ (Gets the_image ram (base + 112)) adds
+                (inr (calls 2 112 (codes "OSAtomicAdd32") has_add refl omega (omega only count)
+                  (λ other. ap (λ r. get_or r 2 other) refers)
+                  (word_of there 28 (rw (length_words answer one two three) omega)) ram holds));
+            widens = word_of there 29 (rw (length_words answer one two three) omega);
+            negates = word_of there 30 (rw (length_words answer one two three) omega);
+            after_failure = λ k few.
+                subst (HasWord the_image (base + 4 * (k + 31)))
+                  (ap (λ n. get_or words n 0) {x = k + 31} {y = 31 + k} omega
+                    ∙ get_or-back (front ++ (one ∷ test_word answer ∷ skip_word ∷ extend_word answer
+                        ∷ (back_words ++ (two ∷ (reading_words ++ [ three, 0xD3407C00, 0xCB0003E0 ])))))
+                        back_words k)
+                  (word_of there (k + 31) (rw (length_words answer one two three) (omega only few)));
+          })
+
+  -- `report`, which the runtime makes itself.
+  pub has_report : (main : Symbol) (it : Definition)
+      → IsIn (items mapped) it
+      → symbol_of it ≡ Symbol.Runtime (call_named (codes "report"))
+      → it.contents ≡ Kinds.Code (code_in calls.report main)
+      → symbol_for (Routine.system_call "report") ≡ some (Symbol.Runtime (call_named (codes "report")))
+      → HasName (codes "write$NOCANCEL")
+      → HasReportFor the_image library
+  unfolding std.Option.bind
+  has_report main it listed named is is_entry has_write =
+      let symbol : Symbol = Symbol.Runtime (call_named (codes "report")) in
+      let code = code_in calls.report main in
+      let bytes : code.bytes ≡ code_bytes report_layout =
+        ap bytes_of report_agrees ∙ same_bytes report_layout in
+      let refers : code.relocations ≡ [ branches 76 (foreign (codes "write$NOCANCEL")) ] =
+        ap (relocations_in main) report_refers in
+      let reports : length code.relocations ≡ 1 = ap length refers in
+      let long : length code.bytes ≡ 148 = ap length bytes ∙ length_report in
+      let placed =
+        routine_at {symbol = symbol} {code = code} it 148 listed named is long
+          (λ id never. cc only never) in
+      let base = address_of mapped symbol in
+      let at = offset symbol in
+      let one = branch_word (at + 76) (offset (foreign (codes "write$NOCANCEL"))) % 2 ^ 32 in
+      let words = filled_report one in
+      let done : relocate offset at code.relocations code.bytes ≡ code_bytes words =
+        ap (λ r. relocate offset at r code.bytes) refers
+        ∙ ap (relocate offset at [ branches 76 (foreign (codes "write$NOCANCEL")) ]) bytes
+        ∙ report_filled offset at (foreign (codes "write$NOCANCEL")) in
+      let there : HasWords the_image base words =
+        Routed.words_are mapped space symbol_for {symbol = symbol} code words
+          (it, listed, named, is) done (report_fit one (omega)) (length_report_filled one) in
+      (base,
+        ap (λ found. bind found (λ s. some (address_of mapped s))) is_entry,
+        placed.is_aligned,
+        omega only (placed.is_below, has_room),
+        λ ram holds.
+          record {
+            before = λ k few.
+                subst (HasWord the_image (base + 4 * k))
+                  (get_or-front report_front (one ∷ report_back) k few)
+                  (word_of there k (rw (length_report_words one) (omega only few)));
+            reaches = inr
+                (calls_name {symbol = symbol} {code = code} it 148 listed named is placed 0 76
+                  (codes "write$NOCANCEL") has_write refl (omega only) (omega only reports)
+                  (λ other. ap (λ r. get_or r 0 other) refers)
+                  (word_of there 19 (rw (length_report_words one) omega)) ram holds);
+            after = λ k few.
+                subst (HasWord the_image (base + 4 * (k + 20)))
+                  (ap (λ n. get_or words n 0) {x = k + 20} {y = 20 + k} omega
+                    ∙ get_or-back (report_front ++ [ one ]) report_back k)
+                  (word_of there (k + 20) (rw (length_report_words one) (omega only few)));
+          })
