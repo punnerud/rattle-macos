@@ -221,7 +221,8 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
                                 gpr = λ n is_ours.
                                     let n16 : eqb n 16 ≡ false = grind_qf only is_ours in
                                     let n17 : eqb n 17 ≡ false = grind_qf only is_ours in
-                                    rw (n16, n17) (twice (eqb n d.n)
+                                    let x20 : eqb x.n 20 ≡ false = grind_qf only small in
+                                    rw (n16, n17, x20) (twice (eqb n d.n)
                                       (chosen f (cpu.registers.q x.n) (core.vec x.n) (shown.vec x.n (omega only small)) (the_limit f))
                                       (shown.gpr n is_ours));
                                 vec = λ n is_ours.
