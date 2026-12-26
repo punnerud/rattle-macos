@@ -178,7 +178,8 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
         (site : Site host image here next sets (plain_op (Op.FloatToInt f Size.S64 d (Xm.Xmm x))) (to_integer_list f d.n x.n))
         (readable writable : ℕ → Bool) (core : Core) (cpu : Cpu Registers) (after : State)
         → Shows host core here cpu
-        → after ≡ at next (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f)))))
+        → after ≡ at next (set_gpr (record core { perm = permissions image (plain readable writable) }) d.n
+            (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f)))))
         → (d.n < 16) × (x.n < 16)
         → next ≡ here + 32
         → HasWords image here (to_integer_list f d.n x.n)
@@ -216,7 +217,7 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
                           (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
                           (on (goes (msr_nzcv 17) w8 is_flag_write.1 refl refl
                             (omega only (shown.rip, site.is_low, end)) (omega only site.is_aligned)
-                            (arrives (rw is_after (ends_still (λ _. refl) site core (set_gpr core d.n (to_int (format_of f) w64 (core.vec x.n % 2 ^ bits (width_of (format_of f))))) cpu c8 refl shown
+                            (arrives (rw is_after (ends_still (λ _. refl) site core _ cpu c8 refl shown
                               (omega only (shown.rip, site.is_low, end))
                               (let d17 : eqb 17 d.n ≡ false = grind_qf only small in
                                 rw d17 (flags_read cpu.registers.n cpu.registers.z cpu.registers.c cpu.registers.v))
