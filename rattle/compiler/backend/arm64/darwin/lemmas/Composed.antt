@@ -5,14 +5,15 @@
 -- 1. `start_runs`, of the start alone: every run of a process that has just loaded the file has got to `main` having
 --    shown nothing, or is still in the start, or has ended there. In the last two cases there is on file 2 a beginning,
 --    possibly empty, possibly all, of one of the start's three fixed texts, and nothing else has been shown or read.
--- 2. `every_run_from_dyld`, with `named_program_follows` (`NamedProgram.antt`: a built program of one thread that makes
+-- 2. `every_run_from_dyld`, with `named_program_follows_at_main` (`NamedProgram.antt`: a built program of one thread that makes
 --    macOS's calls by name) on top: from `main` on, the process does what the source's `main` says. A theorem of
 --    threads can be put on the first theorem in the same way, and isn't yet.
 --
 -- **What is not said.** As far as these theorems know, **a run may stay in the start for ever**: the start's part is of
 -- safety only. (The original's theorem on x86-64 says more: `FollowsSource` from the state at the loader, by
 -- `Prepares`, which every fair run gets through.) And the premises of `every_run_from_dyld` on the built program are
--- met by no program yet.
+-- met by no program yet. Those of the start alone, `StartPremises`, are met by a process made by hand
+-- (`Imaging.antt`).
 --
 -- **One convention.** What has been asked of the system is counted from `main`: the start's own requests (its `mmap` of
 -- the main stack among them) are put beside what `main`'s process asks (`RunsAsShadow.counts`), not taken for the
@@ -39,7 +40,7 @@ use Rattle.arm64_darwin.specs.Lemmas.Landed
 from Rattle.arm64_darwin.specs.Lemmas.Landed use
     HasLanded, IsPlainProgram, RunsAsShadow, allowed_from_main, is_dressed, landed_dressing, landed_shadow
 from Rattle.arm64_darwin.specs.Lemmas.Kept use IsPreparedWith
-from Rattle.arm64_darwin.specs.Lemmas.NamedProgram use IsBuilt, abi_at, named_program_follows
+from Rattle.arm64_darwin.specs.Lemmas.NamedProgram use IsBuilt, abi_at, named_program_follows_at_main
 from Rattle.arm64_darwin.specs.Lemmas.NamedServing use HasReportFor, HasRoutineFor
 from Rattle.arm64_darwin.specs.Lemmas.Shadow use shadow_run, widened
 from Rattle.arm64_darwin.specs.MachO use File, Name
@@ -257,12 +258,12 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
 mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Code)
     (stack tables reserve : ℕ) (is_start : IsStart [] [] main stack tables reserve start)
     (loaded_start : IsLoaded linked base start)
-    -- The program's host, as `named_program_follows` has it, and what it is built of.
+    -- The program's host, as `named_program_follows_at_main` has it, and what it is built of.
     (interface : Interface)
     (host : Host (processor_of (darwin_chip quiet) (abi_for (darwin_chip quiet) interface)))
     (source : Source) (layouts : Layouts host source)
     (it : StartPremises quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host)
-    -- The rest of what `named_program_follows` asks. Its table says who is to meet these.
+    -- The rest of what `named_program_follows_at_main` asks. Its table says who is to meet these.
     (called : String → Bool)
     (built : (place : layouts.Place) → IsBuilt {quiet = quiet} {interface = interface} host source layouts place)
     (of_macos : source.program.system_calls ≡ macos_calls)
@@ -301,15 +302,10 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
             it.process.address_of it.may_call)
     (safe : IsSafe source)
     -- **Not met, to be proved**: of our own compiler and linker, at the process that the start has made.
-    (somewhere : layouts.Place)
-    (placement : Placement source.program.declarations.target) (statics : Memory)
-    (is_initial : initial_memory (as_loaded source.config source.program) placement ≡ done statics)
-    (prepares : (now : Real quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it)
+    (prepared : (now : Real quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it)
         → (booted : AtMainNow quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it now)
-        → Prepares host
-            (IsPreparedWith (λ (registers : Registers). MayCall quiet it.may_call registers.sp) host
-              layouts)
-            (some (stack_at_main quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it booted))
+        → IsPreparedWith (λ (registers : Registers). MayCall quiet it.may_call registers.sp) host layouts
+            (stack_at_main quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it booted)
             (record { registers = booted.registers; bytes = now.memory.ram }))
     where
   -- What the source's `main` does, the process there does.
@@ -328,16 +324,16 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
           writable_is_loaded = first.writable_is_loaded;
           requests_are_not_run = λ rights cpu runs. first.requests_are_not_run rights cpu (inl runs);
         } in
-      named_program_follows {quiet = quiet} {interface = interface} host source layouts
-        (some (stack_at_main quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it booted))
+      named_program_follows_at_main {quiet = quiet} {interface = interface} host source layouts
+        (stack_at_main quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it booted)
         (main_process quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it booted)
         it.process.address_of it.may_call called built of_macos no_pread no_listed keeps overflows
-        panics rows exit reports report_room room darwin behaves assumed somewhere
-        (Landed.is_start (extra quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it) host now
+        panics rows exit reports report_room room darwin behaves assumed
+        (Landed.is_booted (extra quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it) host now
           booted.registers (stack_at_main quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it booted)
           (landed_at quiet main linked base start stack tables reserve is_start loaded_start (abi_for (darwin_chip quiet) interface) host it booted)
-          {Good = λ (registers : Registers). MayCall quiet it.may_call registers.sp}
-          layouts plain room_at_main placement statics is_initial (prepares now booted))
+          {Good = (λ (registers : Registers). MayCall quiet it.may_call registers.sp)}
+          layouts plain room_at_main booted.is_set_up (prepared now booted))
         safe
 
   -- **The whole chain.** Every run from the process's first instruction.

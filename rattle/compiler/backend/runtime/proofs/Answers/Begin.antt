@@ -417,7 +417,7 @@ macos_arm64-begin-maps_stack-returns known =
       after make_label known.label-above.ensures.makes (
       after make_label known.label-ready.ensures.makes (
       after make_label known.label-fails.ensures.makes (
-      known.new-w.ensures.value)))))))))))))))))))))))))))))))))))))))))))))))))))
+      known.new-w.ensures.value))))))))))))))))))))))))))))))))))))))))))))))))))
 
 pub macos_arm64-begin-calls_main-returns : goal.macos_arm64-begin-calls_main-returns-goal
 macos_arm64-begin-calls_main-returns known =

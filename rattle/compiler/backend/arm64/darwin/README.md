@@ -590,7 +590,7 @@ and `report`'s `write$NOCANCEL` each answer with a `long`, a success below 2^63 
 isn't covered. Neither is one with threads, a vectored call or a message.
 
 `lemmas/NamedProgram.antt` proves the theorem about a whole program that makes these calls
-(`named_program_follows`): the process does what the MIR says. It has the premises in a table at its head, and no
+(`named_program_follows_at_main`): the process does what the MIR says. It has the premises in a table at its head, and no
 theorem about a built program meets all of them yet. `core`, which every program links whole, calls `report` in its
 panics, which `lemmas/NamedReport.antt` proves for the 37 words of the runtime's routine. `tests/witness` is the program
 that is to meet them all; `tests/witness/run.sh` builds it with no verdict and runs it.

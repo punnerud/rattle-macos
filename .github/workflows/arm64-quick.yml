@@ -37,6 +37,8 @@ on:
       - 'rattle/tools/arm64-port/M7-grammar/**'
       - 'rattle/tools/arm64-port/M7-immediate/**'
       - 'rattle/compiler/backend/codegen/optimizing/**'
+      - 'rattle/compiler/backend/runtime/src/**'
+      - 'rattle/compiler/backend/runtime/darwin/tests/named/**'
       - 'rattle/compiler/cli/src/arguments.rt'
       - 'rattle/compiler/cli/src/steps.rt'
       - 'rattle/tools/arm64-port/M7-compact/**'
@@ -291,6 +293,12 @@ jobs:
         run: |
           export RATTLE_BIN="$RUNNER_TEMP/clean/dist/rattle-aarch64-macos"
           python3 -B rattle/tests/rattle-mac/near_words.py "$RUNNER_TEMP/near-words"
+      - name: Run the routines of the Mac runtime's object, entered by its own start
+        id: named-object
+        if: ${{ !cancelled() && steps.quick.outcome == 'success' }}
+        run: |
+          bash rattle/compiler/backend/runtime/darwin/tests/named/run.sh \
+            "$RUNNER_TEMP/clean/dist/rattle-aarch64-macos" "$RUNNER_TEMP/named-object"
       - name: Link programs with C objects with the compiler itself
         id: self-link
         if: ${{ !cancelled() && steps.quick.outcome == 'success' }}

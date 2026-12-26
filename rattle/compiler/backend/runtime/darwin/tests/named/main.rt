@@ -4,20 +4,25 @@
 #![targets("x86_64-linux", "aarch64-macos")]
 #![dialect(Rust)]
 
-use base::ItemId;
-use object::{Declaration, Symbol};
+use base::{ItemId, Name};
+use object::{Contents, Declaration, Definition, Object, Symbol, foreign_id};
 use pool::Pool;
 use runtime::{Calls, Fills, RuntimeConfig};
 
 fn main() -> u8 {
+    // A program's `main` is a Rattle function in the program's own code, and the start takes its address by a distance
+    // that only reaches such code. So `main` here is one `b` to the C side's `harness_main`, which keeps every register.
+    let jump = Declaration::new(Symbol::Function(foreign_id("main").child("_jump")), Name::new("_jump"), Vec::new());
+    let harness = Definition::new(jump.clone(), Contents::Code(runtime::macos_arm64::jump_to_c("harness_main")));
+    let harness = Object::new(vec![harness], vec![Declaration::foreign("harness_main")]);
     let object = runtime::macos_arm64::named_object(
-        Declaration::foreign("harness_main"),
+        jump,
         &Calls::all(),
         &Fills::new(),
         RuntimeConfig::new(65536),
         65536,
     );
-    let bytes = macho::link_macho_object(&[object], &Pool::new(1)).expect("the object links");
+    let bytes = macho::link_macho_object(&[object, harness], &Pool::new(1)).expect("the object links");
     let path = std::env::args().nth(1).expect("a path");
     std::fs::write(path, bytes.to_vec()).expect("the object is written");
     0

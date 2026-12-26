@@ -67,32 +67,34 @@ arguments and the room below SP (`Strict.antt`). No program meets all of its pre
 
 `arm64/darwin/lemmas/Composed.antt`. `start_runs`: every run of a process that has just loaded the file has got to `main`
 having shown nothing, or is still in the start, or has ended there, having shown at most a beginning of one of three fixed
-texts on file 2. `every_run_from_dyld`: with `named_program_follows` on top, from `main` on the process does what the
+texts on file 2. `every_run_from_dyld`: with `named_program_follows_at_main` on top, from `main` on the process does what the
 source's `main` says. Both accepted with the proof store, not from nothing.
 
-- **No program meets the premises on the built program**, so `every_run_from_dyld` isn't shown to speak of any. No
-  concrete instance of the start's own premises (`StartPremises`) exists yet either.
+- **No program meets the premises on the built program**, so `every_run_from_dyld` isn't shown to speak of any.
+- **The instance shows the start's premises only** (`arm64/darwin/lemmas/Imaging.antt` meets `StartPremises`): the image
+  is made by hand, with the start, a stub for each of the seven functions that it calls, and no program. Its `main` is
+  an address where no program lies, no static holds a pointer, and macOS's functions are the example kernel's. It says
+  nothing about what `every_run_from_dyld` asks of a built program. Its start is byte for byte the one that
+  `runtime::macos_arm64::named_object` writes with the default sizes, seen once by a claim added for one run, not kept.
 - **A run may stay in the start for ever**, as far as these theorems know. The original's theorem on x86-64 says more
   (`threads/src/Theorem.antt`: `FollowsSource` from the loader's state, by `Prepares`).
-- **`prepares` as `Composed.antt` states it can't be met** (`Prepares` from `main`'s state needs a `sets_up` still to come).
-  It is being replaced by `IsPreparedWith` at `main`.
 - Requests are counted from `main`: the start's own `mmap` of the main stack isn't taken for the source's.
 - One thread only. The theorem of threads (`source_theorem`, with its premise `ClosesKeep`) isn't put on the start.
 
 | Premise | Who is to meet it | State |
 | --- | --- | --- |
 | `is_start` (the start's words) | the runtime crate, of what its Rust makes | not applied to a program |
-| `loaded_start`, `linking`, `pointers`, `image_is_there`, settings and bounds writable, `enters`, `code_is_fixed` | our linker | NOT met, to be proved |
-| `loaded`, `counts`, `counts_writable`, `writable_is_read`, `sizes_fit` | the loading of the file | NOT met, to be proved |
-| `somewhere`, `placement`, `statics`, `is_initial`, `prepares` | our compiler and linker | NOT met, to be proved |
-| `built`, `routines`, `traps`, `keeps`, `room`, `of_macos`, `safe` | as `NamedProgram.antt`'s table | as there |
-| `may`, `may_room` | how `may_call` is chosen, from the room that `dyld` gives | a choice |
+| `loaded_start`, `linking`, `pointers`, `image_is_there`, settings and bounds writable, `enters`, `code_is_fixed` (premises) | our linker | met by the instance only |
+| `loaded`, `counts`, `counts_writable`, `writable_is_read`, `sizes_fit` (premises) | the loading of the file | met by the instance only |
+| `prepared` (premises) | our compiler and linker | NOT met, to be proved |
+| `built`, `routines`, `traps`, `keeps`, `room`, `of_macos`, `safe` (premises) | as `NamedProgram.antt`'s table | as there |
+| `may`, `may_room` (premises) | how `may_call` is chosen, from the room that `dyld` gives | a choice |
 | the first process (`IsFresh`) | `dyld` | assumed; that nothing is mapped is how a run is read |
-| `is_darwin`, `darwin` | macOS: libSystem's functions that the program calls take and give back what `specs/System.antt`'s rows say, keep SP and the saved registers, and no other word of the program enters the system | assumed |
-| `is_started` | macOS: `signal`, `getrlimit`, `sysconf` and `_exit` behave as `specs/StartCalls.antt` says | assumed |
-| `closes_pages` | macOS: `mprotect` with no rights closes the pages that it names | assumed |
-| `behaves` | macOS: each row's function does what `specs/Behaves.antt` says of it | assumed |
-| `assumed` | macOS: what `read`, `write` and a report answer is as `specs/Assumed.antt` says | assumed |
+| `is_darwin`, `darwin` (premises) | macOS: libSystem's functions that the program calls take and give back what `specs/System.antt`'s rows say, keep SP and the saved registers, and no other word of the program enters the system | assumed |
+| `is_started` (premises) | macOS: `signal`, `getrlimit`, `sysconf` and `_exit` behave as `specs/StartCalls.antt` says | assumed |
+| `closes_pages` (premises) | macOS: `mprotect` with no rights closes the pages that it names | assumed |
+| `behaves` (premises) | macOS: each row's function does what `specs/Behaves.antt` says of it | assumed |
+| `assumed` (premises) | macOS: what `read`, `write` and a report answer is as `specs/Assumed.antt` says | assumed |
 
 ## The start of a Mac program
 
@@ -101,7 +103,7 @@ sections isn't covered. Nothing is said of the thread register at `main`, nor of
 
 ## Calls by name on a Mac
 
-The theorem about a whole program that calls by name (`named_program_follows`, `arm64/darwin/lemmas/NamedProgram.antt`)
+The theorem about a whole program that calls by name (`named_program_follows_at_main`, `arm64/darwin/lemmas/NamedProgram.antt`)
 is proved for one thread, under premises that no theorem about a built program meets yet: the table at its head says who
 is to meet each. That the runtime's `report` is the 37 words that are proved (`NamedReport.antt`), and the one call
 that the link fills in, is shown (`report_agrees`, `report_code` and `has_report` of `NamedWords.antt`), as for a call by
