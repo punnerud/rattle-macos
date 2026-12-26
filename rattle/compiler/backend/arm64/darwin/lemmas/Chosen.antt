@@ -139,6 +139,31 @@ mod _ (image : Image) (is_unmap is_map is_other is_create is_close is_mapping : 
       elim_gave hasn't word none same = nothing_here (inl hasn't) (word ∙ ap quiet_word same)
       elim_gave hasn't word (some gave) same = quiet_here hasn't gave same (word ∙ ap quiet_word same)
 
+  -- **Where a call of `munmap`, of `mmap` or of a wait, a wake or a yield is said to be, the word is that call's**, if nothing that comes before it
+  -- is there. No proof of the run asks for these four: without them `chosen` could put another call's word at the import, and what then goes wrong
+  -- would be in the premise `CallsReach`, which would ask for another call there.
+  pub unmaps_at : (a : ℕ) → a < 2 ^ 64 → is_barrier a ≡ false → is_unmap a ≡ true → chosen a ≡ to_spoil
+  unmaps_at a low one is =
+      let below : ltb a (2 ^ 64) ≡ true = grind_qf only low in
+      rw (below, one, is) refl
+
+  pub maps_at : (a : ℕ) → a < 2 ^ 64 → is_barrier a ≡ false → is_unmap a ≡ false → is_map a ≡ true → chosen a ≡ to_take
+  maps_at a low one two is =
+      let below : ltb a (2 ^ 64) ≡ true = grind_qf only low in
+      rw (below, one, two, is) refl
+
+  pub others_at : (a : ℕ) → a < 2 ^ 64 → is_barrier a ≡ false → is_unmap a ≡ false → is_map a ≡ false → is_other a ≡ true
+      → chosen a ≡ call_of_others
+  others_at a low one two three is =
+      let below : ltb a (2 ^ 64) ≡ true = grind_qf only low in
+      rw (below, one, two, three, is) refl
+
+  pub mapping_at : (a : ℕ) → a < 2 ^ 64 → is_barrier a ≡ false → is_unmap a ≡ false → is_map a ≡ false → is_other a ≡ false
+      → is_create a ≡ false → is_close a ≡ false → is_mapping a ≡ true → chosen a ≡ to_map
+  mapping_at a low one two three four five is =
+      let below : ltb a (2 ^ 64) ≡ true = grind_qf only low in
+      rw (below, one, two, three, four, five, is) refl
+
   -- **Where a call of `pthread_create` is said to be, the word is that call's**, if nothing that comes before it is there.
   pub creates_at : (a : ℕ) → a < 2 ^ 64 → is_barrier a ≡ false → is_unmap a ≡ false → is_map a ≡ false → is_other a ≡ false
       → is_create a ≡ true → chosen a ≡ to_create
