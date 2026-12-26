@@ -143,6 +143,7 @@ chosen f q vector shown bounded =
 
 pub to_integers_are_sound : (sets : Bool) (f : Float) (s : Size) (d : Reg) (src : Xm)
     → Sound sets (plain_op (Op.FloatToInt f s d src)) (to_integer_words f s d src)
+unfolding update
 to_integers_are_sound _ _ Size.S32 _ _ = refused
 to_integers_are_sound _ _ Size.S64 _ (Xm.Mem _) = refused
 to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
@@ -179,7 +180,6 @@ to_integers_are_sound sets f Size.S64 d (Xm.Xmm x) = record {
         → next ≡ here + 32
         → HasWords image here (to_integer_list f d.n x.n)
         → Goes image (plain readable writable) (Shows host after.core after.pc) cpu
-    unfolding update
     runs host image here next site readable writable core cpu after shown is_after small end words =
         elim words [
           | then w1 more1 ↦ elim more1 [
