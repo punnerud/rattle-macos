@@ -1,0 +1,182 @@
+-- SPDX-License-Identifier: Apache-2.0
+
+-- **The start as concrete code**, so that what the start's theorems take as a premise (`IsStart`) is about something.
+-- Each part of `begin.rt` is the code that its specification writes (`code_in`), so nothing here repeats its words; the
+-- original's words that measure and copy the arguments and the environment are written here as instructions of the
+-- proved encoder, and the assembler's own lemmas make one finished code of it all, as its functions do when the runtime
+-- calls them. It is for a program with no tables to fill and no holes (`IsStart [] []`).
+
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌, ◌%◌
+from Rattle.assembler.specs.Assembler use Is, empty
+from Rattle.assembler.types use
+    Add, Alu, Bits64, Bits8, Cmov, Cmp, Equal, Imm, Jump, JumpIf, Lea, Load, LoadAddress, Mem, Mov, NotEqual, R10, R11,
+    R12, R13, R8, R9, Rax, Rbx, Rcx, Rdi, Rdx, Reg, Rsi, Store
+from Rattle.object.specs.Code use AreInside, Code, are_inside, width
+from Rattle.object.types use relocation-Relocation as Relocation, symbol-Symbol as Symbol
+use Rattle.runtime.specs.Begin as begin
+use Rattle.runtime.specs.Darwin as parts
+from Rattle.runtime.specs.Inputs use
+    CopiesLists, MeasuresStrings, PassesByte, PassesEntry, PassesList, PassesString, RecordsBounds, bounds_symbol
+from Rattle.core.specs.Numbers.Bits use little_endian
+from Rattle.runtime.specs.Made use IsStart
+from Rattle.runtime.specs.Routines use FillsTables, offset_from
+from Rattle.runtime.specs.Words use View
+from Rattle.runtime.specs.Written use bytes_of, code_in
+from Rattle.runtime_words.specs.Words use AreWords
+from Rattle.arm64_darwin.specs.Lemmas.Piecing use
+    Piece, binds, finished, is, jumps, labels, meets_of, nothing, places, refers, seq, when
+from Rattle.arm64_darwin.specs.Lemmas.WordCheck use around, checked
+from Rattle.object.specs.Lemmas.Relocate use length-little_endian
+from RattleIntegers.Integer use negsuc, pos
+from native.List use drop, length, length-append, replicate, take
+from std.Bool use Bool, cond, false, true, ◌&&◌
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, ◌≡◌
+
+-- ## The parts
+
+pub length_of : (words : List ℕ) → length (bytes_of words) ≡ 4 * length words
+length_of [] = refl
+length_of (w ∷ rest) =
+    omega only (length_of rest, length-append (little_endian 4 w) (bytes_of rest), length-little_endian 4 w)
+
+pub inside_of : (relocations : List (Relocation Symbol)) (size : ℕ) → are_inside relocations size ≡ true
+    → AreInside relocations size
+inside_of [] _ _ _ _ never = absurd (omega only never)
+inside_of (r ∷ rest) size is zero _ _ = grind_qf only (is)
+inside_of (r ∷ rest) size is (suc j) default is_index =
+    inside_of rest size (grind_qf only (is)) j default (omega only is_index)
+
+abbrev pub part : (view : View) (main : Symbol)
+    → are_inside (code_in view main).relocations (4 * length view.words) ≡ true
+    → Piece (4 * length view.words) (begin.Places (code_in view main))
+part view main fits =
+    let exactly = length_of view.words in
+    places (code_in view main) (4 * length view.words) exactly (rw exactly (inside_of _ _ fits)) (omega only (exactly))
+
+-- ## The original's words, as in `Inputs.antt`
+
+abbrev pub passes_byte : (copies : Bool) (next : ℕ) → Piece 324 (PassesByte copies next)
+passes_byte copies next =
+    seq (is (Load Rax Bits8 (offset_from R8 (pos 0))) (omega only []) refl)
+      (seq (when copies (is (Store Bits8 (offset_from Rsi (pos 0)) Rax) (omega only []) refl))
+        (seq (is (Alu Add R8 (Imm (pos 1))) (omega only []) refl)
+          (seq (is (Alu Add Rsi (Imm (pos 1))) (omega only []) refl)
+            (seq (is (Alu Cmp Rax (Imm (pos 0))) (omega only []) refl) (jumps (JumpIf NotEqual) next)))))
+
+abbrev pub passes_string : (copies : Bool) → Piece 324 (PassesString copies)
+passes_string copies = labels λ next. seq (binds next) (passes_byte copies next)
+
+abbrev pub passes_entry : (copies : Bool) (done next : ℕ) → Piece 672 (PassesEntry copies done next)
+passes_entry copies done next =
+    seq (is (Alu Add Rdi (Imm (pos 8))) (omega only []) refl)
+      (seq (is (Alu Add R11 (Imm (pos 8))) (omega only []) refl)
+        (seq (is (Mov R8 (Mem (offset_from Rdi (pos 0)))) (omega only []) refl)
+          (seq (is (Alu Cmp R8 (Imm (pos 0))) (omega only []) refl)
+            (seq (jumps (JumpIf Equal) done)
+              (seq (when copies (is (Store Bits64 (offset_from R11 (negsuc 7)) Rsi) (omega only []) refl))
+                (seq (passes_string copies) (jumps Jump next)))))))
+
+abbrev pub passes_list : (copies : Bool) → Piece 672 (PassesList copies)
+passes_list copies =
+    labels λ next. labels λ done. seq (binds next) (seq (passes_entry copies done next) (binds done))
+
+abbrev pub measures : Piece 1824 MeasuresStrings
+measures =
+    seq (is (Mov Rsi (Imm (pos 0))) (omega only []) refl)
+      (seq (is (Mov R11 (Imm (pos 0))) (omega only []) refl)
+        (seq (is (Mov Rdi (Reg Rbx)) tt refl)
+          (seq (passes_list false)
+            (seq (is (Alu Cmp R13 (Imm (pos 0))) (omega only []) refl)
+              (seq (is (Cmov Equal R13 Rdi) tt refl)
+                (seq (is (Lea Rdi (offset_from R13 (negsuc 7))) (omega only []) refl)
+                  (seq (passes_list false)
+                    (seq (is (Mov R12 (Reg R11)) tt refl) (is (Alu Add Rsi (Reg R12)) tt refl)))))))))
+
+abbrev pub copies : Piece 2004 CopiesLists
+copies =
+    seq (is (Mov R9 (Reg Rax)) tt refl)
+      (seq (is (Mov R11 (Reg Rax)) tt refl)
+        (seq (is (Alu Add Rax (Reg R12)) tt refl)
+          (seq (is (Mov Rdx (Reg Rax)) tt refl)
+            (seq (is (Mov Rsi (Reg Rax)) tt refl)
+              (seq (is (Mov Rdi (Reg Rbx)) tt refl)
+                (seq (passes_list true)
+                  (seq (is (Mov Rcx (Reg Rsi)) tt refl)
+                    (seq (is (Mov R10 (Reg R11)) tt refl)
+                      (seq (is (Lea Rdi (offset_from R13 (negsuc 7))) (omega only []) refl)
+                        (seq (passes_list true)
+                          (seq (is (Mov R8 (Reg Rsi)) tt refl) (is (Mov Rdi (Reg R11)) tt refl))))))))))))
+
+abbrev pub records : Piece 384 RecordsBounds
+records =
+    seq (refers (LoadAddress Rax) bounds_symbol)
+      (seq (is (Store Bits64 (offset_from Rax (pos 0)) Rdx) (omega only []) refl)
+        (seq (is (Store Bits64 (offset_from Rax (pos 8)) Rcx) (omega only []) refl)
+          (seq (is (Store Bits64 (offset_from Rax (pos 16)) R8) (omega only []) refl)
+            (seq (is (Store Bits64 (offset_from Rax (pos 24)) R9) (omega only []) refl)
+              (seq (is (Store Bits64 (offset_from Rax (pos 32)) R10) (omega only []) refl)
+                (is (Store Bits64 (offset_from Rax (pos 40)) Rdi) (omega only []) refl))))))
+
+abbrev pub no_tables : Piece 0 (FillsTables [] [])
+no_tables = seq (nothing {most = 0}) (nothing {most = 0})
+
+-- ## The whole start
+
+mod _ (main : Symbol) (stack tables reserve : ℕ) where
+  abbrev default_stack : ℕ
+  default_stack = begin.default_of stack
+
+  abbrev room : ℕ
+  room = parts.reserved reserve
+
+  abbrev pub start_piece :
+      Piece
+        (4 * length begin.takes.words + (1824 + (4 * length begin.keeps_measures.words + (4 * length (begin.picks_sizes (begin.default_of stack)).words + (4 * length begin.reads_setting.words + (4 * length begin.keeps_a_page.words + (4 * length (begin.maps_stack tables (parts.reserved reserve) 128).words + (2004 + (384 + (4 * length begin.fills_pointers.words + (0 + (24 + (4 * length begin.calls_main.words + (4 * length begin.ends.words))))))))))))))
+        (begin.starts [] [] main (begin.default_of stack) tables (parts.reserved reserve) 128)
+  unfolding replicate
+  start_piece =
+      seq (part begin.takes main refl)
+        (seq measures
+          (seq (part begin.keeps_measures main refl)
+            (seq (part (begin.picks_sizes default_stack) main refl)
+              (seq (part begin.reads_setting main refl)
+                (seq (part begin.keeps_a_page main refl)
+                  (seq (part (begin.maps_stack tables room 128) main refl)
+                    (seq copies
+                      (seq records
+                        (seq (part begin.fills_pointers main refl)
+                          (seq no_tables
+                            (seq (refers (LoadAddress Rax) main)
+                              (seq (part begin.calls_main main refl) (part begin.ends main refl)))))))))))))
+
+  -- The start as one finished code.
+  abbrev pub the_start : Code
+  the_start = finished (start_piece.next empty)
+
+  pub default_fits : begin.default_of stack < 2 ^ 64
+  default_fits = grind_qf
+
+  pub is_start : room + 16384 < 2 ^ 64 → tables < 2 ^ 64
+      → IsStart [] [] main stack tables reserve the_start
+  unfolding replicate
+  is_start room_fits tables_fit = record {
+    takes_is = checked begin.takes.words refl;
+    keeps_measures_is = checked begin.keeps_measures.words refl;
+    picks_sizes_is =
+        around (begin.picks_sizes default_stack).words 20 25 default_stack refl (omega only []) default_fits refl
+          (checked (drop 4 (drop 20 (begin.picks_sizes default_stack).words)) refl);
+    reads_setting_is = checked begin.reads_setting.words refl;
+    keeps_a_page_is = checked begin.keeps_a_page.words refl;
+    maps_stack_is =
+        let words = (begin.maps_stack tables room 128).words in
+        let later = drop 4 words in
+        let last = drop 4 (drop 69 later) in
+        around words 0 9 (room + 16383) refl (omega only []) (omega only (room_fits)) refl
+          (around later 69 10 tables refl (omega only []) tables_fit refl
+            (around last 3 9 (room + 16384) refl (omega only []) room_fits refl (checked (drop 4 (drop 3 last)) refl)));
+    fills_pointers_is = checked begin.fills_pointers.words refl;
+    calls_main_is = checked begin.calls_main.words refl;
+    ends_is = checked begin.ends.words refl;
+    meets = meets_of start_piece (omega only []) refl;
+  }

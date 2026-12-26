@@ -3,11 +3,11 @@
 -- Pieces of an assembler's draft that compose as the fragments that they meet do, with the assembler's own lemmas. A
 -- chain of them on the empty draft is a finished code that meets its fragment (`meets_of`).
 
-from Prim.Native.Nat use ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌, ◌%◌
+from Prim.Native.Nat use suc, zero, ℕ, ◌*◌, ◌+◌, ◌<◌, ◌^◌, ◌≤◌, ◌%◌
 from Rattle.assembler.specs.Assembler use
-    Appends, Binds, Draft, Fragment, Is, IsValid, Label, Meets, Nothing, RefersToLabel, RefersToSymbol, WithLabel, empty,
+    Appends, Binds, Draft, Fragment, Is, IsValid, Label, Meets, Nothing, RefersToLabel, RefersToSymbol, When, WithLabel, empty,
     label_address, label_offset, near_limit, ◌▹◌
-from Rattle.assembler.specs.Encoding use FitsTypes, encode, relative_opcode, symbol_word
+from Rattle.assembler.specs.Encoding use FitsTypes, encode, relative_opcode, supports, symbol_word
 from Rattle.assembler.specs.Instructions use Instruction, RelativeOp
 from Rattle.assembler.specs.Lemmas.Appends use
     appends_binding, appends_instruction, appends_jump, appends_label, appends_nothing, finished_meets, in_a_form,
@@ -20,112 +20,209 @@ from Rattle.assembler.specs.Lemmas.Symbols use
 from Rattle.object.specs.Code use AreInside, Code, relocate, width
 from Rattle.object.types use symbol-Symbol as Symbol
 from Rattle.runtime.specs.Begin use Places
-from native.List use get_elem?, length, length-append
+from native.List use get_elem?, length, length-append, set
 from native.Nat use add_assoc
-from std.Bool use false, true
+from std.Bool use Bool, false, not, true, ◌&&◌
 from std.List use List, [], ◌++◌, ◌∷◌
-from std.Option use none, some
+from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- Which labels are bound. Where each is bound depends on the bytes before it, and no check here needs that.
+abbrev pub shape : List (Option ℕ) → List Bool
+shape [] = []
+shape (none ∷ rest) = false ∷ shape rest
+shape (some _ ∷ rest) = true ∷ shape rest
+
+abbrev pub mark : List Bool → ℕ → List Bool
+mark [] _ = []
+mark (_ ∷ rest) zero = true ∷ rest
+mark (first ∷ rest) (suc label) = first ∷ mark rest label
+
+abbrev pub is_free_at : List Bool → ℕ → Bool
+is_free_at [] _ = false
+is_free_at (bound ∷ _) zero = not bound
+is_free_at (_ ∷ rest) (suc label) = is_free_at rest label
+
+pub shape_push : (labels : List (Option ℕ)) → shape (labels ++ [ none ]) ≡ shape labels ++ [ false ]
+shape_push [] = refl
+shape_push (none ∷ rest) = ap (false ∷◌) (shape_push rest)
+shape_push (some _ ∷ rest) = ap (true ∷◌) (shape_push rest)
+
+pub shape_length : (labels : List (Option ℕ)) → length (shape labels) ≡ length labels
+shape_length [] = refl
+shape_length (none ∷ rest) = ap suc (shape_length rest)
+shape_length (some _ ∷ rest) = ap suc (shape_length rest)
+
+pub shape_bound : (labels : List (Option ℕ)) (label offset : ℕ)
+    → shape (set labels label (some offset)) ≡ mark (shape labels) label
+shape_bound [] _ _ = refl
+shape_bound (none ∷ _) zero _ = refl
+shape_bound (some _ ∷ _) zero _ = refl
+shape_bound (none ∷ rest) (suc label) offset = ap (false ∷◌) (shape_bound rest label offset)
+shape_bound (some _ ∷ rest) (suc label) offset = ap (true ∷◌) (shape_bound rest label offset)
+
+pub shape_free : (labels : List (Option ℕ)) (label : ℕ)
+    → is_free_at (shape labels) label ≡ true → get_elem? labels label ≡ some none
+shape_free [] _ never = absurd (cc only never)
+shape_free (none ∷ _) zero _ = refl
+shape_free (some _ ∷ _) zero never = absurd (cc only never)
+shape_free (none ∷ rest) (suc label) is = shape_free rest label is
+shape_free (some _ ∷ rest) (suc label) is = shape_free rest label is
 
 pub record Piece (most : ℕ) (fragment : Fragment) : Type 1 where
   pub next : Draft → Draft
-  -- What has to hold of the draft that it is put after. It computes.
-  pub ok : Draft → Type 0
+  -- What has to hold of the labels of the draft that it is put after, and what it does to them.
+  pub ok : List Bool → Bool
+  pub after : List Bool → List Bool
+  pub shapes : (before : Draft) → shape (next before).labels ≡ after (shape before.labels)
+  pub supported : (before : Draft) → before.is_supported ≡ true → (next before).is_supported ≡ true
   pub grows : (before : Draft) → length (next before).code.bytes ≤ length before.code.bytes + most
-  pub valid : (before : Draft) → IsValid before → ok before → IsValid (next before)
-  pub appends : (before : Draft) → IsValid before → ok before → length before.code.bytes + most < 2 ^ 27
-      → Appends before (next before) fragment
+  pub valid : (before : Draft) → IsValid before → ok (shape before.labels) ≡ true
+      → length before.code.bytes + most < 2 ^ 27 → IsValid (next before)
+  pub appends : (before : Draft) → IsValid before → ok (shape before.labels) ≡ true
+      → length before.code.bytes + most < 2 ^ 27 → Appends before (next before) fragment
 
-pub seq : {a b : ℕ} {First Rest : Fragment} → Piece a First → Piece b Rest → Piece (a + b) (First ▹ Rest)
+pub both_hold : (a b : Bool) → (a && b) ≡ true → (a ≡ true) × (b ≡ true)
+both_hold a b is = (grind_qf only (is), grind_qf only (is))
+
+pub later_ok : {a b : ℕ} {First Rest : Fragment} (first : Piece a First) (rest : Piece b Rest) (d : Draft)
+    → rest.ok (first.after (shape d.labels)) ≡ true → rest.ok (shape (first.next d).labels) ≡ true
+later_ok first rest d fine = ap rest.ok (first.shapes d) ∙ fine
+
+abbrev pub seq : {a b : ℕ} {First Rest : Fragment} → Piece a First → Piece b Rest → Piece (a + b) (First ▹ Rest)
 seq {a} {b} first rest = record {
   next = λ d. rest.next (first.next d);
-  ok = λ d. first.ok d × rest.ok (first.next d);
+  ok = λ s. first.ok s && rest.ok (first.after s);
+  after = λ s. rest.after (first.after s);
+  shapes = λ d. rest.shapes (first.next d) ∙ ap rest.after (first.shapes d);
+  supported = λ d is. rest.supported (first.next d) (first.supported d is);
   grows = λ d. omega only (first.grows d, rest.grows (first.next d));
-  valid = λ d v (one, two). rest.valid (first.next d) (first.valid d v one) two;
-  appends = λ d v (one, two) short.
-      first.appends d v one (omega only short)
-      ▸ rest.appends (first.next d) (first.valid d v one) two (omega only (short, first.grows d));
+  valid = λ d v fine short.
+      let two = both_hold (first.ok (shape d.labels)) (rest.ok (first.after (shape d.labels))) fine in
+      rest.valid (first.next d) (first.valid d v two.0 (omega only short)) (later_ok first rest d two.1)
+        (omega only (short, first.grows d));
+  appends = λ d v fine short.
+      let two = both_hold (first.ok (shape d.labels)) (rest.ok (first.after (shape d.labels))) fine in
+      first.appends d v two.0 (omega only short)
+      ▸ rest.appends (first.next d) (first.valid d v two.0 (omega only short)) (later_ok first rest d two.1)
+          (omega only (short, first.grows d));
 }
 
-pub nothing : Piece 0 Nothing
+abbrev pub nothing : {most : ℕ} → Piece most Nothing
 nothing = record {
   next = λ d. d;
-  ok = λ _. Unit;
+  ok = λ _. true;
+  after = λ s. s;
+  shapes = λ _. refl;
+  supported = λ _ is. is;
   grows = λ d. omega only [];
-  valid = λ _ v _. v;
+  valid = λ _ v _ _. v;
   appends = λ _ _ _ _. appends_nothing;
 }
 
-pub is : (i : Instruction) → FitsTypes i → Piece 60 (Is i)
-is i fits = record {
+abbrev pub when : {most : ℕ} {Inner : Fragment} → (keep : Bool) → Piece most Inner → Piece most (When keep Inner)
+when true inner = inner
+when false _ = nothing
+
+abbrev pub is : (i : Instruction) → FitsTypes i → supports i ≡ true → Piece 60 (Is i)
+is i fits known = record {
   next = λ d. with_instruction d i;
-  ok = λ _. Unit;
+  ok = λ _. true;
+  after = λ s. s;
+  shapes = λ _. refl;
+  supported = λ d was. ap (d.is_supported &&◌) known ∙ ap (◌&& true) was;
   grows = λ d. omega only (length-append d.code.bytes (encode i), Words.is_brief i);
-  valid = λ _ v _. valid_with_instruction i v;
+  valid = λ _ v _ _. valid_with_instruction i v;
   appends = λ _ v _ _. appends_instruction i fits v;
 }
 
-jump_size : (op : RelativeOp) (d : Draft) (label : Label)
+pub jump_size : (op : RelativeOp) (d : Draft) (label : Label)
     → length (with_jump d op label).code.bytes ≤ length d.code.bytes + 24
 jump_size op d label =
     omega only (length-append d.code.bytes (waiting d op), length-waiting d op, Words.near_opcode_is_brief op)
 
-pub jumps : (op : RelativeOp) (label : Label) → Piece 24 (RefersToLabel op label)
+abbrev pub jumps : (op : RelativeOp) (label : Label) → Piece 24 (RefersToLabel op label)
 jumps op label = record {
   next = λ d. with_jump d op label;
-  ok = λ _. Unit;
+  ok = λ _. true;
+  after = λ s. s;
+  shapes = λ _. refl;
+  supported = λ _ was. was;
   grows = λ d. jump_size op d label;
-  valid = λ _ v _. valid_with_jump op v label;
+  valid = λ _ v _ _. valid_with_jump op v label;
   appends = λ d v _ short.
       weaken (appends_jump op v label (omega only (short, jump_size op d label)))
         λ at from to it. in_a_form false op _ at from to it;
 }
 
-pub binds : (label : Label) → Piece 0 (Binds label)
+abbrev pub binds : (label : Label) → Piece 0 (Binds label)
 binds label = record {
   next = λ d. with_binding d label;
-  ok = λ d. (get_elem? d.labels label ≡ some none) × (length d.code.bytes < 2 ^ 31);
+  ok = λ s. is_free_at s label;
+  after = λ s. mark s label;
+  shapes = λ d. shape_bound d.labels label (length d.code.bytes);
+  supported = λ _ was. was;
   grows = λ d. omega only [];
-  valid = λ d v (unbound, short).
-      valid_bound_at v label unbound _ (omega only (short, v.is_whole));
-  appends = λ _ v (unbound, _) _. appends_binding v label unbound;
+  valid = λ d v fine short.
+      valid_bound_at v label (shape_free d.labels label fine) _ (omega only (short, v.is_whole));
+  appends = λ d v fine _. appends_binding v label (shape_free d.labels label fine);
 }
 
 abbrev pub labelled : Draft → Draft
 labelled d = record d { labels = d.labels ++ [ none ] }
 
-pub labels : {most : ℕ} {F : Label → Fragment} → ((label : Label) → Piece most (F label)) → Piece most (WithLabel F)
+abbrev pub labels : {most : ℕ} {F : Label → Fragment} → ((label : Label) → Piece most (F label)) → Piece most (WithLabel F)
 labels {F = F} inner = record {
   next = λ d. (inner (length d.labels)).next (labelled d);
-  ok = λ d. (inner (length d.labels)).ok (labelled d);
+  ok = λ s. (inner (length s)).ok (s ++ [ false ]);
+  after = λ s. (inner (length s)).after (s ++ [ false ]);
+  shapes = λ d.
+      (inner (length d.labels)).shapes (labelled d)
+      ∙ ap (inner (length d.labels)).after (shape_push d.labels)
+      ∙ ap (λ n. (inner n).after (shape d.labels ++ [ false ])) (sym (shape_length d.labels));
+  supported = λ d was. (inner (length d.labels)).supported (labelled d) was;
   grows = λ d. (inner (length d.labels)).grows (labelled d);
-  valid = λ d v fine. (inner (length d.labels)).valid (labelled d) (valid_with_label v) fine;
+  valid = λ d v fine short.
+      (inner (length d.labels)).valid (labelled d) (valid_with_label v) (inside d fine) short;
   appends = λ d v fine short.
       with_label F (length d.labels) (appends_label v)
-        ((inner (length d.labels)).appends (labelled d) (valid_with_label v) fine short);
+        ((inner (length d.labels)).appends (labelled d) (valid_with_label v) (inside d fine) short);
 }
+  where
+    inside : (d : Draft) → (inner (length (shape d.labels))).ok (shape d.labels ++ [ false ]) ≡ true
+        → (inner (length d.labels)).ok (shape (labelled d).labels) ≡ true
+    inside d fine =
+        ap (λ n. (inner n).ok (shape (labelled d).labels)) (sym (shape_length d.labels))
+        ∙ ap (inner (length (shape d.labels))).ok (shape_push d.labels) ∙ fine
 
-pub refers : (op : RelativeOp) (symbol : Symbol) → Piece 24 (RefersToSymbol op symbol)
+abbrev pub refers : (op : RelativeOp) (symbol : Symbol) → Piece 24 (RefersToSymbol op symbol)
 refers op symbol = record {
   next = λ d. with_reference d op symbol;
-  ok = λ _. Unit;
+  ok = λ _. true;
+  after = λ s. s;
+  shapes = λ _. refl;
+  supported = λ _ was. was;
   grows = λ d.
       omega only
         (length-with_placeholder d (relative_opcode op) (symbol_word op), length-append d.code.bytes (relative_opcode op),
           Words.opcode_is_brief op);
-  valid = λ _ v _. valid_with_reference op symbol v;
+  valid = λ _ v _ _. valid_with_reference op symbol v;
   appends = λ _ v _ _. appends_reference op symbol v;
 }
 
-pub places : (code : Code)
+abbrev pub places : (code : Code) (most : ℕ)
+    → length code.bytes ≡ most
     → AreInside code.relocations (length code.bytes)
     → length code.bytes % 4 ≡ 0
-    → Piece (length code.bytes) (Places code)
-places code inside whole = record {
+    → Piece most (Places code)
+places code most exactly inside whole = record {
   next = λ d. with_code d code;
-  ok = λ _. Unit;
-  grows = λ d. omega only (length-append d.code.bytes code.bytes);
-  valid = λ _ v _. valid_with_code code v inside whole;
+  ok = λ _. true;
+  after = λ s. s;
+  shapes = λ _. refl;
+  supported = λ _ was. was;
+  grows = λ d. omega only (length-append d.code.bytes code.bytes, exactly);
+  valid = λ _ v _ _. valid_with_code code v inside whole;
   appends = λ d v _ _.
       let placed = appends_code code v inside whole in
       record {
@@ -136,7 +233,7 @@ places code inside whole = record {
       };
 }
 
-valid_empty : IsValid empty
+pub valid_empty : IsValid empty
 valid_empty = record {
   relocations = λ _ _ never. absurd (omega only never);
   jumps = λ _ _ never. absurd (omega only never);
@@ -149,11 +246,10 @@ finished d = record d.code { bytes = relocate (label_offset d.labels) 0 d.jumps 
 
 pub meets_of : {most : ℕ} {fragment : Fragment} (piece : Piece most fragment)
     → most < 2 ^ 27
-    → piece.ok empty
-    → (piece.next empty).is_supported ≡ true
+    → piece.ok [] ≡ true
     → Meets (finished (piece.next empty)) fragment
-meets_of piece short fine supported =
+meets_of piece short fine =
     let grown = piece.grows empty in
     let fits : length (piece.next empty).code.bytes < near_limit = omega only (grown, short) in
-    finished_meets _ (piece.valid empty valid_empty fine) (omega only fits) supported (λ _. fits)
-      (piece.appends empty valid_empty fine (omega only short))
+    finished_meets _ (piece.valid empty valid_empty fine (omega only short)) (omega only fits)
+      (piece.supported empty refl) (λ _. fits) (piece.appends empty valid_empty fine (omega only short))
