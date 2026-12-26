@@ -436,6 +436,8 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
         pub is_mapped : (address : ℕ)
             → in_range (range (floor - size) size) address ≡ true → mapped address ≡ true
         pub image_kept : (address n : ℕ) → host.image.bytes address ≡ some n → ram address ≡ n
+        -- Memory holds bytes: the loader's did, and each write of the start is of bytes.
+        pub are_bytes : (address : ℕ) → ram address < 256
         -- What the start writes is its stack, the settings, the bounds and the pointers in statics.
         pub unchanged : (address : ℕ) → host.is_loaded address ≡ true
             → in_range process.stack address ≡ false
@@ -988,6 +990,7 @@ mod _ (quiet : Quiet) (main : Symbol) (linked : Linked) (base : ℕ) (start : Co
                               (same_mapped_end ∙ same_mapped' ∙ same_mapped)
                             ∙ stack_mapped address inside;
                         image_kept = image_kept;
+                        are_bytes = are_bytes;
                         unchanged = unchanged;
                         page = page;
                         settled = held;
